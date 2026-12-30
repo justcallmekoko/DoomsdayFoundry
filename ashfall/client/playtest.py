@@ -12,6 +12,7 @@ offset={'hurt':54,'clear':112}.get(scene,0)
 mobs=scene in ('mobs','side') or offset>0
 telephoto=scene=='telephoto'
 outside=scene=='outside' or telephoto
+night=outside and os.getenv('ASH_NIGHT')=='1'
 forest=scene=='forest' or mobs or outside
 if forest:
     assert charge==200
@@ -107,7 +108,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 if mobs:view='tp @a 211 70 371 90 -3'
                 if offset:view=f'tp @a {211+offset} 78 371 90 -3'
                 if scene=='side':view='tp @a 207 71 361 8 8'
-                for cmd in ['gamerule minecraft:advance_time false','time set 12500','weather clear','gamemode spectator @a',view]:
+                for cmd in ['gamerule minecraft:advance_time false','time set 18000' if night else 'time set 12500','weather clear','gamemode spectator @a',view]:
                     print(cmd,file=server.stdin,flush=True)
                 area='-44 365 76 365' if scene=='low' else '0 365'
                 if forest:area='-191 371'
@@ -115,7 +116,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 time.sleep(int(os.getenv('ASH_WARMUP','32')))
                 match_forest=os.getenv('ASH_CLOSE') or os.getenv('ASH_WIDE')
                 commands=['time set 11800' if match_forest else 'time set 12600','gamemode creative @a']
-                if forest:commands[0]='time set 6000'
+                if forest:commands[0]='time set 18000' if night else 'time set 6000'
                 height=106 if forest else 90 if match_forest else 94
                 z=371 if forest else 365
                 for x in ([-44,0,44,75] if scene=='low' else [-191] if forest else [0]):
@@ -172,4 +173,8 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                     shutil.copy(config,report/('client.toml' if side==client else 'server.toml'))
             if (client/'screenshots').exists():shutil.copytree(client/'screenshots',report/'frames')
             if (client/'logs/latest.log').exists():shutil.copy(client/'logs/latest.log',report/'latest.log')
+    if night:
+        server_log=(report/'server.log').read_text(errors='replace')
+        assert 'Set minecraft:overworld to 18000 tick' in server_log
+        assert 'advance_time is now set to false' in server_log
     validate(report,full,charge,scene,os.getenv('ASH_CLOSE'))

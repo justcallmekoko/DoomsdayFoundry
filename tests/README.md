@@ -49,3 +49,5 @@ The output is `Effect-Borders.mp4`. The overhead rings assume flat ground near s
 Use the mob test settings with `ASH_SCENE=outside` or `ASH_SCENE=telephoto`. Both cameras face west from 6,081 blocks east of impact. The telephoto view uses a 30-degree field of view. The test checks for a complete effect lifetime without local ash or overcast.
 
 Run `python ashfall/client/outside.py <capture-directory> outside` or substitute `telephoto` for the last argument. This writes the silent, normal-speed MP4 in the capture directory.
+
+Set `ASH_NIGHT=1` with either scene for fixed midnight lighting. For a half-speed comparison, run `python ashfall/client/flash_comparison.py <night-capture-directory>` with OpenCV, Pillow and NumPy installed. The left frame stays fixed one second before impact. The bars report average Rec. 709 luma across the bottom third of each frame, including glare. This measures the final image, not Minecraft block light levels.
