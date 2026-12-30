@@ -10,9 +10,11 @@ scene=os.getenv("ASH_SCENE","single")
 flags={"movie":["-Dfx.movie=true"],"low":["-Dashfall.low=true","-Dashfall.reduced=true"]}.get(scene,[])
 offset={'hurt':54,'clear':112}.get(scene,0)
 mobs=scene in ('mobs','side') or offset>0
-catalog=scene=='catalog'
+workshop=scene=='workshop'
+if workshop:flags+=['-Dfx.movie=true','-Dfx.survey=true']
+catalog=scene=='catalog' or workshop
 gallery=scene=='gallery' or catalog
-packed=gallery and os.getenv('ASH_PACK')=='1'
+packed=workshop or (gallery and os.getenv('ASH_PACK')=='1')
 telephoto=scene=='telephoto'
 control=scene=='shadow_control'
 outside=scene=='outside' or telephoto or control
@@ -114,7 +116,20 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             game=subprocess.Popen([jdk/'java',*flags,'-Xmx7G','-Dashfall.test=true','-XX:StackShadowPages=32','--enable-native-access=ALL-UNNAMED','--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED','-Dorg.lwjgl.util.Debug=false','-Dorg.lwjgl.system.allocator=system',f'-XX:ErrorFile={report}/hs_err_pid%p.log','-cp',cp,'net.fabricmc.loader.impl.launch.knot.KnotClient',*args],cwd=client,env=dict(os.environ,ALSOFT_DRIVERS="null"),stdout=clog,stderr=subprocess.STDOUT)
             waitfor('joined the game',75)
             time.sleep(.7)
-            if catalog:
+            if workshop:
+                for cmd in ['time set 1800','weather clear','tp @a 0 125 0']:
+                    print(cmd,file=server.stdin,flush=True)
+                time.sleep(3)
+                (lab/'workshop.now').touch()
+                waitfor('WORKSHOP READY',25)
+                time.sleep(3)
+                for signal in ['record.now','capture.now']:(client/signal).touch()
+                time.sleep(1)
+                (lab/'start.now').touch()
+                waitfor('FILM END',260)
+                (client/'finish.now').touch()
+                if game.wait(timeout=30):raise RuntimeError('workshop capture failed')
+            elif catalog:
                 from catalog import shoot
                 shoot(server,game,lab,client,report,waitfor)
             elif gallery:
@@ -230,7 +245,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             host.shutdown()
             host.server_close()
             assert host.downloaded
-        assert (report/'frames/frame-90.png').exists()
+        assert (report/'frames'/('take-00000000.png' if workshop else 'frame-90.png')).exists()
         print('Gallery',report)
         sys.exit(0)
     if night:

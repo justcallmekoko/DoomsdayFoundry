@@ -1,5 +1,9 @@
 package ashfall;
 import carpet.*;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -143,9 +147,132 @@ public class Survey implements ModInitializer,CarpetExtension {
         }catch(java.io.IOException ex){throw new RuntimeException(ex);}
     }
     public void onInitialize(){CarpetServer.manageExtension(this);}
+    // Disposable survival walkthrough. Only vanilla supplies are stocked.
+    int reel=-1;
+    List<BlockPos> ore;
+    void view(ServerPlayer p,double x,double y,double z,double yaw,double pitch){
+        p.teleportTo(p.level(),x,y,z,Set.of(),(float)yaw,(float)pitch,true);
+    }
+    void hold(ServerPlayer p,String id){
+        var inv=p.getInventory();
+        for(int i=0;i<36;i++)if(Workshop.id(inv.getItem(i)).equals(id)){
+            var prev=inv.getItem(0);
+            inv.setItem(0,inv.getItem(i));
+            inv.setItem(i,prev);
+            return;
+        }
+        throw new IllegalStateException("Missing "+id);
+    }
+    void step(ServerPlayer p,String command,String show){
+        if(run(p,command)!=1)throw new IllegalStateException(command);
+        if(show!=null)hold(p,show);
+        System.out.println("FILM "+reel+" "+p.level().getGameTime()+" "+command);
+    }
+    void workshop(ServerLevel w,ServerPlayer p){
+        if(reel==-1){
+            ore=state.deposits.stream().map(BlockPos::of)
+                .filter(q->Math.abs(q.getX())<75&&Math.abs(q.getZ())<75&&w.getBlockState(q).is(DEEPSLATE_EMERALD_ORE))
+                .sorted(Comparator.comparingDouble(q->q.distSqr(BlockPos.ZERO))).limit(4).toList();
+            if(ore.size()!=4)return;
+            for(var q:ore){
+                for(var b:BlockPos.betweenClosed(q.offset(-5,-2,-5),q.offset(5,4,0))){
+                    if(ore.contains(b))continue;
+                    var block=b.getZ()==q.getZ()||b.getY()<q.getY()-1||b.getY()==q.getY()+4?DEEPSLATE:AIR;
+                    w.setBlock(b,block.defaultBlockState(),2);
+                }
+                for(int dx:new int[]{-3,3}){
+                    for(int h=-1;h<=3;h++)w.setBlock(q.offset(dx,h,-1),SPRUCE_LOG.defaultBlockState(),2);
+                    w.setBlock(q.offset(dx,0,-2),LANTERN.defaultBlockState(),2);
+                    w.setBlock(q.offset(dx,2,-2),LIGHT.defaultBlockState(),2);
+                }
+            }
+            for(int x=-12;x<=16;x++)for(int z=-13;z<=10;z++){
+                for(int h=0;h<12;h++)w.setBlock(new BlockPos(x,104+h,z),AIR.defaultBlockState(),2);
+                var b=Math.abs(x)==12||Math.abs(z)==10?CHISELED_STONE_BRICKS:POLISHED_ANDESITE;
+                w.setBlock(new BlockPos(x,103,z),b.defaultBlockState(),2);
+            }
+            for(int x=-5;x<=5;x++){
+                for(int h=0;h<5;h++)
+                    w.setBlock(new BlockPos(x,104+h,5),((x%4==0)?POLISHED_BASALT:h<2?DEEPSLATE_TILES:IRON_BARS).defaultBlockState(),2);
+                w.setBlock(new BlockPos(x,109,5),CHISELED_STONE_BRICKS.defaultBlockState(),2);
+            }
+            for(int x:new int[]{-3,3}){
+                w.setBlock(new BlockPos(x,104,4),BARREL.defaultBlockState(),2);
+                w.setBlock(new BlockPos(x,105,4),LANTERN.defaultBlockState(),2);
+            }
+            w.setBlock(new BlockPos(0,104,3),CRAFTING_TABLE.defaultBlockState(),2);
+            w.setBlock(new BlockPos(1,104,3),SMITHING_TABLE.defaultBlockState(),2);
+            w.setBlock(new BlockPos(2,104,3),ANVIL.defaultBlockState(),2);
+            p.setGameMode(GameType.SURVIVAL);
+            var inv=p.getInventory();
+            inv.clearContent();
+            inv.setItem(0,new ItemStack(Items.DIAMOND_PICKAXE));
+            for(String recipe:List.of("centrifuge","crystal","warhead","engine","frame","guidance","guidance","pad"))
+                Workshop.recipes.get(recipe).forEach((key,count)->{
+                    if(key instanceof net.minecraft.world.item.Item item)inv.add(new ItemStack(item,count));
+                });
+            var q=ore.getFirst();
+            view(p,q.getX()+.5,q.getY()-1,q.getZ()-3,0,3);
+            reel=0;
+            System.out.println("WORKSHOP READY");
+        }
+        if(!Files.exists(Path.of("start.now")))return;
+        int t=++reel;
+        if(t==1)System.out.println("FILM START "+w.getGameTime());
+        if(t<=240){
+            var q=ore.get((t-1)/60);
+            int u=(t-1)%60;
+            if(u==0)view(p,q.getX()+.5,q.getY()-1,q.getZ()-2.5,0,2.3);
+            if(u>=21&&u<46){
+                if(u%5==1)p.swing(net.minecraft.world.InteractionHand.MAIN_HAND,net.minecraft.world.item.component.SwingAnimation.DEFAULT,true);
+                w.destroyBlockProgress(p.getId()+500,q,(u-21)*10/25);
+            }
+            if(u==46){
+                w.destroyBlockProgress(p.getId()+500,q,-1);
+                if(!p.gameMode.destroyBlock(q))throw new IllegalStateException("Mine "+q);
+                System.out.println("FILM ORE "+q);
+            }
+        }
+        switch(t){
+            case 245 -> hold(p,"uranium");
+            case 290 -> view(p,.5,104,1,0,23);
+            case 345 -> step(p,"craft centrifuge","centrifuge");
+            case 400 -> view(p,-.5,104,.5,0,20);
+            case 430 -> step(p,"deploy centrifuge",null);
+            case 480 -> step(p,"craft u235",null);
+            case 1690 -> step(p,"craft u235","crystal");
+            case 1750 -> view(p,1.7,104,1,23,23);
+            case 1760 -> step(p,"craft warhead 1","warhead");
+            case 1830 -> step(p,"craft frame","frame");
+            case 1900 -> step(p,"craft engine","engine");
+            case 1970 -> step(p,"craft guidance","guidance");
+            case 2040 -> step(p,"craft rocket","rocket");
+            case 2110 -> step(p,"craft missile","missile");
+            case 2180 -> step(p,"craft guidance","guidance");
+            case 2250 -> step(p,"craft pad","pad");
+            case 2310 -> view(p,7.5,104,-1.5,180,22);
+            case 2360 -> step(p,"deploy pad",null);
+            case 2400 -> hold(p,"missile");
+            case 2460 -> step(p,"launch missile 7 80 -405",null);
+            case 2461 -> p.setGameMode(GameType.SPECTATOR);
+            case 2610 -> System.out.println("FILM END");
+        }
+        if(t>=500&&t<=1680){
+            double a=(t-500)/1180.0*.92-.46;
+            view(p,-.5+2.6*Math.sin(a),104,3.5-2.6*Math.cos(a),Math.toDegrees(a),23);
+        }
+        if(t>2460&&t<2610&&!state.flights.isEmpty()){
+            var f=state.flights.getFirst();
+            double u=(double)(w.getGameTime()-f.launch())/f.duration();
+            var v=Effects.path(f,f.targets().getFirst(),u);
+            double d=Math.min(22,9+u*48);
+            view(p,v.x+d,v.y+1.6-u*27,v.z+d*.68,124,Math.toDegrees(Math.atan2(5-u*27,d*1.21)));
+        }
+    }
     public void onTick(MinecraftServer s){
         var w=s.overworld();
         if(w.players().isEmpty()||state==null)return;
+        if(Files.exists(Path.of("workshop.now"))){workshop(w,w.players().getFirst());return;}
         if(Files.exists(Path.of("catalog.now")))catalog(w);
         if(!staged&&Files.exists(Path.of("gallery.now"))){
             int set=0;

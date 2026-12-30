@@ -63,3 +63,9 @@ Run `ashfall/client/playtest.py` with `ASH_SCENE=gallery` and `ASH_FULL=8` for a
 Set `ASH_CENSUS=1` during the shadow control to count ore blocks in loaded Overworld chunks around the distant camera. The CENSUS entry in server.log combines normal and deepslate variants. It uses registered deposits to distinguish uranium from emerald ore. Results depend on the seed and local biomes.
 
 Run `ashfall/client/playtest.py` with `ASH_SCENE=catalog`, `ASH_FULL=8` and `ASH_PACK=1`. Check frames 90 and 235 for all item models, 330 for the silo and suits, and 470 for the machine and pad.
+
+### Workshop walkthrough
+
+Run `python ashfall/client/playtest.py` with `ASH_SCENE=workshop` and `ASH_FULL=8`. Run `python ashfall/client/workshop_film.py <capture-directory>` with FFmpeg on PATH and Segoe UI and Consolas installed. The edit checks the command order and elapsed batch time, then adds captions and sound effects. The test client accepts the server pack automatically.
+
+This is a staged Survival test on Peaceful. The fixture exposes registered veins, stocks vanilla ingredients, moves between locations and invokes the same command handlers as a player. The centrifuge runs for the full minute. The camera switches to spectator after launch. Do not use this recording to estimate fresh-start completion times.
