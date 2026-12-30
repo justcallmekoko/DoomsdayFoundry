@@ -11,6 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -97,6 +98,13 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         long t=w.getGameTime();
         boolean changed=state.flights.removeIf(f->Effects.fly(w,f,t));
         if(!state.waves.isEmpty()){
+            // The block work budget must never delay hits on moving entities.
+            // Snapshot once, since a fatal hit may change the level's entity list.
+            if(state.waves.stream().anyMatch(wave->wave.active(t-1)||wave.scan.born==t)){
+                var targets=new ArrayList<LivingEntity>();
+                for(var e:w.getAllEntities())if(e instanceof LivingEntity living)targets.add(living);
+                for(var wave:state.waves)wave.affect(w,t,targets);
+            }
             long deadline=System.nanoTime()+2500000L;
             int jobs=state.waves.size();
             while(jobs-->0&&System.nanoTime()<deadline){

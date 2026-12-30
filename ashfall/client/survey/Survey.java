@@ -5,7 +5,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.levelgen.Heightmap;
 import java.nio.file.*;
-import java.util.Set;
+import java.util.*;
+import net.minecraft.world.entity.*;
+import net.minecraft.server.level.ServerLevel;
+import static net.minecraft.world.level.block.Blocks.*;
 import static ashfall.Ashfall.*;
 
 // Temporary test extension. Read terrain independently of the sweep and animate the spectator.
@@ -13,13 +16,54 @@ public class Survey implements ModInitializer,CarpetExtension {
     boolean hit,finished;
     int orbit;
     int logs=-1,leaves=-1;
+    final List<Mob> herd=new ArrayList<>();
+    boolean staged;
+    void place(ServerLevel w,Mob m,double x,double y,double z,float yaw){
+        m.snapTo(x,y,z);
+        m.setYRot(yaw);
+        m.setYHeadRot(yaw);
+        m.setYBodyRot(yaw);
+        m.setNoAi(true);
+        m.setNoGravity(true);
+        m.setPersistenceRequired();
+        w.addFreshEntity(m);
+        herd.add(m);
+    }
+    void animals(ServerLevel w){
+        // Keep the camera's sightline open in the disposable test world.
+        for(int x=201;x<=211;x++)for(int z=366;z<=376;z++){
+            var q=new BlockPos(x,69,z);
+            for(int h=1;h<=4;h++)w.setBlock(q.above(h),AIR.defaultBlockState(),2);
+            w.setBlock(q,GRASS_BLOCK.defaultBlockState(),2);
+        }
+        if(Files.exists(Path.of("side.now"))){
+            for(var q:BlockPos.betweenClosed(200,70,361,214,75,365))w.setBlock(q,AIR.defaultBlockState(),2);
+        }
+        var reason=EntitySpawnReason.COMMAND;
+        place(w,EntityTypes.COW.create(w,reason),204.5,70,367.5f,-35);
+        place(w,EntityTypes.SHEEP.create(w,reason),202.5,70,371.5f,40);
+        place(w,EntityTypes.PIG.create(w,reason),205.5,70,375.0f,155);
+        place(w,EntityTypes.BEE.create(w,reason),206.0,72.2,369.8f,-40);
+        place(w,EntityTypes.BEE.create(w,reason),204.0,72.4,373.8f,80);
+        staged=true;
+        System.out.println("MOBS ready");
+    }
     public void onInitialize(){CarpetServer.manageExtension(this);}
     public void onTick(MinecraftServer s){
         var w=s.overworld();
         if(w.players().isEmpty()||state==null)return;
+        if(!staged&&Files.exists(Path.of("mobs.now")))animals(w);
         if(!state.zones.isEmpty())hit=true;
         if(hit&&state.zones.getFirst().at().x()==-191){
             long age=w.getGameTime()-state.zones.getFirst().born();
+            if(staged&&age>=192&&age<=221){
+                for(int i=0;i<herd.size();i++){
+                    var m=herd.get(i);
+                    if(age==194){m.setNoAi(false);m.setNoGravity(false);}
+                    System.out.printf(Locale.ROOT,"MOB %d age=%d hp=%.3f x=%.3f y=%.3f z=%.3f vx=%.3f%n",
+                        i,age,m.getHealth(),m.getX(),m.getY(),m.getZ(),m.getDeltaMovement().x);
+                }
+            }
             if(age==0||age>=175&&age<=225||age==300){
                 int l=0,b=0;
                 for(var q:BlockPos.betweenClosed(182,65,355,211,91,387)){

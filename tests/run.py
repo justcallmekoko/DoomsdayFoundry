@@ -32,3 +32,12 @@ run("ashfall/client/playtest.py", ASH_SCENE="forest", ASH_FULL="20",
     ASH_DH="1", ASH_LOD="256", ASH_CRYSTALS="200")
 [forest] = set(reports.glob("visual-*")) - before
 run("ashfall/client/edit.py", forest, "--forest")
+
+captures = []
+for scene in ("mobs", "side"):
+    before = set(reports.glob("visual-*"))
+    run("ashfall/client/playtest.py", ASH_SCENE=scene, ASH_FULL="20",
+        ASH_DH="1", ASH_LOD="256", ASH_CRYSTALS="200", ASH_WARMUP="17")
+    [capture] = set(reports.glob("visual-*")) - before
+    captures.append(capture)
+run("ashfall/client/mob_film.py", *captures)

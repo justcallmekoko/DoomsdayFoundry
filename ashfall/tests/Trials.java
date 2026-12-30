@@ -133,6 +133,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         w=s.overworld();
         restart=System.getenv("ASH_PHASE").equals("restart");
         if(restart){
+            check(state.waves.stream().anyMatch(a->a.livingRadius==494&&a.hit.contains(pilot)&&a.active(w.getGameTime())),"active wave and player hit restored");
             check(state.flights.size()==2&&state.flights.getFirst().targets().size()==3,"pending MIRV restored");
             check(state.flights.getFirst().charges().equals(List.of(3L,4L,5L)),"mixed payload survives restart");
             check(!state.deposits.isEmpty()&&state.pads.size()==1&&state.machines.size()==1,"world hardware and mined record");
@@ -299,6 +300,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         state.flights.add(new Flight(new Point(home),List.of(new Point(4900,120,2000)),w.getGameTime(),301));
         move(home);
         waveTest();
+        livingWaveTest();
         var c=impact.center();
         var end=c.add(22,0,0);
         w.getChunk(3,0);
@@ -385,6 +387,71 @@ public class Trials implements ModInitializer,CarpetExtension {
         }
         save();
     }
+    void livingWaveTest(){
+        var origin=new Point(home.above(55));
+        var c=origin.center();
+        var charge=Charge.of(200);
+        int radius=charge.margin();
+        check(radius==494&&radius>=charge.fringe()&&radius>=charge.waveRadius(),"damage covers outer footprint");
+        var wave=new Shockwave(origin,charge.waveRadius(),0,radius);
+        var cow=EntityTypes.COW.create(w,EntitySpawnReason.COMMAND);
+        var bee=EntityTypes.BEE.create(w,EntitySpawnReason.COMMAND);
+        var shielded=EntityTypes.COW.create(w,EntitySpawnReason.COMMAND);
+        var edge=EntityTypes.COW.create(w,EntitySpawnReason.COMMAND);
+        var outside=EntityTypes.COW.create(w,EntitySpawnReason.COMMAND);
+        cow.snapTo(c.add(402,0,0),0,0);
+        bee.snapTo(c.add(440,0,0),0,0);
+        shielded.snapTo(c.add(0,0,402),0,0);
+        edge.snapTo(c.add(radius,0,0),0,0);
+        outside.snapTo(c.add(radius+1,0,0),0,0);
+        for(int i=2;i<15;i++)block(origin.pos().south(i),Blocks.STONE);
+        List<LivingEntity> group=List.of(cow,bee,shielded,edge,outside);
+        wave.affect(w,200,group);
+        check(cow.getHealth()==cow.getMaxHealth()&&cow.getDeltaMovement().lengthSqr()==0,"no early damage or wind");
+        wave.affect(w,201,group);
+        float health=cow.getHealth();
+        var motion=cow.getDeltaMovement();
+        check(health>0&&health<cow.getMaxHealth()&&motion.x>0,"outer forest hit and push");
+        check(shielded.getHealth()>health&&shielded.getHealth()<shielded.getMaxHealth()&&
+            shielded.getDeltaMovement().z>0&&shielded.getDeltaMovement().z<motion.x,"terrain reduces both effects");
+        wave=gson.fromJson(gson.toJson(wave),Shockwave.class);
+        cow.snapTo(c.add(440,0,0),0,0);
+        cow.setDeltaMovement(motion);
+        wave.affect(w,220,group);
+        check(cow.getHealth()==health&&cow.getDeltaMovement().equals(motion),"no duplicate after save and movement");
+        check(bee.getHealth()<bee.getMaxHealth()&&bee.getMaxHealth()-bee.getHealth()<cow.getMaxHealth()-health&&
+            bee.getDeltaMovement().x>0&&bee.getDeltaMovement().x<motion.x,"bee hit with distance falloff");
+        wave.affect(w,247,group);
+        check(edge.getHealth()<edge.getMaxHealth()&&edge.getDeltaMovement().x>0,"last affected block");
+        check(outside.getHealth()==outside.getMaxHealth()&&outside.getDeltaMovement().lengthSqr()==0,"outside wave");
+        var standing=EntityTypes.COW.create(w,EntitySpawnReason.COMMAND);
+        var support=origin.pos().east(radius);
+        w.getChunk(support.getX()>>4,support.getZ()>>4);
+        block(support,Blocks.STONE);
+        standing.snapTo(Vec3.atBottomCenterOf(support.above()),0,0);
+        standing.setOnGround(true);
+        wave.affect(w,247,List.of(standing));
+        check(standing.distanceToSqr(c)>radius*radius&&standing.getHealth()<standing.getMaxHealth(),
+            "feet above last damaged surface");
+        block(support,Blocks.AIR);
+        var moving=EntityTypes.COW.create(w,EntitySpawnReason.COMMAND);
+        moving.snapTo(c.add(399,0,0),0,0);
+        moving.xo=c.x+404;moving.yo=c.y;moving.zo=c.z;
+        wave.affect(w,201,List.of(moving));
+        check(moving.getHealth()<moving.getMaxHealth(),"inward motion crosses wave");
+        var late=EntityTypes.COW.create(w,EntitySpawnReason.COMMAND);
+        late.snapTo(c.add(390,0,0),0,0);
+        late.xo=late.getX();late.yo=late.getY();late.zo=late.getZ();
+        wave.affect(w,201,List.of(late));
+        check(late.getHealth()==late.getMaxHealth(),"no late damage behind wave");
+        float first=edge.getHealth();
+        new Shockwave(origin,charge.waveRadius(),0,radius).affect(w,247,group);
+        check(edge.getHealth()<first,"overlapping waves damage independently");
+        var legacy=gson.fromJson(gson.toJson(new Shockwave(origin,48,0)),Shockwave.class);
+        legacy.affect(w,220,group);
+        check(cow.getHealth()==health,"legacy wave does not replay old hit");
+        for(int i=2;i<15;i++)block(origin.pos().south(i),Blocks.AIR);
+    }
     void waveTest(){
         var q=home.above(40);
         var wave=new Shockwave(new Point(q),48,0);
@@ -419,12 +486,18 @@ public class Trials implements ModInitializer,CarpetExtension {
         if(ended)return;
         try{
             if(++tick==5)setup(s);
-            if(tick<35)return;
+            if(tick<(restart?35:70))return; // Let join protection expire.
             if(!restart){
                 check(Model.active.values().stream().anyMatch(g->g[0]!=null&&g[0].viewers.contains(p)&&g[0].parts.size()==6),"animated displays tracked");
                 check(p.hasEffect(MobEffects.NAUSEA)&&p.hasEffect(MobEffects.WEAKNESS),"sickness on tick");
                 check(state.dose.get(pilot)>26,"residual dose");
                 Sites.deposits.add(new BlockPos(-990,1,-990).asLong());
+                var distant=new Shockwave(new Point(p.blockPosition().west(401)),48,w.getGameTime()-201,494);
+                float before=p.getHealth();
+                double vx=p.getDeltaMovement().x;
+                distant.affect(w,w.getGameTime(),List.of(p));
+                check(p.getHealth()<before&&p.getDeltaMovement().x>vx,"distant survival player hit and pushed "+before+" -> "+p.getHealth()+" velocity "+vx+" -> "+p.getDeltaMovement().x);
+                state.waves.add(distant);
                 s.saveAllChunks(true,false,false);
                 check(state.deposits.contains(new BlockPos(-990,1,-990).asLong()),"save hook drains generation queue");
                 Sites.deposits.add(new BlockPos(-991,1,-991).asLong());

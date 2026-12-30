@@ -27,3 +27,9 @@ Use the survey settings with `ASH_SCENE=wind`. The camera starts 775 blocks from
 ### Forest floor
 
 Use the wind settings with `ASH_SCENE=forest`. The spectator stands 402 blocks east of impact. The server counts logs and leaves in a fixed 30 × 33 plot as the wave passes. The client checks ash timing and compares sky brightness before and after. Run `python ashfall/client/edit.py <capture-directory> --forest` to include a quarter-speed replay.
+
+### Mob damage
+
+Use the forest settings with `ASH_WARMUP=17`. Run once with `ASH_SCENE=mobs` and again with `ASH_SCENE=side`. Each run stages a cow, sheep, pig and two bees in a cleared plot. They resume movement just before the wave arrives. The test checks hit timing, health loss and outward movement against the server log.
+
+Run `python ashfall/client/mob_film.py <mobs-directory> <side-directory>` to combine the two runs with slow replays. Health labels show values before and immediately after impact.

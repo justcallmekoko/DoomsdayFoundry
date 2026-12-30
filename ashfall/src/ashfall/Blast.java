@@ -3,7 +3,6 @@ package ashfall;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.*;
 import static ashfall.Ashfall.*;
@@ -42,12 +41,18 @@ final class Blast {
     Blast(Point origin,long crystals){this.origin=origin;this.crystals=crystals;}
 
     static double cover(ServerLevel w,Vec3 from,Vec3 to,boolean optical){
+        return cover(w,from,to,optical,false);
+    }
+    static double cover(ServerLevel w,Vec3 from,Vec3 to,boolean optical,boolean skipUnloaded){
         var ray=to.subtract(from);
         int steps=(int)Math.ceil(ray.length());
         double mass=0;
         for(int i=1;i<steps;i++){
             var q=BlockPos.containing(from.add(ray.scale((double)i/steps)));
-            if(w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4)==null)return 0;
+            if(w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4)==null){
+                if(skipUnloaded)continue;
+                return 0;
+            }
             var b=w.getBlockState(q);
             if(b.isAir()||b.getBlock()==Blocks.LIGHT)continue;
             if(optical){
@@ -65,20 +70,9 @@ final class Blast {
         var y=Charge.of(crystals);
         state.zones.add(new Zone(origin,w.getGameTime(),crystals));
         state.scars.add(Scour.terrain(origin,y,w.getGameTime()));
-        state.waves.add(new Shockwave(origin,y.waveRadius(),w.getGameTime()));
+        state.waves.add(new Shockwave(origin,y.waveRadius(),w.getGameTime(),y.margin()));
         state.blasts.add(this);
         Effects.flash(w,center,y);
-        int span=2*y.reach;
-        for(var e:w.getEntitiesOfClass(LivingEntity.class,AABB.ofSize(center,span,span,span))){
-            var delta=e.getEyePosition().subtract(center);
-            double strength=(1-delta.length()/y.reach);
-            if(strength<=0)continue;
-            strength*=cover(w,center,e.getEyePosition(),false);
-            if(strength<=0)continue;
-            e.push(delta.normalize().scale(2.6*strength).add(0,.65*strength,0));
-            e.syncVelocity=true;
-            e.hurtServer(w,w.damageSources().explosion(null,null),(float)(65*strength));
-        }
     }
     boolean step(ServerLevel w){
         var center=origin.center();

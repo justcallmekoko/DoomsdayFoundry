@@ -13,6 +13,9 @@ def validate(report,full,charge,scene,close=False):
     assert log.count('Warhead armed')==(4 if scene=='low' else 1)
     assert f'FX DISTANCE {full} ' in log and f'life={life}' in log and 'FX PASS' in log, 'No successful custom render'
     assert len(list((report/'frames').glob('*.png'))) >= (life*.75 if scene=='movie' else 8)
+    if scene in ('mobs','side'):
+        mob_samples(report)
+        assert len(list((report/'frames').glob('*.png')))>=575
     if scene=='forest':
         server=(report/'server.log').read_text(errors='replace')
         samples=[tuple(map(int,row)) for row in re.findall(r'FOREST age=(\d+) logs=(\d+) leaves=(\d+)',server)]
@@ -72,3 +75,19 @@ def check_glow(report,log,origin):
             outer=mean((360,507,399,525))
             for box in [(450,502,496,519),(790,502,830,519)]:
                 assert mean(box)>=outer*.9, ('Dark scorch patch',age,box)
+
+def mob_samples(report):
+    server=(report/'server.log').read_text(errors='replace')
+    samples=[{} for _ in range(5)]
+    for row in re.findall(r'MOB (\d+) age=(\d+) hp=([\d.]+) x=([-\d.]+) y=([-\d.]+) z=([-\d.]+) vx=([-\d.]+)',server):
+        i,t=map(int,row[:2])
+        samples[i][t]=tuple(map(float,row[2:]))
+    for i,m in enumerate(samples):
+        hp=m[192][0]
+        tick=next(k for k in sorted(m) if m[k][0]<hp)
+        health,x,y,z,speed=m[tick]
+        expected=math.ceil(math.dist((x,y,z),(-190.5,106.5,371.5))/2)
+        assert abs(tick-expected)<=1 and speed>0, (i,tick,expected,speed)
+        assert max(v[1] for v in m.values())>m[192][1]+.5
+        print('Mob',i,'tick',tick,'HP',hp,'to',health,'velocity',speed)
+    return samples
