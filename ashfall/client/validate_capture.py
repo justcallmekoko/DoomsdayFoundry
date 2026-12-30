@@ -16,6 +16,20 @@ def validate(report,full,charge,scene,close=False):
     if scene in ('mobs','side'):
         mob_samples(report)
         assert len(list((report/'frames').glob('*.png')))>=575
+    if scene in ('hurt','clear'):
+        server=(report/'server.log').read_text(errors='replace')
+        for i in range(5):
+            samples=re.findall(rf'MOB {i} age=(\d+) hp=([\d.]+)',server)
+            assert len(samples)==30, (i,len(samples))
+            hp=[float(h) for _,h in samples]
+            if scene=='hurt':
+                first=next(int(t) for t,h in samples if float(h)<hp[0])
+                assert 223<=first<=228 and min(hp)>0, (i,first,hp)
+            else:
+                assert min(hp)==max(hp)>0, (i,hp)
+        if scene=='clear':
+            assert 'PLUME inner=1 outer=0' in server
+            assert '5890.500000' in server
     if scene=='forest':
         server=(report/'server.log').read_text(errors='replace')
         samples=[tuple(map(int,row)) for row in re.findall(r'FOREST age=(\d+) logs=(\d+) leaves=(\d+)',server)]

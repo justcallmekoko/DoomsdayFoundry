@@ -18,8 +18,9 @@ public class Survey implements ModInitializer,CarpetExtension {
     int logs=-1,leaves=-1;
     final List<Mob> herd=new ArrayList<>();
     boolean staged;
+    int offset;
     void place(ServerLevel w,Mob m,double x,double y,double z,float yaw){
-        m.snapTo(x,y,z);
+        m.snapTo(x+offset,y+(offset>0?8:0),z);
         m.setYRot(yaw);
         m.setYHeadRot(yaw);
         m.setYBodyRot(yaw);
@@ -30,10 +31,11 @@ public class Survey implements ModInitializer,CarpetExtension {
         herd.add(m);
     }
     void animals(ServerLevel w){
+        try{offset=Integer.parseInt(Files.readString(Path.of("mobs.now")));}catch(Exception e){throw new IllegalStateException(e);}
         // Keep the camera's sightline open in the disposable test world.
         for(int x=201;x<=211;x++)for(int z=366;z<=376;z++){
-            var q=new BlockPos(x,69,z);
-            for(int h=1;h<=4;h++)w.setBlock(q.above(h),AIR.defaultBlockState(),2);
+            var q=new BlockPos(x+offset,offset>0?77:69,z);
+            for(int h=1;h<=(offset>0?15:4);h++)w.setBlock(q.above(h),AIR.defaultBlockState(),2);
             w.setBlock(q,GRASS_BLOCK.defaultBlockState(),2);
         }
         if(Files.exists(Path.of("side.now"))){
@@ -56,10 +58,20 @@ public class Survey implements ModInitializer,CarpetExtension {
         if(!state.zones.isEmpty())hit=true;
         if(hit&&state.zones.getFirst().at().x()==-191){
             long age=w.getGameTime()-state.zones.getFirst().born();
-            if(staged&&age>=192&&age<=221){
+            if(staged&&offset==112&&age==350){
+                var zone=state.zones.getFirst();
+                var c=zone.at().center();
+                int inside=0,outside=0;
+                for(int t=0;t<=6600;t++){
+                    inside=Math.max(inside,Effects.ashCount(c.add(6063,0,0),zone.born()+t));
+                    outside=Math.max(outside,Effects.ashCount(c.add(6081,0,0),zone.born()+t));
+                }
+                System.out.println("PLUME inner="+inside+" outer="+outside);
+            }
+            if(staged&&age>=192+offset/2&&age<=221+offset/2){
                 for(int i=0;i<herd.size();i++){
                     var m=herd.get(i);
-                    if(age==194){m.setNoAi(false);m.setNoGravity(false);}
+                    if(age==194+offset/2){m.setNoAi(false);m.setNoGravity(false);}
                     System.out.printf(Locale.ROOT,"MOB %d age=%d hp=%.3f x=%.3f y=%.3f z=%.3f vx=%.3f%n",
                         i,age,m.getHealth(),m.getX(),m.getY(),m.getZ(),m.getDeltaMovement().x);
                 }

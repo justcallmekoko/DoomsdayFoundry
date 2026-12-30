@@ -8,7 +8,8 @@ from validate_capture import lifetime,validate
 life=lifetime(charge)
 scene=os.getenv("ASH_SCENE","single")
 flags={"movie":["-Dfx.movie=true"],"low":["-Dashfall.low=true","-Dashfall.reduced=true"]}.get(scene,[])
-mobs=scene in ('mobs','side')
+offset={'hurt':54,'clear':112}.get(scene,0)
+mobs=scene in ('mobs','side') or offset>0
 forest=scene=='forest' or mobs
 if forest:
     assert charge==200
@@ -20,7 +21,7 @@ if wind:
     os.environ['ASH_WIDE']='1'
 survey=scene=='survey'
 if survey: flags+=['-Dfx.movie=true','-Dfx.survey=true']
-flags.append(f'-Dfx.length={840 if mobs else 1600 if forest else 3000 if wind else life+100}')
+flags.append(f'-Dfx.length={980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
 report=out/time.strftime('visual-%Y%m%d-%H%M%S')
 report.mkdir()
 print(report,flush=True)
@@ -97,6 +98,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 if os.getenv('ASH_CLOSE'):view='tp @a 0 94 5 0 -13'
                 if forest:view='tp @a 211 70 371 90 -7'
                 if mobs:view='tp @a 211 70 371 90 -3'
+                if offset:view=f'tp @a {211+offset} 78 371 90 -3'
                 if scene=='side':view='tp @a 207 71 361 8 8'
                 for cmd in ['gamerule minecraft:advance_time false','time set 12500','weather clear','gamemode spectator @a',view]:
                     print(cmd,file=server.stdin,flush=True)
@@ -120,11 +122,11 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 print('forceload remove '+area,file=server.stdin,flush=True)
                 if mobs:
                     if scene=='side':(lab/'side.now').touch()
-                    (lab/'mobs.now').touch()
+                    (lab/'mobs.now').write_text(str(offset))
                     waitfor('MOBS ready',10)
                 time.sleep(5 if mobs else 7)
                 (client/'capture.now').touch()
-                if wind:
+                if wind or offset:
                     # Wait on captured ticks so slow terrain generation cannot
                     # move the observer away before ash reaches the forest.
                     def wait_frame(tick):
@@ -134,11 +136,15 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                                 return
                             time.sleep(.5)
                         raise RuntimeError(f'Missing wind frame {tick}')
-                    wait_frame(580)
-                    print('tp @a 3200 130 365 -90 7',file=server.stdin,flush=True)
-                    wait_frame(2420)
-                    print('time set 9000',file=server.stdin,flush=True)
-                    print('tp @a 0 138 -137 0 32',file=server.stdin,flush=True)
+                    if offset:
+                        wait_frame(475)
+                        print('tp @a 5890 130 371 90 16' if scene=='clear' else 'tp @a 180 235 371 0 89',file=server.stdin,flush=True)
+                    else:
+                        wait_frame(580)
+                        print('tp @a 3200 130 365 -90 7',file=server.stdin,flush=True)
+                        wait_frame(2420)
+                        print('time set 9000',file=server.stdin,flush=True)
+                        print('tp @a 0 138 -137 0 32',file=server.stdin,flush=True)
                 if game.wait(timeout=life/20+85):raise RuntimeError('client exited abnormally')
         finally:
             if game and game.poll()==None:game.kill();game.wait()

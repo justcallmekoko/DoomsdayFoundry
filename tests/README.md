@@ -33,3 +33,13 @@ Use the wind settings with `ASH_SCENE=forest`. The spectator stands 402 blocks e
 Use the forest settings with `ASH_WARMUP=17`. Run once with `ASH_SCENE=mobs` and again with `ASH_SCENE=side`. Each run stages a cow, sheep, pig and two bees in a cleared plot. They resume movement just before the wave arrives. The test checks that all five mobs die on wave arrival with outward velocity above 1.7 blocks per tick and visible displacement.
 
 Run `python ashfall/client/mob_film.py <mobs-directory> <side-directory>` to combine the two runs with slow replays. Health labels show values before and immediately after impact.
+
+### Effect borders
+
+Repeat the mob settings with `ASH_SCENE=hurt` and `ASH_SCENE=clear`. The plots are about 450 and 510 blocks from impact. The second test samples the full ash cycle at 6,063 and 6,081 blocks east. Install opencv-python and run the following with five capture directories in order.
+
+```sh
+python ashfall/client/borders.py <survey> <wind> <mobs> <hurt> <clear>
+```
+
+The output is `Effect-Borders.mp4`. The overhead rings assume flat ground near sea level. The animal labels hold the last sampled health after the wave passes.
