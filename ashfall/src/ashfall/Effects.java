@@ -185,9 +185,21 @@ final class Effects {
         for(var z:state.zones){
             Charge c=Charge.of(z.crystals());
             long age=tick-z.born()-(long)Math.ceil(140*c.slow);
-            if(age<0||age>=900*c.slow||z.at().center().distanceToSqr(pos)>=c.fallout*c.fallout)continue;
-            double u=Math.min(1,(age+1)/(40*c.slow));
-            amount=Math.max(amount,u*u*(3-2*u));
+            if(age<0||age>900*c.slow+c.ashReach()/2.)continue;
+            // The cloud drifts east. Sample a widening plume at the observer,
+            // without loading any chunks between the observer and the source.
+            double dx=pos.x-z.at().x()-.5, dz=pos.z-z.at().z()-.5;
+            double distance=Math.hypot(dx,dz);
+            double reach=c.ashReach();
+            if(distance>=reach)continue;
+            // Ellipse with the source at one focus. Upwind reach is one quarter.
+            double fraction=(distance-.6*dx)/(.4*reach);
+            if(fraction>=1)continue;
+            long local=age-(long)Math.ceil(Math.max(0,distance-c.fallout)/2.);
+            if(local<0||local>=900*c.slow)continue;
+            double u=Math.min(1,Math.min(local+1,900*c.slow-local)/(40*c.slow));
+            double edge=Math.clamp((fraction-.1)/.9,0.,1.);
+            amount=Math.max(amount,u*u*(3-2*u)*(1-edge*edge*(3-2*edge)));
         }
         return (int)Math.ceil(36*amount);
     }
@@ -202,9 +214,9 @@ final class Effects {
         for(var z:state.zones)if(t-z.born()<=230*Charge.of(z.crystals()).slow)cloud(w,z.at().center(),(int)(t-z.born()),Charge.of(z.crystals()));
         for(var p:w.players()){
             double r=field(p.position(),t);
-            if(r>0&&t%4==0){
+            if(t%4==0){
                 int flakes=ashCount(p.position(),t);
-                if(flakes>0)w.sendParticles(p,WHITE_ASH,false,false,p.getX(),p.getY()+6,p.getZ(),flakes,6,3,6,.025);
+                if(flakes>0&&w.canSeeSky(p.blockPosition().above()))w.sendParticles(p,WHITE_ASH,false,false,p.getX(),p.getY()+6,p.getZ(),flakes,6,3,6,.025);
             }
             if(id(p.getMainHandItem()).equals("counter")||id(p.getOffhandItem()).equals("counter")){
                 if(t%interval(r)==0)w.playSound(null,p.blockPosition(),SoundEvents.STONE_BUTTON_CLICK_ON,SoundSource.PLAYERS,.45f,1.9f);

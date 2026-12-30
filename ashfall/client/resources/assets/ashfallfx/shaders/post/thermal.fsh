@@ -166,7 +166,8 @@ void main(){
     if(dot(normal,rd)>0.)normal=-normal;
     float j=hash(vec3(gl_FragCoord.xy,3.47));
     vec3 scene=texture(SceneSampler,uv).rgb;
-    vec3 rgb=scene*scene;
+    vec3 groundColor=scene*scene;
+    vec3 rgb=groundColor;
     float glare=0.;
     for(int i=0;i<3;i++){
         if(float(i)>=visibility.w)break;
@@ -193,6 +194,44 @@ void main(){
         float depthGap=(limit-dist*facing)/scale;
         float diff=abs(length(pos-center)-front);
         float wave=(1.-smoothstep(.2,2.8,diff))*exp(-t*.6)*mix(.1,1.,settings.x);
+        // The terrain mesh can arrive well after impact. Trace a short-lived
+        // surface front from the same origin, speed and radius as the server.
+        // A distant mesh without vanilla depth uses the burst ground plane.
+        float extra=max(0.,scale-1.);
+        float scar=floor(extra*(31.+9.*extra)+.5);
+        float plane=center.y-altitude[i];
+        if(scar>1. && rd.y<-.001 && plane<0. && seconds<45.*slow){
+            float groundDist=plane/rd.y;
+            vec3 ground=rd*mix(groundDist,limit,localDepth);
+            vec3 rel=ground-center;
+            float d=length(rel);
+            if(d<scar+24. && d<front+28.){
+                float rough=noise3(vec3(rel.xz*.055,phase[i]));
+                float grain=noise3(vec3(rel.xz*.31,phase[i]));
+                float delta=front-d+9.*(rough-.5);
+                float edge=1.-smoothstep(scar*.93,scar+2.,d+12.*(rough-.5));
+                float dry=1.-smoothstep(.015,.13,scene.b-max(scene.r,scene.g));
+                float mask=edge*dry*smoothstep(.015,.09,-rd.y);
+                float age=max(0.,delta*.025);
+                float behind=smoothstep(-1.,5.,delta);
+                float hold=1.-smoothstep(12.*slow,35.*slow,age);
+                float shade=dot(scene,vec3(.26,.62,.12));
+                vec3 charColor=mix(vec3(.022,.017,.016),vec3(.18,.11,.058),
+                    sat(.42*d/scar+.35*rough+.22*grain));
+                charColor*=.32+1.6*shade;
+                float charMask=mask*behind*hold*(1.-.7*localDepth);
+                // Change only the unlit ground. Preserve glare, cloud light and overlapping bursts.
+                vec3 burned=mix(groundColor,charColor+.09*groundColor,charMask);
+                rgb+=burned-groundColor;
+                groundColor=burned;
+                float dust=exp(-abs(delta-6.)/(4.+14.*rough));
+                float sparks=smoothstep(.74,.89,grain)*smoothstep(.42,.76,rough);
+                float flicker=.6+.4*sin(seconds*11.+grain*171.);
+                vec3 hotFront=vec3(1.,.43,.105)*dust*(.38+rough);
+                hotFront+=vec3(2.2,.43,.035)*behind*sparks*flicker*exp(-age*.085);
+                rgb+=mask*hotFront*mix(.08,1.,settings.x);
+            }
+        }
         if(range<420.&&t<15.&&localDepth>0.){
             float lambert=max(0.,dot(normal,normalize(light-pos)));
             float shadow=transmission(pos+normal*.13,light,j);
@@ -242,41 +281,6 @@ void main(){
             rgb+=spill*tint*(3.2*skirt+1.65*shaft)*(1.-.52*cloud.a);
             rgb+=spill*vec3(1.,.68,.32)*core*6.;
             rgb+=settings.x*direct*reach*heatBase*vec3(.26,.105,.025)*exp(-length(cross(rd,center/dist))*2.);
-        }
-        // The terrain mesh can arrive well after impact. Trace a short-lived
-        // surface front from the same origin, speed and radius as the server.
-        // A distant mesh without vanilla depth uses the burst ground plane.
-        float extra=max(0.,scale-1.);
-        float scar=floor(extra*(31.+9.*extra)+.5);
-        float plane=center.y-altitude[i];
-        if(scar>1. && rd.y<-.001 && plane<0. && seconds<45.*slow){
-            float groundDist=plane/rd.y;
-            vec3 ground=rd*mix(groundDist,limit,localDepth);
-            vec3 rel=ground-center;
-            float d=length(rel);
-            if(d<scar+24. && d<front+28.){
-                float rough=noise3(vec3(rel.xz*.055,phase[i]));
-                float grain=noise3(vec3(rel.xz*.31,phase[i]));
-                float delta=front-d+9.*(rough-.5);
-                float edge=1.-smoothstep(scar*.93,scar+2.,d+12.*(rough-.5));
-                float dry=1.-smoothstep(.015,.13,scene.b-max(scene.r,scene.g));
-                float mask=edge*dry*(1.-cloud.a)*smoothstep(.015,.09,-rd.y);
-                float age=max(0.,delta*.025);
-                float behind=smoothstep(-1.,5.,delta);
-                float hold=1.-smoothstep(12.*slow,35.*slow,age);
-                float shade=dot(scene,vec3(.26,.62,.12));
-                vec3 charColor=mix(vec3(.022,.017,.016),vec3(.18,.11,.058),
-                    sat(.42*d/scar+.35*rough+.22*grain));
-                charColor*=.32+1.6*shade;
-                float charMask=mask*behind*hold*(1.-.7*localDepth);
-                rgb=mix(rgb,charColor+.09*rgb,charMask);
-                float dust=exp(-abs(delta-6.)/(4.+14.*rough));
-                float sparks=smoothstep(.74,.89,grain)*smoothstep(.42,.76,rough);
-                float flicker=.6+.4*sin(seconds*11.+grain*171.);
-                vec3 hotFront=vec3(1.,.43,.105)*dust*(.38+rough);
-                hotFront+=vec3(2.2,.43,.035)*behind*sparks*flicker*exp(-age*.085);
-                rgb+=mask*hotFront*mix(.08,1.,settings.x);
-            }
         }
     }
     // Compress highlights without changing the unlit scene.

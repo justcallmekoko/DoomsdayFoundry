@@ -1,6 +1,6 @@
 # DoomsdayFoundry
 
-A late-game survival mod for Minecraft Java 26.4.1. Mine uranium, build missiles or salvage hidden silos. Shockwaves tear through terrain and leave radioactive fallout. Vanilla clients can join. The optional FX mod adds blast lighting, shadows and rolling clouds.
+A late-game survival mod for Minecraft Java 26.4.1. Mine uranium, build missiles or salvage hidden silos. Blasts scorch the ground, snap trees and slow regrowth. Ash drifts far beyond the radioactive zone. Vanilla clients can join. The optional FX mod adds blast lighting, shadows and rolling clouds.
 
 ## Build
 

@@ -1,19 +1,17 @@
-"""Assemble matched in-game takes at 20 game ticks per second. Usage: python edit.py WIDE_DIR [CLOSE_DIR]."""
+"""Assemble matched in-game takes at 20 game ticks per second. Usage: python edit.py WIDE_DIR [CLOSE_DIR | --wind]."""
 import bisect,json,re,subprocess,sys
 from pathlib import Path
 wide=Path(sys.argv[1]).resolve()
-close=Path(sys.argv[2]).resolve() if len(sys.argv)>2 else wide
+wind='--wind' in sys.argv
+close=Path(sys.argv[2]).resolve() if len(sys.argv)>2 and not wind else wide
 def index(d):
     return {int(p.stem.split('-')[1]):p for p in sorted((d/'frames').glob('*.png'))}
 def tick(d):
     log=(d/'client.log').read_text(errors='replace')
     return int(re.search('FX SCALE .*?tick=(\\d+)',log)[1])-int(re.search('FX DISTANCE .*?tick=(\\d+)',log)[1])
 w,c=index(wide),index(close)
-takes=json.loads((wide/'takes.json').read_text())
-impact,second=tick(wide),tick(close)
-survey=json.loads((wide/'measurement.json').read_text())
-forest=next(p for p in survey['patches'] if p['biome']=='forest')
-assert forest['matched']==forest['dry']==forest['changed'] and survey['total']['columns']==481**2
+
+impact=tick(wide)
 def clip(frames,a,b):
     keys=sorted(frames)
     assert keys and keys[0]<=a and keys[-1]>=b-1
@@ -44,32 +42,45 @@ def card(tag,label,duration=4,offset=0):
     a=len(seq)+round(offset*20)
     for style,text in [('Tag',tag),('Main',label)]:
         title+=f'Dialogue: 0,{tm(a)},{tm(a+round(20*duration))},{style},,0,0,0,,{{\\fad(220,320)}}{text}\n'
-card('DOOMSDAYFOUNDRY     /     200 CRYSTALS','Forest before impact',4.5)
-seq+=sequence('before')
-card('DISTANT HORIZONS     /     256 CHUNKS','775 blocks from the blast',4)
-if close==wide:
-    keys=take('blast')
-    assert keys[0]<=impact-100 and keys[-1]>=impact+3565
-    seq+=clip(w,impact-100,impact+3566)
+if wind:
+    card('DOOMSDAYFOUNDRY     /     200 CRYSTALS','775 blocks from impact',2.5)
+    seq+=clip(w,impact-54,impact+464)
+    card('200 CHUNKS EAST     /     3,200 BLOCKS','90 seconds after impact')
+    seq+=clip(w,impact+1800,impact+2090)
+    card('OUTER DAMAGE     /     NORTH OF IMPACT','Beyond the scorched ground')
+    seq+=clip(w,2760,2990)
 else:
-    seq+=clip(w,impact-104,impact+170)
-    card('CLOSER VIEW     /     SECOND RUN','360 blocks from the blast',4)
-    seq+=clip(c,second+170,second+330)
-    seq+=clip(w,impact+330,impact+510)
-    seq+=clip(c,second+510,second+560)
-    card('CLOSER VIEW     /     +28 S','Ash begins to fall',4)
-    seq+=clip(c,second+560,second+840)
-    seq+=clip(w,impact+840,min(impact+1450,take('blast')[-1]+1))
-card('SAME OVERHEAD VIEW','Before impact',2.8)
-seq+=sequence('before')[:60]
-card('AFTER THE SURFACE SWEEP',f"{forest['changed']:,} of {forest['dry']:,} dry forest columns changed",5)
-seq+=sequence('after')
-card('AFTERMATH','Descending toward the crater',3.8)
-seq+=sequence('flight')
-seq+=sequence('ground')
+    second=tick(close)
+    takes=json.loads((wide/'takes.json').read_text())
+    survey=json.loads((wide/'measurement.json').read_text())
+    forest=next(p for p in survey['patches'] if p['biome']=='forest')
+    assert forest['matched']==forest['dry']==forest['changed'] and survey['total']['columns']==481**2
+    card('DOOMSDAYFOUNDRY     /     200 CRYSTALS','Forest before impact',4.5)
+    seq+=sequence('before')
+    card('DISTANT HORIZONS     /     256 CHUNKS','775 blocks from the blast',4)
+    if close==wide:
+        keys=take('blast')
+        assert keys[0]<=impact-100 and keys[-1]>=impact+3565
+        seq+=clip(w,impact-100,impact+3566)
+    else:
+        seq+=clip(w,impact-104,impact+170)
+        card('CLOSER VIEW     /     SECOND RUN','360 blocks from the blast',4)
+        seq+=clip(c,second+170,second+330)
+        seq+=clip(w,impact+330,impact+510)
+        seq+=clip(c,second+510,second+560)
+        card('CLOSER VIEW     /     +28 S','Ash begins to fall',4)
+        seq+=clip(c,second+560,second+840)
+        seq+=clip(w,impact+840,min(impact+1450,take('blast')[-1]+1))
+    card('SAME OVERHEAD VIEW','Before impact',2.8)
+    seq+=sequence('before')[:60]
+    card('AFTER THE SURFACE SWEEP',f"{forest['changed']:,} of {forest['dry']:,} dry forest columns changed",5)
+    seq+=sequence('after')
+    card('AFTERMATH','Descending toward the crater',3.8)
+    seq+=sequence('flight')
+    seq+=sequence('ground')
 (wide/'film.ass').write_text(title,encoding='utf8')
 print(len(seq)/20,'seconds',flush=True)
-with subprocess.Popen(['ffmpeg','-loglevel','error','-y','-f','image2pipe','-framerate','20','-c:v','png','-i','pipe:0','-vf',f"ass=film.ass,fade=t=out:st={len(seq)/20-1}:d=1",'-c:v','libx264','-pix_fmt','yuv420p','-preset','veryfast','-crf','15','-movflags','+faststart',wide.parent/'DoomsdayFoundry.mp4'],cwd=wide,stdin=subprocess.PIPE) as process:
+with subprocess.Popen(['ffmpeg','-loglevel','error','-y','-f','image2pipe','-framerate','20','-c:v','png','-i','pipe:0','-vf',f"ass=film.ass,fade=t=out:st={len(seq)/20-1}:d=1",'-c:v','libx264','-pix_fmt','yuv420p','-preset','veryfast','-crf','15','-movflags','+faststart',wide.parent/('Wind.mp4' if wind else 'DoomsdayFoundry.mp4')],cwd=wide,stdin=subprocess.PIPE) as process:
     for p in seq:process.stdin.write(p.read_bytes())
     process.stdin.close()
     if process.wait():raise RuntimeError('encode failed')

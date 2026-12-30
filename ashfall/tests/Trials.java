@@ -37,6 +37,77 @@ public class Trials implements ModInitializer,CarpetExtension {
         p.teleportTo(w,q.getX()+.5,q.getY(),q.getZ()+.5,Set.of(),0,0,true);
     }
     void block(BlockPos q,net.minecraft.world.level.block.Block b){w.setBlockAndUpdate(q,b.defaultBlockState());}
+    void testVegetation(){
+        var charge=Charge.of(200);
+        var scan=Scour.terrain(impact,charge,w.getGameTime());
+        check(scan.radius>charge.devastation()&&charge.fallout>scan.radius,"separate foliage and exposure limits");
+        state.zones.clear();
+        state.zones.add(new Zone(impact,w.getGameTime(),200));
+        var restored=gson.fromJson(gson.toJson(scan),Scour.class);
+        check(restored.scorch==charge.devastation()&&restored.radius==scan.radius,"vegetation band survives restart");
+        int lost=0;
+        for(int z=0;z<48;z++){
+            var patch=impact.pos().offset(424,0,z);
+            w.getChunk(patch.getX()>>4,z>>4);
+            block(patch,Blocks.GRASS_BLOCK);
+            restored.strip(w,patch.getX(),z);
+            if(w.getBlockState(patch).is(Blocks.DIRT))lost++;
+        }
+        check(lost>0&&lost<48,"partial loss of grass in outer band");
+        var beyond=impact.pos().east(scan.radius+1);
+        w.getChunk(beyond.getX()>>4,0);
+        block(beyond,Blocks.GRASS_BLOCK);
+        check(restored.strip(w,beyond.getX(),0)==0&&w.getBlockState(beyond).is(Blocks.GRASS_BLOCK)&&
+            irradiated(w,beyond),"radiation beyond vegetation damage");
+        check(!irradiated(w,impact.pos().east(charge.fallout+1)),"growth outside field");
+        for(int mode=0;mode<3;mode++){
+            int x=416,z=mode*24;
+            while((Scour.speckle(x,z)>>4)%3!=mode)z++;
+            var q=new BlockPos(x,230,z);
+            w.getChunk(x>>4,z>>4);
+            for(int i=0;i<8;i++)block(q.east(i),Blocks.GRASS_BLOCK);
+            for(int i=1;i<=6;i++)block(q.above(i),Blocks.OAK_LOG);
+            block(q.above(7),Blocks.OAK_LEAVES);
+            WindDamage.apply(w,q.above(7),impact,1);
+            check(w.getBlockState(q.above(7)).isAir(),"lost leaves "+mode);
+            check(switch(mode){
+                case 0->w.getBlockState(q.above()).isAir();
+                case 1->w.getBlockState(q.above(3)).is(Blocks.OAK_LOG)&&w.getBlockState(q.above(4)).isAir();
+                default->w.getBlockState(q.above().east(3)).is(Blocks.OAK_LOG);
+            },"tree damage "+mode);
+        }
+        var ground=impact.pos().east(390);
+        w.getChunk(ground.getX()>>4,0);
+        block(ground,Blocks.GRASS_BLOCK);
+        block(ground.above(),Blocks.SHORT_GRASS);
+        WindDamage.apply(w,ground.above(),impact,1);
+        check(w.getBlockState(ground).is(Blocks.DIRT)&&w.getBlockState(ground.above()).isAir(),"bare soil outside scorch");
+        block(ground,Blocks.GRASS_BLOCK);
+        block(ground.above(),Blocks.SNOW);
+        WindDamage.apply(w,ground.above(),impact,1);
+        check(w.getBlockState(ground).is(Blocks.DIRT),"snow does not shelter grass");
+        block(ground.west(),Blocks.GRASS_BLOCK);
+        var grass=w.getBlockState(ground.west());
+        for(int i=0;i<300;i++)grass.randomTick(w,ground.west(),w.getRandom());
+        check(w.getBlockState(ground).is(Blocks.DIRT)&&irradiated(w,ground),"grass cannot spread into hot soil");
+        var farm=ground.south(4);
+        block(farm,Blocks.FARMLAND);
+        block(farm.above(),Blocks.WHEAT);
+        var wheat=w.getBlockState(farm.above());
+        for(int i=0;i<100;i++)wheat.randomTick(w,farm.above(),w.getRandom());
+        check(w.getBlockState(farm.above()).equals(wheat),"wheat stays dormant");
+        var meal=new ItemStack(Items.BONE_MEAL,8);
+        check(!BoneMealItem.growCrop(meal,w,ground.west())&&meal.getCount()==8,"no forced growth");
+        block(ground.above(),Blocks.OAK_SAPLING);
+        var sapling=w.getBlockState(ground.above());
+        for(int i=0;i<200;i++)sapling.randomTick(w,ground.above(),w.getRandom());
+        check(w.getBlockState(ground.above()).is(Blocks.OAK_SAPLING),"sapling stays dormant");
+        block(ground.above(),Blocks.AIR);
+        state.zones.clear();
+        state.zones.add(new Zone(impact,w.getGameTime()-Effects.LIFE,200));
+        for(int i=0;i<300;i++)grass.randomTick(w,ground.west(),w.getRandom());
+        check(w.getBlockState(ground).is(Blocks.GRASS_BLOCK),"grass returns after decay");
+    }
     void setup(MinecraftServer s){
         w=s.overworld();
         restart=System.getenv("ASH_PHASE").equals("restart");
@@ -243,15 +314,26 @@ public class Trials implements ModInitializer,CarpetExtension {
             state.zones.add(new Zone(impact,0,count));
             check(Effects.ashCount(c,0)==0&&Effects.ashCount(c,start-1)==0,"ash waits "+count);
             check(Effects.ashCount(c,start)==1&&Effects.ashCount(c,start+1)<36,"soft ash onset "+count);
-            check(Effects.ashCount(c,start+300)==36&&Effects.ashCount(c.add(charge.fallout,0,0),start+300)==0,"local snowfall "+count);
+            check(Effects.ashCount(c,start+300)==36&&Effects.ashCount(c.add(charge.fallout,0,0),start+300)>0,"local snowfall "+count);
+            int reach=charge.ashReach(),east=reach*3/4;
+            var observer=c.add(east,0,0);
+            long arrival=start+(long)Math.ceil((east-charge.fallout)/2.);
+            check(Effects.ashCount(observer,arrival-1)==0,"wind travel delay "+count);
+            int remote=Effects.ashCount(observer,arrival+300);
+            check(remote>0&&remote<36&&Effects.field(observer,arrival+300)==0,"distant ash without dose "+count);
+            check(Effects.ashCount(c.add(-east,0,0),arrival+300)==0,"wind direction "+count);
+            check(Effects.ashCount(c.add(reach,0,0),arrival+300)==0,"ash boundary "+count);
+            check(Effects.ashCount(observer,arrival+(long)Math.ceil(900*charge.slow))==0,"wind clears "+count);
+            check(Effects.ashCount(observer.add(0,100,0),arrival+300)==remote,"ash follows terrain "+count);
             long stop=start+(long)Math.ceil(900*charge.slow);
-            check(Effects.ashCount(c,stop-1)==36&&Effects.ashCount(c,stop)==0,"ash duration "+count);
+            check(Effects.ashCount(c,stop-1)==1&&Effects.ashCount(c,stop)==0,"ash duration "+count);
             state.zones.add(new Zone(impact,start+300,count));
             check(Effects.ashCount(c,start+300)==36,"new burst preserves existing ash "+count);
             check(Effects.ashCount(c,stop)==36&&Effects.ashCount(c,stop+start+300)==0,"later field outlasts first "+count);
             state.zones.removeFirst();
             check(Effects.ashCount(c,start+300)==0,"new burst still waiting "+count);
         }
+        testVegetation();
         state.zones=original;
         block(home.east(2),Blocks.WATER);
         check(run(p,"scan water")==1,"water sample");

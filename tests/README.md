@@ -19,3 +19,7 @@ Use ASH_SCENE=survey, ASH_CRYSTALS=200, ASH_DH=1, ASH_LOD=256, ASH_FULL=20 in th
 For the second angle, use ASH_SCENE=movie with ASH_CLOSE=1, ASH_REMOTE=1, ASH_FULL=18 and the same crystal and horizon values. Run `python ashfall/client/edit.py <survey-directory> <close-directory>` with FFmpeg on PATH to assemble the two captures. The test instrumentation is separate from both release JARs.
 
 For a single 200-crystal survey with 256 distant chunks, run `python ashfall/client/edit.py <survey-directory>` after measurement. This keeps the full cloud sequence and includes the flyover.
+
+### Wind and lighting
+
+Use the survey settings with `ASH_SCENE=wind`. The camera starts 775 blocks from impact, moves 200 chunks east to check ash arrival and returns to the northern edge of the damage. The test checks the glow on both sides of the crater and the first ash packet against the game clock. Use `python ashfall/client/edit.py <capture-directory> --wind` for a short cut.

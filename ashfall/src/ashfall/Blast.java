@@ -64,7 +64,7 @@ final class Blast {
         var center=origin.center();
         var y=Charge.of(crystals);
         state.zones.add(new Zone(origin,w.getGameTime(),crystals));
-        if(y.devastation()>0)state.scars.add(new Scour(origin,y.devastation(),w.getGameTime()));
+        state.scars.add(Scour.terrain(origin,y,w.getGameTime()));
         state.waves.add(new Shockwave(origin,y.waveRadius(),w.getGameTime()));
         state.blasts.add(this);
         Effects.flash(w,center,y);

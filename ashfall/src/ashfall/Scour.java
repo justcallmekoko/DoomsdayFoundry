@@ -14,9 +14,15 @@ import static ashfall.Ashfall.*;
 final class Scour {
     Point origin;
     int radius,chunk,column;
+    Integer scorch; // Absent on old saves and shockwave scans.
     long born;
     transient List<ChunkPos> order;
     Scour(Point p,int radius,long born){this.origin=p;this.radius=radius;this.born=born;}
+    static Scour terrain(Point at,Charge charge,long born){
+        var scan=new Scour(at,charge.fringe(),born);
+        scan.scorch=charge.devastation();
+        return scan;
+    }
     List<ChunkPos> order(){
         if(order!=null)return order;
         order=new ArrayList<>();
@@ -85,8 +91,10 @@ final class Scour {
         if(!w.isInWorldBounds(q)||!w.getWorldBorder().isWithinBounds(q)||protectedAt(w,q,0))return 0;
         double d=Math.sqrt(origin.pos().distSqr(q));
         if(d>radius||top-origin.y()>120)return 0;
+        int inner=scorch==null?radius:scorch;
+        if(d>inner||inner==0)return WindDamage.apply(w,q,origin,(radius-d)/(radius-inner));
         int grain=speckle(x,z),patch=speckle(x>>2,z>>2);
-        double heat=Math.clamp(1.-d/radius+(patch/65535.-.5)*.16+(grain/65535.-.5)*.07,0.,1.);
+        double heat=Math.clamp(1.-d/inner+(patch/65535.-.5)*.16+(grain/65535.-.5)*.07,0.,1.);
         int depth=1+(int)(heat*6);
         int n=0;
         Block soil=null;

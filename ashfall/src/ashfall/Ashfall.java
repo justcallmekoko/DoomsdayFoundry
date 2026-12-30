@@ -126,6 +126,10 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         save();
         return true;
     }
+    public static boolean irradiated(Level level,BlockPos q){
+        return level instanceof ServerLevel w && w.dimension()==Level.OVERWORLD &&
+            state!=null && !state.zones.isEmpty() && Effects.field(Vec3.atCenterOf(q),w.getGameTime())>0;
+    }
     public static void taint(ServerLevel w,Entity e,net.minecraft.world.entity.item.ItemEntity drop){
         if(drop!=null&&state!=null&&w.dimension()==Level.OVERWORLD&&Effects.meat.contains(drop.getItem().getItem())
                 &&Effects.field(e.position(),w.getGameTime())>0){
