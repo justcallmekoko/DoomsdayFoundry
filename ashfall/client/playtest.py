@@ -10,7 +10,9 @@ scene=os.getenv("ASH_SCENE","single")
 flags={"movie":["-Dfx.movie=true"],"low":["-Dashfall.low=true","-Dashfall.reduced=true"]}.get(scene,[])
 offset={'hurt':54,'clear':112}.get(scene,0)
 mobs=scene in ('mobs','side') or offset>0
-forest=scene=='forest' or mobs
+telephoto=scene=='telephoto'
+outside=scene=='outside' or telephoto
+forest=scene=='forest' or mobs or outside
 if forest:
     assert charge==200
     flags+=['-Dfx.movie=true']
@@ -21,7 +23,7 @@ if wind:
     os.environ['ASH_WIDE']='1'
 survey=scene=='survey'
 if survey: flags+=['-Dfx.movie=true','-Dfx.survey=true']
-flags.append(f'-Dfx.length={980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
+flags.append(f'-Dfx.length={life+245 if outside else 980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
 report=out/time.strftime('visual-%Y%m%d-%H%M%S')
 report.mkdir()
 print(report,flush=True)
@@ -61,6 +63,9 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
         port=sock.getsockname()[1]
     (lab/'server.properties').write_text(f'server-ip=127.0.0.1\nserver-port={port}\nlevel-seed=24680\nonline-mode=false\nwhite-list=false\nview-distance={full}\nsimulation-distance=3\nspawn-protection=0\ngamemode=creative\ndifficulty=peaceful\n')
     (client/'options.txt').write_text(f'tutorialStep:none\nonboardAccessibility:false\njoinedFirstServer:true\npauseOnLostFocus:false\nrenderClouds:false\nrenderDistance:{full}\nmaxFps:60\nenableVsync:false\nsoundCategory_master:0.0\n')
+    if telephoto:
+        # Minimum vanilla field of view, 30 degrees.
+        with (client/'options.txt').open('a') as f:f.write('fov:-1.0\n')
     cp=os.pathsep.join(str(p) for p in jars if 'natives-' not in p.name or 'natives-windows.jar' in p.name)
     classes=lab/'classes'
     subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',cp,'-d',classes,*(here/'tests').glob('*.java')],check=True)
@@ -97,6 +102,8 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 if os.getenv('ASH_WIDE'):view='tp @a 0 205 -410 0 -5'
                 if os.getenv('ASH_CLOSE'):view='tp @a 0 94 5 0 -13'
                 if forest:view='tp @a 211 70 371 90 -7'
+                if outside:view='tp @a 5890 130 371 90 9'
+                if telephoto:view='tp @a 5890 130 371 90 2'
                 if mobs:view='tp @a 211 70 371 90 -3'
                 if offset:view=f'tp @a {211+offset} 78 371 90 -3'
                 if scene=='side':view='tp @a 207 71 361 8 8'
@@ -145,7 +152,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                         wait_frame(2420)
                         print('time set 9000',file=server.stdin,flush=True)
                         print('tp @a 0 138 -137 0 32',file=server.stdin,flush=True)
-                if game.wait(timeout=life/20+85):raise RuntimeError('client exited abnormally')
+                if game.wait(timeout=life/20+(240 if outside else 85)):raise RuntimeError('client exited abnormally')
         finally:
             if game and game.poll()==None:game.kill();game.wait()
             if server.poll()==None:

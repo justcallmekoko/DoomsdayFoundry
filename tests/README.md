@@ -43,3 +43,9 @@ python ashfall/client/borders.py <survey> <wind> <mobs> <hurt> <clear>
 ```
 
 The output is `Effect-Borders.mp4`. The overhead rings assume flat ground near sea level. The animal labels hold the last sampled health after the wave passes.
+
+### Outside the ash zone
+
+Use the mob test settings with `ASH_SCENE=outside` or `ASH_SCENE=telephoto`. Both cameras face west from 6,081 blocks east of impact. The telephoto view uses a 30-degree field of view. The test checks for a complete effect lifetime without local ash or overcast.
+
+Run `python ashfall/client/outside.py <capture-directory> outside` or substitute `telephoto` for the last argument. This writes the silent, normal-speed MP4 in the capture directory.

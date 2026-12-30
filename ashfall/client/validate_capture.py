@@ -13,6 +13,16 @@ def validate(report,full,charge,scene,close=False):
     assert log.count('Warhead armed')==(4 if scene=='low' else 1)
     assert f'FX DISTANCE {full} ' in log and f'life={life}' in log and 'FX PASS' in log, 'No successful custom render'
     assert len(list((report/'frames').glob('*.png'))) >= (life*.75 if scene=='movie' else 8)
+    if scene in ('outside','telephoto'):
+        start=int(re.search(r'FX DISTANCE .*?tick=(\d+)',log)[1])
+        impact=int(re.search(r'FX SCALE .*?tick=(\d+)',log)[1])-start
+        frames=sorted(int(p.stem[5:]) for p in (report/'frames').glob('shot-*.png'))
+        assert frames[0]<impact and frames[-1]>impact+life+60
+        assert 'FX FIRST ASH' not in log and 'FX OVERCAST' not in log
+        server=(report/'server.log').read_text(errors='replace')
+        views=re.findall('Teleported FXObserver to (.*)',server)
+        assert views[-1].startswith('5890.500000, 130.000000, 371.500000')
+        print(scene,len(frames),'frames, impact at',impact,'last frame',frames[-1])
     if scene in ('mobs','side'):
         mob_samples(report)
         assert len(list((report/'frames').glob('*.png')))>=575
