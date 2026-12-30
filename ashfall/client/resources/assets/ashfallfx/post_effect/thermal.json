@@ -150,7 +150,10 @@
             "name": "row14", "type": "vec4", "value": [0, 0, 0, 0]
           },
           {
-            "name": "row15",
+            "name": "row15", "type": "vec4", "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "row16",
             "type": "vec4",
             "value": [
               0,

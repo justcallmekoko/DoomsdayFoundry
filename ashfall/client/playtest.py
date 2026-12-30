@@ -7,6 +7,8 @@ charge=int(os.getenv("ASH_U235_KG",os.getenv("ASH_CRYSTALS","3")))
 from validate_capture import lifetime,validate
 life=lifetime(charge)
 scene=os.getenv("ASH_SCENE","single")
+backlog=scene=="backlog"
+if backlog:assert charge==200 and os.getenv('ASH_FULL','20')=='20'
 flags={"movie":["-Dfx.movie=true"],"low":["-Dashfall.low=true","-Dashfall.reduced=true"]}.get(scene,[])
 offset={'hurt':54,'clear':112}.get(scene,0)
 mobs=scene in ('mobs','side') or offset>0
@@ -22,6 +24,7 @@ night=outside and os.getenv('ASH_NIGHT')=='1'
 if control:
     assert night, 'Use ASH_NIGHT=1 for the midnight shadow control'
 forest=scene=='forest' or mobs or outside
+if backlog:flags+=['-Dfx.movie=true']
 if forest:
     assert charge==200
     flags+=['-Dfx.movie=true']
@@ -32,8 +35,8 @@ if wind:
     os.environ['ASH_WIDE']='1'
 survey=scene=='survey'
 if survey: flags+=['-Dfx.movie=true','-Dfx.survey=true']
-flags.append(f'-Dfx.length={230 if control else life+245 if outside else 980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
-report=out/time.strftime('visual-%Y%m%d-%H%M%S')
+flags.append(f'-Dfx.length={life+1050 if backlog else 230 if control else life+245 if outside else 980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
+report=out/time.strftime(('backlog-' if backlog else 'visual-')+'%Y%m%d-%H%M%S')
 report.mkdir()
 print(report,flush=True)
 with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
@@ -46,20 +49,29 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     if (base/'.fabric/server').is_dir():shutil.copytree(base/'.fabric/server',lab/'.fabric/server')
     for f in ('server.jar','launcher.jar','mods/carpet.jar','eula.txt'):shutil.copy(base/f,lab/f)
     shutil.copy(out/'ashfall.jar',lab/'mods')
-    if survey or forest or gallery:
+    if survey or forest or gallery or backlog:
         probe=lab/'survey'
         libs=[*jars,out/'ashfall.jar',base/'mods/carpet.jar']
         subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',os.pathsep.join(map(str,libs)),'-d',probe,here/'survey/Survey.java'],check=True)
+        if backlog:
+            # Simulate a stalled terrain worker in the disposable server only.
+            path=lab/'Scour.java'
+            original=(here.parent/'src/ashfall/Scour.java').read_text()
+            marker='while(chunk<order().size()&&changes<5200){'
+            assert original.count(marker)==1
+            path.write_text(original.replace(marker,marker+
+                'if(chunk>=360&&w.getGameTime()-born<3700)return false;'))
+            subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',os.pathsep.join(map(str,libs)),'-d',probe,path],check=True)
         with zipfile.ZipFile(out/'ashfall.jar') as source,zipfile.ZipFile(lab/'mods/ashfall.jar','w') as z:
             for f in source.namelist():
-                data=source.read(f)
+                data=(probe/f).read_bytes() if backlog and f=='ashfall/Scour.class' else source.read(f)
                 if f=='fabric.mod.json':
                     obj=json.loads(data)
                     obj['entrypoints']['main'].append('ashfall.Survey')
                     data=json.dumps(obj).encode()
                 z.writestr(f,data)
             z.write(probe/'ashfall/Survey.class','ashfall/Survey.class')
-    full=int(os.getenv('ASH_FULL','32'))
+    full=int(os.getenv('ASH_FULL','20' if backlog else '32'))
     horizon=int(os.getenv('ASH_LOD','128'))
     assert 2<=full<=32 and 32<=horizon<=512
     if os.getenv("ASH_DH"):
@@ -169,6 +181,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 view='tp @a 0 175 -835 0 -4' if os.getenv('ASH_REMOTE') else 'tp @a 0 127 0 0 -15'
                 if os.getenv('ASH_WIDE'):view='tp @a 0 205 -410 0 -5'
                 if os.getenv('ASH_CLOSE'):view='tp @a 0 94 5 0 -13'
+                if backlog:view='tp @a -257 250 365 0 90'
                 if forest:view='tp @a 211 70 371 90 -7'
                 if outside:view='tp @a 5890 130 371 90 9'
                 if telephoto:view='tp @a 5890 130 371 90 2'
@@ -183,6 +196,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 time.sleep(int(os.getenv('ASH_WARMUP','32')))
                 match_forest=os.getenv('ASH_CLOSE') or os.getenv('ASH_WIDE')
                 commands=['time set 11800' if match_forest else 'time set 12600','gamemode creative @a']
+                if backlog:commands[0]='time set 6000'
                 if forest:commands[0]='time set 18000' if night else 'time set 6000'
                 height=106 if forest else 90 if match_forest else 94
                 z=371 if forest else 365

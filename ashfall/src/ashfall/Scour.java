@@ -69,6 +69,11 @@ final class Scour {
             }
         }
     }
+    // Chunks are sorted by centre. Subtract a full half-diagonal so even
+    // the nearest corner of the first unfinished chunk stays covered.
+    int completedRadius(){
+        return chunk>=order().size()?radius:Math.max(0,(int)distance(order.get(chunk))-12);
+    }
     boolean step(ServerLevel w){
         long until=System.nanoTime()+6000000L;
         double front=(w.getGameTime()-born)*Shockwave.SPEED;

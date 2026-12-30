@@ -45,6 +45,17 @@ public class Trials implements ModInitializer,CarpetExtension {
         state.zones.add(new Zone(impact,w.getGameTime(),200));
         var restored=gson.fromJson(gson.toJson(scan),Scour.class);
         check(restored.scorch==charge.devastation()&&restored.radius==scan.radius,"vegetation band survives restart");
+        check(restored.completedRadius()==0,"no terrain released before edits");
+        int previous=0;
+        boolean safe=true;
+        for(var chunk:restored.order()){
+            int bound=restored.completedRadius();
+            safe&=bound>=previous&&bound<=Math.max(0,restored.distance(chunk)-12);
+            previous=bound;
+            restored.chunk++;
+        }
+        check(safe&&restored.completedRadius()==restored.radius,"safe increasing terrain release radius");
+        restored.chunk=0;
         int lost=0;
         for(int z=0;z<48;z++){
             var patch=impact.pos().offset(424,0,z);

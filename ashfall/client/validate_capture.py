@@ -65,6 +65,7 @@ def validate(report,full,charge,scene,close=False):
                 return ImageStat.Stat(frame.convert('L').crop(patch)).mean[0]
         assert sky_light(origin-start+1450)<.85*sky_light(20), 'Daylight did not dim'
         print('Forest',samples[0],samples[-1],'ash',ash-origin,'overcast',sky-origin)
+    if scene=='backlog':check_backlog(report,log,life)
     if scene=='wind':
         assert len(list((report/'frames').glob('*.png')))>=1800
         origin=int(re.search(r'FX SCALE .*?tick=(\d+)',log)[1])
@@ -116,3 +117,42 @@ def mob_samples(report):
         assert max(v[1] for v in m.values())>m[192][1]+.5
         print('Mob',i,'tick',tick,'HP',hp,'to',health,'velocity',speed)
     return samples
+
+
+def check_backlog(report,log,life):
+    """Use fixed overhead camera coordinates to measure the front and delayed mesh."""
+    from PIL import Image,ImageStat
+    server=(report/'server.log').read_text(errors='replace')
+    ticks=int(re.search(r'FX DISTANCE .*?tick=(\d+)',log)[1])
+    impact=int(re.search(r'FX SCALE .*?tick=(\d+)',log)[1])-ticks
+    frames={int(p.stem[5:])-impact:p for p in (report/'frames').glob('shot-*.png')}
+    def mean(age,box):
+        k=min(frames,key=lambda t:abs(t-age))
+        assert abs(k-age)<=5, ('capture gap',age,k)
+        with Image.open(frames[k]) as frame:
+            return ImageStat.Stat(frame.convert('RGB').crop(box)).mean
+    # The bright ridge should cross the view centre 257 blocks from impact.
+    arrivals={age:mean(age,(630,348,650,372))[2] for age in frames if 118<=age<=142}
+    wave=max(arrivals,key=arrivals.get)
+    assert abs(wave-257/2)<=4 and max(arrivals.values())-min(arrivals.values())>8,arrivals
+    samples=[tuple(map(int,p)) for p in re.findall(r'SURVEY progress (\d+)/\d+ age=(\d+) radius=(\d+)',server)]
+    packets=[(int(t),float(r)) for t,r in re.findall(r'FX TERRAIN age=(\d+) done=([\d.]+)',log)]
+    assert packets and all(a[1]<=b[1] for a,b in zip(packets,packets[1:]))
+    # Survey samples just after the tick. The cue precedes that tick's edits.
+    stalled=[(t,r) for chunk,t,r in samples if chunk==360 and 400<t<3700]
+    assert len(stalled)>25 and stalled[-1][0]>=life
+    for age,radius in stalled:
+        t,bound=min(packets,key=lambda a:abs(age-a[0]))
+        assert abs(t-age)<15 and bound==radius and radius<257, (age,t,bound,radius)
+    assert packets[-1][1]>257 and packets[-1][0]>=3700
+    tile=(595,320,685,400)
+    grass=mean(-25,tile)
+    held=[mean(t,tile) for t in (life-60,life+25,3650)]
+    assert grass[1]>grass[0] and all(rgb[1]<grass[1]*.8 and rgb[0]>=rgb[1] for rgb in held), (grass,held)
+    crossing=next(t for t,r in packets if r>=257)
+    handoff=[mean(t,tile) for t in sorted(frames) if crossing-10<=t<=crossing+100]
+    assert len(handoff)>80 and all(g-r<10 for r,g,b in handoff), "Grass returned during handoff"
+    assert handoff[-1][2]>held[-1][2]+5, "The temporary layer never cleared"
+    print('Checked',len(handoff),'handoff frames from tick',crossing-10)
+    print('Wave at',wave,'ticks. Stalled radius',stalled[-1][1],'through tick',stalled[-1][0],
+          'grass RGB',grass,'held RGB',held,'last progress',packets[-1])

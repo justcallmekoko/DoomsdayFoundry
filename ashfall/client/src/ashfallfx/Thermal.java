@@ -21,9 +21,23 @@ public final class Thermal {
     static final int LIMIT=3;
     static final boolean REDUCED=Boolean.getBoolean("ashfall.reduced");
     static final int SAMPLES=Boolean.getBoolean("ashfall.low")?36:72;
-    static final ByteBuffer bytes=ByteBuffer.allocateDirect(256).order(ByteOrder.nativeOrder());
+    static final ByteBuffer bytes=ByteBuffer.allocateDirect(272).order(ByteOrder.nativeOrder());
     static final Matrix4f vp=new Matrix4f(),inv=new Matrix4f();
-    record Burst(Vec3 pos,long tick,boolean visible,float altitude,float scale){
+    static final class Terrain {
+        long seen=-100,updated=-1;
+        float target,released;
+        // Keep the previous mesh covered through network delivery and chunk rebuild.
+        // If progress stops arriving, ease back to the original time-based effect.
+        boolean pending(long now){return seen>=0&&now-seen<180&&released<1024;}
+        float advance(long now){
+            if(seen<0)return 2048;
+            float goal=now-seen<60?Math.max(0,target-16):2048;
+            released=Math.min(goal,released+Math.clamp(now-updated,0L,20L)*12);
+            updated=now;
+            return released;
+        }
+    }
+    record Burst(Vec3 pos,long tick,boolean visible,float altitude,float scale,Terrain terrain){
         int life(){return Math.round(900*(1+.5f*scale));}
     }
     static final List<Burst> live=new ArrayList<>(LIMIT);
@@ -46,13 +60,23 @@ public final class Thermal {
         }
         if(level!=null&&!live.isEmpty()){
             long now=level.getGameTime();
-            live.removeIf(b->now-b.tick>=b.life()||b.tick>now);
+            live.removeIf(b->now-b.tick>=b.life()&&!b.terrain.pending(now)||b.tick>now);
             overflow.removeIf(b->now-b.tick>=b.life()||b.tick>now);
         }
     }
     public static synchronized boolean receive(ClientLevel level,ClientboundLevelParticlesPacket p){
         if(failed||!p.overrideLimiter()||!p.alwaysShow())return false;
         update(level);
+        if(p.particle()==ParticleTypes.END_ROD&&p.count()==0&&p.xMaxSpeed()==0
+                &&p.xDist()==-.1875f&&p.zDist()==.1875f&&p.yDist()>=0&&p.yDist()<=1200){
+            for(var b:live)if(b.pos.distanceToSqr(p.x(),p.y(),p.z())<.001){
+                var terrain=b.terrain;
+                terrain.target=Math.max(terrain.target,p.yDist());
+                terrain.seen=level.getGameTime();
+                if(Boolean.getBoolean("ashfall.test"))System.out.println("FX TERRAIN age="+(terrain.seen-b.tick)+" done="+terrain.target);
+            }
+            return true;
+        }
         if(p.particle()==ParticleTypes.WHITE_ASH&&p.count()==0&&p.xDist()==-.125f&&p.zDist()==.125f
                 &&p.yDist()>=1&&p.yDist()<=36&&p.xMaxSpeed()==0){
             if(cover==0&&target==0)weatherStart=level.getGameTime();
@@ -63,7 +87,7 @@ public final class Thermal {
         if(p.particle()==ParticleTypes.END_ROD&&p.count()==0&&(p.xDist()==.03125f||p.xDist()>=.8f&&p.xDist()<=9f)&&p.zDist()>=.0625f&&p.zDist()<=64.0625f&&p.zDist()%1f==.0625f
             &&p.xMaxSpeed()==0&&(p.yDist()==0||p.yDist()==1)){
             if(!Double.isFinite(p.x()+p.y()+p.z()))return false;
-            Burst b=new Burst(new Vec3(p.x(),p.y(),p.z()),level.getGameTime(),p.yDist()==1,p.zDist()-.0625f,p.xDist()==.03125f?1:p.xDist());
+            Burst b=new Burst(new Vec3(p.x(),p.y(),p.z()),level.getGameTime(),p.yDist()==1,p.zDist()-.0625f,p.xDist()==.03125f?1:p.xDist(),new Terrain());
             if(Boolean.getBoolean("ashfall.test"))System.out.println("FX SCALE "+b.scale+" tick="+b.tick+" life="+b.life());
             if(live.size()==LIMIT){
                 // Retire the oldest cooling cloud before dropping a new flash.
@@ -147,6 +171,8 @@ public final class Thermal {
             bytes.putFloat(236,(now-weatherStart+partial)/20f);
             for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).scale:0);
             bytes.putFloat(cover);
+            for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).terrain.advance(now):2048);
+            bytes.putFloat(0);
             bytes.flip();
             process(chain,renderer,pool);
             if(!confirmed&&Boolean.getBoolean("ashfall.test"))System.out.println("FX PASS samples="+SAMPLES+" reduced="+REDUCED);

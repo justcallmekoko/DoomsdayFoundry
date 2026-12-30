@@ -322,7 +322,8 @@ public class Survey implements ModInitializer,CarpetExtension {
         }
         if(w.getGameTime()%100==0&&!state.scars.isEmpty()){
             var job=state.scars.getFirst();
-            System.out.println("SURVEY progress "+job.chunk+"/"+job.order().size());
+            System.out.println("SURVEY progress "+job.chunk+"/"+job.order().size()
+                +" age="+(w.getGameTime()-job.born)+" radius="+job.completedRadius());
         }
         if(orbit==0&&Files.exists(Path.of("fly.now")))orbit=1;
         if(orbit>0&&orbit<=400){

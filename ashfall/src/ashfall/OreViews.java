@@ -4,6 +4,8 @@ import ashfall.mixin.Shape;
 import com.mojang.math.Transformation;
 import java.util.*;
 import net.minecraft.core.*;
+import net.minecraft.core.particles.*;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.network.protocol.game.*;
 import net.minecraft.server.level.*;
 import net.minecraft.util.Brightness;
@@ -45,11 +47,31 @@ final class OreViews {
         p.connection.send(new ClientboundRemoveEntitiesPacket(shell.id()));
     }
 
-    static void mined(BlockPos q){
+    record Retiring(ServerPlayer viewer,Shell shell,long tick){}
+    static final Deque<Retiring> retiring=new ArrayDeque<>();
+    static void flush(long tick){
+        while(!retiring.isEmpty()&&retiring.getFirst().tick()<=tick){
+            var old=retiring.removeFirst();
+            if(!old.viewer().hasDisconnected())remove(old.viewer(),old.shell());
+        }
+    }
+    // Block updates normally wait for the next chunk broadcast. Send the replacement
+    // first and let the client rebuild its mesh before retiring the ore display.
+    static void mined(ServerLevel w,BlockPos q){
+        var update=new ClientboundBlockUpdatePacket(w,q);
         viewers.forEach((p,map)->{
             var shell=map.remove(q);
-            if(shell!=null)remove(p,shell);
+            if(shell!=null){
+                p.connection.send(update);
+                retiring.addLast(new Retiring(p,shell,w.getGameTime()+2));
+            }
         });
+        var ore=ItemStackTemplate.fromNonEmptyStack(Workshop.make("uranium"));
+        var c=Vec3.atCenterOf(q);
+        w.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK,DEEPSLATE.defaultBlockState()),
+            c.x,c.y,c.z,40,.32,.32,.32,.14);
+        w.sendParticles(new ItemParticleOption(ParticleTypes.ITEM,ore),
+            c.x,c.y,c.z,24,.32,.32,.32,.15);
     }
 
     static Brightness exposed(ServerLevel w,BlockPos q){

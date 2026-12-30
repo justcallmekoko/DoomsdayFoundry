@@ -35,6 +35,16 @@ final class Effects {
     static void particles(ServerLevel w,ParticleOptions type,Vec3 v,int n,double spread,double speed){
         w.sendParticles(type,true,true,v.x,v.y,v.z,n,spread,spread,spread,speed);
     }
+    static void terrainProgress(ServerLevel w,Scour scan,long now){
+        if(scan.scorch==null||scan.scorch<=1||now<=scan.born)return;
+        int done=scan.completedRadius();
+        if(done>=scan.scorch)return;
+        var c=scan.origin.center();
+        // Like the flash cue this is a stationary particle on vanilla clients.
+        for(var p:w.players())if(p.distanceToSqr(c)<=8192.*8192.)
+            p.connection.send(new ClientboundLevelParticlesPacket(ParticleTypes.END_ROD,true,true,
+                c.x,c.y,c.z,-.1875f,done,.1875f,0f,0));
+    }
     static void ignite(ServerLevel w,BlockPos q){
         w.playSound(null,q,SoundEvents.FIREWORK_ROCKET_LAUNCH,SoundSource.BLOCKS,4,.5f);
         particles(w,CLOUD,Vec3.atCenterOf(q.above()),80,1,.18);

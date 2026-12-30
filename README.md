@@ -1,6 +1,6 @@
 # DoomsdayFoundry
 
-A late-game survival mod for Minecraft Java 26.4.1. Mine uranium, build missiles or salvage hidden silos. Shockwaves can kill exposed livestock and throw players back as they pass. Blasts scorch the ground, snap trees and slow regrowth. Ash drifts far beyond the radioactive zone. Vanilla clients can join and accept the optional resource pack for custom veins, raw uranium, equipment, machines and missiles. The optional FX mod briefly lights up terrain at night, casts shadows and dims the sky as ash drifts in.
+A late-game survival mod for Minecraft Java 26.4.1. Mine uranium, build missiles or salvage hidden silos. Shockwaves can kill exposed livestock and throw players back as they pass. Blasts scorch the ground, snap trees and slow regrowth. Ash drifts far beyond the radioactive zone. Vanilla clients can join and accept the optional resource pack for custom veins, raw uranium, equipment, machines and missiles. The optional FX mod briefly lights up terrain at night, casts shadows, keeps the scorch effect visible while terrain updates arrive and dims the sky as ash drifts in.
 
 ## Build
 
@@ -23,8 +23,8 @@ For the optional client, launch Minecraft 26.4.1 once and set `MINECRAFT_HOME` t
 Use server mod 0.4.8 or newer. Add these lines to `server.properties`, restart and accept the pack when joining. No client mod is needed. If you already serve a pack, merge the assets and use your own ZIP URL and SHA-1.
 
 ```properties
-resource-pack=https://raw.githubusercontent.com/justcallmekoko/DoomsdayFoundry/69d7eaa98d776783c37ae149715ad0936265ffa9/packs/foundry.zip
-resource-pack-sha1=f50a006952523d30f6a863809acf546adb1539f6
+resource-pack=https://raw.githubusercontent.com/justcallmekoko/DoomsdayFoundry/02a05d33e1879333dd5f88255ebb7e743a8cacc9/packs/foundry.zip
+resource-pack-sha1=f33dce99bb439ffb67f4cb32601d3d4ff9275004
 ```
 
 Add `require-resource-pack=true` to enable the worn hazmat suit. This requires everyone to accept the pack to join. With an optional pack, the suit has custom inventory icons and looks like leather when worn.

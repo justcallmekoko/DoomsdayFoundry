@@ -23,6 +23,7 @@ for scene, pack in (("gallery","1"), ("gallery","0"), ("catalog","1")):
 run("ashfall/client/check_gallery.py", *galleries)
 for scene in ("single", "low"):
     run("ashfall/client/playtest.py", ASH_SCENE=scene, ASH_FULL="20")
+run("ashfall/client/playtest.py", ASH_SCENE="backlog", ASH_FULL="20", ASH_U235_KG="200")
 before = set(reports.glob("visual-*"))
 run("ashfall/client/playtest.py", ASH_SCENE="survey", ASH_FULL="20",
     ASH_DH="1", ASH_LOD="256", ASH_U235_KG="200")

@@ -69,3 +69,9 @@ Run `ashfall/client/playtest.py` with `ASH_SCENE=catalog`, `ASH_FULL=8` and `ASH
 Run `python ashfall/client/playtest.py` with `ASH_SCENE=workshop` and `ASH_FULL=8`. Run `python ashfall/client/workshop_film.py <capture-directory>` with FFmpeg on PATH and Segoe UI and Consolas installed. The edit checks the command order and elapsed batch time, then adds captions and sound effects. The test client accepts the server pack automatically.
 
 This is a staged Survival test on Peaceful. The fixture exposes registered veins, stocks vanilla ingredients, moves between locations and invokes the same command handlers as a player. The centrifuge runs for the full minute. The camera switches to spectator after launch. Do not use this recording to estimate fresh-start completion times.
+
+### Delayed terrain
+
+Set `ASH_SCENE=backlog`, `ASH_U235_KG=200` and `ASH_FULL=20`, then run `python ashfall/client/playtest.py`. Only the temporary server copy pauses the terrain queue after 360 chunks through tick 3699. The camera looks down on the ground 257 blocks west of the impact. The test compares the wave crossing, client cue, server completion radius and sampled grass color on both sides of cloud expiry. Results are under `build/ashfall/backlog-*`.
+
+For a saved capture run `python ashfall/client/check_backlog.py <capture-directory>` to repeat the checks and export a short comparison clip with FFmpeg. The clip contains an intense flash.

@@ -19,6 +19,7 @@ layout(std140) uniform Ashfall {
     vec4 altitude;
     vec4 phase;
     vec4 sizes;
+    vec4 terrain;
 };
 
 float sat(float x){return clamp(x,0.,1.);}
@@ -239,7 +240,7 @@ void main(){
         float extra=max(0.,scale-1.);
         float scar=floor(extra*(31.+9.*extra)+.5);
         float plane=center.y-altitude[i];
-        if(scar>1. && rd.y<-.001 && plane<0. && seconds<45.*slow){
+        if(scar>1. && rd.y<-.001 && plane<0.){
             float groundDist=plane/rd.y;
             vec3 ground=rd*mix(groundDist,limit,localDepth);
             vec3 rel=ground-center;
@@ -253,12 +254,14 @@ void main(){
                 float mask=edge*dry*smoothstep(.015,.09,-rd.y);
                 float age=max(0.,delta*.025);
                 float behind=smoothstep(-1.,5.,delta);
-                float hold=1.-smoothstep(12.*slow,35.*slow,age);
+                // Release the temporary surface only behind the completed server sweep.
+                float pending=smoothstep(terrain[i]-32.,terrain[i],length(rel.xz));
+                float hold=max(pending,1.-smoothstep(12.*slow,35.*slow,age));
                 float shade=dot(scene,vec3(.26,.62,.12));
                 vec3 charColor=mix(vec3(.022,.017,.016),vec3(.18,.11,.058),
                     sat(.42*d/scar+.35*rough+.22*grain));
                 charColor*=.32+1.6*shade;
-                float charMask=mask*behind*hold*(1.-.7*localDepth);
+                float charMask=mask*behind*hold*(1.-.7*localDepth*(1.-pending));
                 // Change only the unlit ground. Preserve glare, cloud light and overlapping bursts.
                 vec3 burned=mix(groundColor,charColor+.09*groundColor,charMask);
                 rgb+=burned-groundColor;
@@ -321,6 +324,7 @@ void main(){
             float openRay=mix(haze,smoothstep(-26.,0.,depthGap),localDepth);
             rgb+=settings.x*pulse*radial*vec3(2.,1.5,.8)*reach*mix(.06,1.,openRay);
         }
+        if(t>=45.)continue;
         vec4 cloud=volume(rd,center/scale,t,limit/scale,j,altitude[i]/scale,phase[i],depth>.000001?1.:0.);
         rgb=rgb*(1.-cloud.a)+mix(min(cloud.rgb,vec3(.68)),cloud.rgb,settings.x);
         // Project a low horizontal veil, a broad rising column and a white-hot core.
