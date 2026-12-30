@@ -6,7 +6,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
-# Original 16-pixel art. Transparent pixels occur only on the crystal.
+# Original uranium ore tile.
 palette = dict(zip(".0123456abcdefgh", (
     "00000000","171720ff","262632ff","32333fff","40414cff","50525aff","60626aff","73757bff",
     "343515ff","545812ff","7f920eff","a9ce12ff","d2ef29ff","e9ff68ff","faffb2ff","ffffeaff")))
@@ -28,33 +28,91 @@ ore = [
     "2101122110001222",
     "4455443223445443",
 ]
-crystal = [
-    ".........0......",
-    "........0g0.....",
-    ".......0hfe0....",
-    "......0gffdc0...",
-    "......0hgfdc0...",
-    "..00..0gfedb0...",
-    ".0hg00gffedb0.0.",
-    ".0ffg0gfeedb00g0",
-    "..0ef0gfeedb0ge0",
-    "..0de0feedd0gfc0",
-    "...0d0feddc0fec0",
-    "...0c0eddc0feb0.",
-    "....0cddcb0ecb0.",
-    ".....0bcb0ccb0..",
-    "......0abbb00...",
-    ".......0000.....",
-]
+def model(name):
+    return dict(type='minecraft:model',model=name)
 
 
-def png(rows):
+def vanilla(base):
+    # Preserve the original function of the shared vanilla carriers.
+    def case(prop,cases,default):
+        return dict(type='minecraft:select',property='minecraft:'+prop,
+                    cases=[dict(when=k,model=v) for k,v in cases],fallback=default)
+    def cond(prop,yes,no,**args):
+        return dict(type='minecraft:condition',property='minecraft:'+prop,on_true=yes,on_false=no,**args)
+    if base in ('compass','clock'):
+        clock=base=='clock'
+        n=64 if clock else 32
+        entries=[dict(threshold=max(0,i-.5),model=model(f'minecraft:item/{base}_{(i+(0 if clock else 16))%n:02d}')) for i in range(n+1)]
+        def dial(s):
+            return dict(type='minecraft:range_dispatch',entries=entries,scale=n,
+                        property='minecraft:time' if clock else 'minecraft:compass',
+                        **({'source':s} if clock else {'target':s}))
+        if clock:return case('context_dimension',[('minecraft:overworld',dial('daytime'))],dial('random'))
+        return cond('has_component',dial('lodestone'),dial('spawn'),component='minecraft:lodestone_tracker')
+    if base.startswith('leather_'):
+        def leather(suffix):
+            return dict(model('minecraft:item/'+base+suffix),tints=[dict(type='minecraft:dye',default=-6265536)])
+        names='quartz iron netherite redstone copper gold emerald diamond lapis amethyst resin'.split()
+        return case('trim_material',[('minecraft:'+n,leather('_'+n+'_trim')) for n in names],leather(''))
+    if base=='trident':
+        def spear(s):
+            return dict(type='minecraft:special',base='minecraft:item/trident_'+s,model=dict(type='minecraft:trident'))
+        transform=dict(translation=[0,0,0],scale=[1,-1,-1],left_rotation=[0,0,0,1],right_rotation=[0,0,0,1])
+        return case('display_context',[(['gui','ground','fixed','on_shelf'],model('minecraft:item/trident'))],
+                    cond('using_item',spear('throwing'),spear('in_hand'),transformation=transform))
+    kind='block' if base in ('blast_furnace','lodestone','end_rod','deepslate_emerald_ore','polished_blackstone','quartz_block','iron_block','redstone_block','reinforced_deepslate') else 'item'
+    return model(f'minecraft:{kind}/{base}')
+
+
+carriers=dict(uranium='deepslate_emerald_ore',crystal='emerald',tainted='rotten_flesh',
+    counter='clock',receiver='compass',hood='leather_helmet',coat='leather_chestplate',
+    pants='leather_leggings',boots='leather_boots',centrifuge='blast_furnace',pad='lodestone',
+    engine='fire_charge',guidance='ender_eye',frame='iron_bars',warhead='nether_star',
+    rocket='firework_rocket',missile='firework_rocket',icbm='end_rod',mirv='trident',
+    deck='polished_blackstone',nozzle='reinforced_deepslate',body='quartz_block',
+    collar='iron_block',nose='redstone_block')
+
+
+def assets(write):
+    import foundry_art as art
+    colors={k:v+'ff' if len(v)==6 else v for k,v in art.INK.items()}
+    def texture(path,t):
+        write('assets/ashfall/textures/'+path+'.png',png(t.rows,colors))
+    def define(path,parent,**textures):
+        write(f'assets/ashfall/models/{path}.json',dict(parent='minecraft:'+parent,
+              textures={k:'ashfall:'+v for k,v in textures.items()}))
+    items=art.goods()
+    for k,t in items.items():
+        texture('item/'+k,t)
+        define('item/'+k,'item/generated',layer0='item/'+k)
+    for k,t in art.panels().items():texture('block/'+k,t)
+    write('assets/ashfall/textures/block/uranium.png',png(ore,palette))
+    for k in ['uranium','deck','nozzle','body','collar','nose']:
+        define('block/'+k,'block/cube_all',all='block/'+k)
+    define('block/centrifuge','block/orientable',front='block/control',side='block/vent',top='block/rotor')
+    define('block/pad','block/cube_bottom_top',bottom='block/deck',side='block/skirt',top='block/pad_top')
+    for slot in ['humanoid','humanoid_leggings']:
+        texture('entity/equipment/'+slot+'/hazmat',art.suit(slot=='humanoid_leggings'))
+    write('assets/ashfall/equipment/hazmat.json',dict(layers={s:[dict(texture='ashfall:hazmat')] for s in ['humanoid','humanoid_leggings']}))
+    roots={}
+    for key,base in carriers.items():
+        if base not in roots:roots[base]=vanilla(base)
+        kind='item' if key in items else 'block'
+        roots[base]=dict(type='minecraft:condition',property='minecraft:component',predicate='minecraft:custom_data',
+                         value={'ashfall':key},on_true=model(f'ashfall:{kind}/{key}'),on_false=roots[base])
+    for key,base in [('collar','quartz_block'),('nozzle','polished_blackstone')]:
+        roots[base]=dict(type='minecraft:condition',property='minecraft:component',predicate='minecraft:custom_data',
+                         value={'ashfall':key},on_true=model('ashfall:block/'+key),on_false=roots[base])
+    for base,root in roots.items():write(f'assets/minecraft/items/{base}.json',dict(model=root))
+
+def png(rows,palette):
     def chunk(kind,data):
         return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data))
-    assert len(rows)==16 and all(len(row)==16 for row in rows)
+    width=len(rows[0])
+    assert all(len(row)==width for row in rows)
     pixels=b"".join(bytes.fromhex("00"+"".join(palette[k] for k in row)) for row in rows)
     return (bytes.fromhex("89504e470d0a1a0a")+
-            chunk(b"IHDR",struct.pack(">IIBBBBB",16,16,8,6,0,0,0))+
+            chunk(b"IHDR",struct.pack(">IIBBBBB",width,len(rows),8,6,0,0,0))+
             chunk(b"IDAT",zlib.compress(pixels,9))+chunk(b"IEND",b""))
 
 
@@ -65,18 +123,8 @@ def build(out):
         def write(name,obj):
             data=obj if isinstance(obj,bytes) else json.dumps(obj,indent=2).encode()
             pack.writestr(zipfile.ZipInfo(name),data,compress_type=zipfile.ZIP_DEFLATED)
-        write("pack.mcmeta",{"pack":{"description":"DoomsdayFoundry | Uranium","min_format":[104,0],"max_format":[104,0]}})
-        for key,base,kind,parent,slot,rows in [
-            ("uranium","deepslate_emerald_ore","block","block/cube_all","all",ore),
-            ("crystal","emerald","item","item/generated","layer0",crystal)]:
-            art=f"{kind}/{key}"
-            write(f"assets/ashfall/textures/{art}.png",png(rows))
-            write(f"assets/ashfall/models/{art}.json",{
-                "parent":"minecraft:"+parent,"textures":{slot:"ashfall:"+art}})
-            write(f"assets/minecraft/items/{base}.json",{"model":{
-                "type":"minecraft:select","property":"minecraft:component","component":"minecraft:custom_data",
-                "cases":[{"when":{"ashfall":key},"model":{"type":"minecraft:model","model":"ashfall:"+art}}],
-                "fallback":{"type":"minecraft:model","model":f"minecraft:{kind}/{base}"}}})
+        write("pack.mcmeta",{"pack":{"description":"DoomsdayFoundry | Workshop","min_format":[104,0],"max_format":[104,0]}})
+        assets(write)
     digest=hashlib.sha1(path.read_bytes()).hexdigest()
     (out/"resource-pack-sha1.txt").write_text(digest+"\n")
     print(path,digest)
