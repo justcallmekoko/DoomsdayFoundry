@@ -6,27 +6,26 @@ import zipfile
 import zlib
 from pathlib import Path
 
-# Original uranium ore tile.
-palette = dict(zip(".0123456abcdefgh", (
-    "00000000","171720ff","262632ff","32333fff","40414cff","50525aff","60626aff","73757bff",
-    "343515ff","545812ff","7f920eff","a9ce12ff","d2ef29ff","e9ff68ff","faffb2ff","ffffeaff")))
+# Only mineral pixels are supplied. The client resolves both stone faces.
+palette = dict(zip(".abcdefgh", (
+    "00000000","343515ff","545812ff","7f920eff","a9ce12ff","d2ef29ff","e9ff68ff","faffb2ff","ffffeaff")))
 ore = [
-    "1122233321001222",
-    "3434555432123454",
-    "21ab123322343332",
-    "0adfa00112ab2110",
-    "1becb345abfda122",
-    "32a2454acgfea344",
-    "4311321aeddb1343",
-    "2210001bca012322",
-    "1134542a11333110",
-    "5433221144345ba2",
-    "3112aba23222cfea",
-    "12acgfda1011bdb1",
-    "1bdeedb234431a12",
-    "32bca11333221234",
-    "2101122110001222",
-    "4455443223445443",
+    "................",
+    "................",
+    "..ab............",
+    ".adfa.....ab....",
+    ".becb...abfda...",
+    "..a....acgfea...",
+    ".......aeddb....",
+    ".......bca......",
+    ".......a........",
+    ".............ba.",
+    "....aba.....cfea",
+    "..acgfda....bdb.",
+    ".bdeedb......a..",
+    "..bca...........",
+    "................",
+    "................",
 ]
 def model(name):
     return dict(type='minecraft:model',model=name)
@@ -87,7 +86,17 @@ def assets(write):
         define('item/'+k,'item/generated',layer0='item/'+k)
     for k,t in art.panels().items():texture('block/'+k,t)
     write('assets/ashfall/textures/block/uranium.png',png(ore,palette))
-    for k in ['uranium','deck','nozzle','body','collar','nose']:
+    faces=('north','south','east','west','up','down')
+    def cube(delta,layer):
+        return {'from':[-delta]*3,'to':[16+delta]*3,'faces':{
+            face:dict(uv=[0,0,16,16],texture='#'+('top' if layer=='side' and face in ('up','down') else layer))
+            for face in faces}}
+    write('assets/ashfall/models/block/uranium.json',dict(
+        parent='minecraft:block/block',
+        textures=dict(side='minecraft:block/deepslate',top='minecraft:block/deepslate_top',
+                      vein='ashfall:block/uranium',particle='minecraft:block/deepslate'),
+        elements=[cube(0,'side'),cube(.02,'vein')]))
+    for k in ['deck','nozzle','body','collar','nose']:
         define('block/'+k,'block/cube_all',all='block/'+k)
     define('block/centrifuge','block/orientable',front='block/control',side='block/vent',top='block/rotor')
     define('block/pad','block/cube_bottom_top',bottom='block/deck',side='block/skirt',top='block/pad_top')

@@ -13,6 +13,16 @@ frames={int(f.stem[5:])+base-clock:f for f in (d/'frames').glob('take-*.png')}
 keys=sorted(frames)
 print(len(keys),keys[0],keys[-1])
 assert keys[-1]>=2600
+for start in range(46,240,60):
+    chips=[]
+    for tick in range(start,start+11):
+        if tick not in frames:continue
+        with Image.open(frames[tick]) as frame:
+            r,g,b=np.asarray(frame.convert('RGB').crop((546,265,734,451)),dtype=np.int16).transpose(2,0,1)
+        # Ignore the blue pickaxe and test only emerald-green flecks.
+        assert ((g>r+28)&(g>b+25)&(g>80)&(r>18)).sum()<350, ('Emerald flash',tick)
+        if tick>=start+4:chips.append(((r>75)&(g>80)&(r>b+39)&(g>b+49)).sum())
+    assert chips and max(chips)>250, ('No fragments',start)
 import zipfile, io
 art=zipfile.ZipFile(d.parent/'DoomsdayFoundry-resources.zip')
 chapters=[
