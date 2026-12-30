@@ -87,7 +87,8 @@ def mob_samples(report):
         tick=next(k for k in sorted(m) if m[k][0]<hp)
         health,x,y,z,speed=m[tick]
         expected=math.ceil(math.dist((x,y,z),(-190.5,106.5,371.5))/2)
-        assert abs(tick-expected)<=1 and speed>0, (i,tick,expected,speed)
+        assert health==0, (i,tick,health)
+        assert abs(tick-expected)<=1 and speed>1.7, (i,tick,expected,speed)
         assert max(v[1] for v in m.values())>m[192][1]+.5
         print('Mob',i,'tick',tick,'HP',hp,'to',health,'velocity',speed)
     return samples

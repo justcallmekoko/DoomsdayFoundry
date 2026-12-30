@@ -55,7 +55,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 (front/'mobs.ass').write_text(header+'\n'.join(events),encoding='utf8')
 graph=f'pad=1280:860:0:60:color=0x101820,ass=mobs.ass,fade=t=out:st={len(frames)/20-.5}:d=.5'
 graph=graph.replace('d=.5','d=0.5')
-with subprocess.Popen(['ffmpeg','-v','error','-xerror','-y','-f','image2pipe','-framerate','20','-c:v','png','-i','pipe:0','-vf',graph,'-an','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-crf','14','-movflags','+faststart',front.parent/'Forest-Mobs.mp4'],stdin=subprocess.PIPE,cwd=front) as proc:
+with subprocess.Popen(['ffmpeg','-v','error','-xerror','-y','-f','image2pipe','-framerate','20','-c:v','png','-i','pipe:0','-vf',graph,'-an','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-crf','14','-movflags','+faststart',front.parent/'Forest-Mobs-0.4.4.mp4'],stdin=subprocess.PIPE,cwd=front) as proc:
     for path in frames:proc.stdin.write(path.read_bytes())
     proc.stdin.close()
     if proc.wait():raise RuntimeError('Encoding failed')

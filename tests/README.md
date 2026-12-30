@@ -30,6 +30,6 @@ Use the wind settings with `ASH_SCENE=forest`. The spectator stands 402 blocks e
 
 ### Mob damage
 
-Use the forest settings with `ASH_WARMUP=17`. Run once with `ASH_SCENE=mobs` and again with `ASH_SCENE=side`. Each run stages a cow, sheep, pig and two bees in a cleared plot. They resume movement just before the wave arrives. The test checks hit timing, health loss and outward movement against the server log.
+Use the forest settings with `ASH_WARMUP=17`. Run once with `ASH_SCENE=mobs` and again with `ASH_SCENE=side`. Each run stages a cow, sheep, pig and two bees in a cleared plot. They resume movement just before the wave arrives. The test checks that all five mobs die on wave arrival with outward velocity above 1.7 blocks per tick and visible displacement.
 
 Run `python ashfall/client/mob_film.py <mobs-directory> <side-directory>` to combine the two runs with slow replays. Health labels show values before and immediately after impact.

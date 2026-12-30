@@ -411,14 +411,27 @@ public class Trials implements ModInitializer,CarpetExtension {
         wave.affect(w,201,group);
         float health=cow.getHealth();
         var motion=cow.getDeltaMovement();
-        check(health>0&&health<cow.getMaxHealth()&&motion.x>0,"outer forest hit and push");
+        var exposed=EntityTypes.COW.create(w,EntitySpawnReason.COMMAND);
+        var partial=EntityTypes.COW.create(w,EntitySpawnReason.COMMAND);
+        exposed.snapTo(c.add(400,0,0),0,0);
+        partial.snapTo(c.add(-400,0,0),0,0);
+        for(int i=2;i<8;i++)block(origin.pos().west(i),Blocks.STONE);
+        var comparison=new Shockwave(origin,charge.waveRadius(),0,radius);
+        comparison.affect(w,200,List.of(exposed,partial));
+        check(exposed.getHealth()==0&&exposed.getDeltaMovement().x>2,"lethal at 400 blocks");
+        double impulse=-partial.getDeltaMovement().x;
+        check(partial.getHealth()>0&&partial.getHealth()<shielded.getHealth()&&
+            impulse>shielded.getDeltaMovement().z&&impulse<exposed.getDeltaMovement().x,"partial cover reduces damage and push");
+        for(int i=2;i<8;i++)block(origin.pos().west(i),Blocks.AIR);
+        check(health==0&&motion.x>2,"outer forest hit and push");
         check(shielded.getHealth()>health&&shielded.getHealth()<shielded.getMaxHealth()&&
             shielded.getDeltaMovement().z>0&&shielded.getDeltaMovement().z<motion.x,"terrain reduces both effects");
         wave=gson.fromJson(gson.toJson(wave),Shockwave.class);
-        cow.snapTo(c.add(440,0,0),0,0);
-        cow.setDeltaMovement(motion);
+        float sheltered=shielded.getHealth();
+        shielded.snapTo(c.add(440,0,0),0,0);
+        shielded.setDeltaMovement(motion);
         wave.affect(w,220,group);
-        check(cow.getHealth()==health&&cow.getDeltaMovement().equals(motion),"no duplicate after save and movement");
+        check(shielded.getHealth()==sheltered&&shielded.getDeltaMovement().equals(motion),"no duplicate after save and movement");
         check(bee.getHealth()<bee.getMaxHealth()&&bee.getMaxHealth()-bee.getHealth()<cow.getMaxHealth()-health&&
             bee.getDeltaMovement().x>0&&bee.getDeltaMovement().x<motion.x,"bee hit with distance falloff");
         wave.affect(w,247,group);
@@ -449,7 +462,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(edge.getHealth()<first,"overlapping waves damage independently");
         var legacy=gson.fromJson(gson.toJson(new Shockwave(origin,48,0)),Shockwave.class);
         legacy.affect(w,220,group);
-        check(cow.getHealth()==health,"legacy wave does not replay old hit");
+        check(shielded.getHealth()==sheltered,"legacy wave does not replay old hit");
         for(int i=2;i<15;i++)block(origin.pos().south(i),Blocks.AIR);
     }
     void waveTest(){

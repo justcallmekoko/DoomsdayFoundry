@@ -48,8 +48,8 @@ final class Shockwave {
             double falloff=1-Math.sqrt(squared)/livingRadius;
             // Cover absorbs the direct force. Leave a small residual hit inside the terrain footprint.
             double exposure=.10+.90*Blast.cover(w,center,e.getEyePosition(),false,true);
-            float damage=(float)((1+64*Math.pow(falloff,1.45))*exposure);
-            double push=(.12+2.48*Math.sqrt(falloff))*exposure;
+            float damage=(float)((1+128*Math.pow(falloff,1.45))*exposure);
+            double push=(.20+4.40*Math.sqrt(falloff))*exposure;
             var direction=e.position().subtract(center).normalize();
             // Independent waves can overlap within the normal hurt cooldown.
             // Keep armor and other vanilla damage checks, and never shorten an existing cooldown.
