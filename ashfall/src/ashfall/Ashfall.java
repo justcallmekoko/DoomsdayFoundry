@@ -90,12 +90,13 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         return state.flights.size()>=8||pending>72;
     }
     public void onServerClosed(MinecraftServer server){drain();}
-    public static void closed(){Model.active.clear();state=null;data=null;Sites.deposits.clear();}
+    public static void closed(){OreViews.viewers.clear();Model.active.clear();state=null;data=null;Sites.deposits.clear();}
     public void onTick(MinecraftServer server){
         if(state==null)return;
         var w=server.overworld();
         drain();
         long t=w.getGameTime();
+        if(t%5==0)OreViews.tick(w);
         boolean changed=state.flights.removeIf(f->Effects.fly(w,f,t));
         if(!state.waves.isEmpty()){
             // The block work budget must never delay hits on moving entities.
@@ -130,6 +131,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         if(state==null||w.dimension()!=Level.OVERWORLD||!Sites.ore(w.getSeed(),q))return false;
         drain();
         if(!state.deposits.remove(q.asLong()))return false;
+        OreViews.mined(q);
         give(p,"uranium");
         save();
         return true;

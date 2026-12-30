@@ -78,6 +78,21 @@ public class Survey implements ModInitializer,CarpetExtension {
         counts.put("uranium_ore",uranium);
         System.out.println("CENSUS chunks="+chunks+" veins="+veins+" blocks="+counts);
     }
+    void cave(ServerLevel w){
+        var q=state.deposits.stream().map(BlockPos::of)
+            .filter(b->Math.abs(b.getX())<65&&Math.abs(b.getZ())<65)
+            .filter(b->w.getBlockState(b).is(DEEPSLATE_EMERALD_ORE))
+            .sorted(Comparator.comparingDouble(b->b.distSqr(BlockPos.ZERO)))
+            .findFirst().orElseThrow();
+        for(var b:BlockPos.betweenClosed(q.offset(-8,-2,-6),q.offset(6,4,0))){
+            if(b.equals(q))continue;
+            var block=b.getZ()==q.getZ()||b.getY()<=q.getY()-1||b.getY()>=q.getY()+3?DEEPSLATE:AIR;
+            w.setBlock(b,block.defaultBlockState(),2);
+        }
+        w.setBlock(q.west(2),DEEPSLATE_EMERALD_ORE.defaultBlockState(),2);
+        for(int i:new int[]{-3,1})w.setBlock(q.offset(i,1,-1),LIGHT.defaultBlockState(),2);
+        System.out.println("CAVE "+q.getX()+" "+q.getY()+" "+q.getZ());
+    }
     public void onInitialize(){CarpetServer.manageExtension(this);}
     public void onTick(MinecraftServer s){
         var w=s.overworld();
@@ -88,7 +103,7 @@ public class Survey implements ModInitializer,CarpetExtension {
                 var id=e.getX()>0?"uranium":"crystal";
                 if(item.getSlot(0).set(Workshop.make(id)))set++;
             }
-            if(set==2){System.out.println("GALLERY ready");staged=true;}
+            if(set==2){cave(w);System.out.println("GALLERY ready");staged=true;}
         }
         if(!staged&&Files.exists(Path.of("mobs.now")))animals(w);
         if(!state.zones.isEmpty())hit=true;

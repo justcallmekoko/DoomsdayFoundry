@@ -11,6 +11,7 @@ flags={"movie":["-Dfx.movie=true"],"low":["-Dashfall.low=true","-Dashfall.reduce
 offset={'hurt':54,'clear':112}.get(scene,0)
 mobs=scene in ('mobs','side') or offset>0
 gallery=scene=='gallery'
+packed=gallery and os.getenv('ASH_PACK')=='1'
 telephoto=scene=='telephoto'
 control=scene=='shadow_control'
 outside=scene=='outside' or telephoto or control
@@ -69,6 +70,9 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
         port=sock.getsockname()[1]
     (lab/'server.properties').write_text(f'server-ip=127.0.0.1\nserver-port={port}\nlevel-seed=24680\nonline-mode=false\nwhite-list=false\nview-distance={full}\nsimulation-distance=3\nspawn-protection=0\ngamemode=creative\ndifficulty=peaceful\n')
     (client/'options.txt').write_text(f'tutorialStep:none\nonboardAccessibility:false\njoinedFirstServer:true\npauseOnLostFocus:false\nrenderClouds:false\nrenderDistance:{full}\nmaxFps:60\nenableVsync:false\nsoundCategory_master:0.0\n')
+    if packed:
+        from pack_server import offer
+        host=offer(lab,client,port,out/'DoomsdayFoundry-resources.zip')
     if telephoto:
         # Minimum vanilla field of view, 30 degrees.
         with (client/'options.txt').open('a') as f:f.write('fov:-1.0\n')
@@ -77,6 +81,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',cp,'-d',classes,*(here/'tests').glob('*.java')],check=True)
     with zipfile.ZipFile(out/'ashfallfx.jar') as source,zipfile.ZipFile(client/'mods/test.jar','w') as z:
         for f in source.namelist():
+            if gallery and f not in ('fabric.mod.json','ashfallfx.mixins.json'):continue
             data=source.read(f)
             if control and f.endswith('/thermal.fsh'):
                 # Identical flash, but remove occlusion in this temporary jar.
@@ -85,7 +90,8 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 data=data.replace(call,b'float sunPass=1.;')
             if f=='ashfallfx.mixins.json':
                 cfg=json.loads(data)
-                cfg['client']+=['Capture','Hidden','AshTiming']
+                if gallery:cfg['client']=['Capture','Hidden']
+                else:cfg['client']+=['Capture','Hidden','AshTiming']
                 data=json.dumps(cfg).encode()
             z.writestr(f,data)
         for p in classes.rglob('*.class'):z.write(p,p.relative_to(classes))
@@ -122,6 +128,18 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 waitfor('GALLERY ready',10)
                 time.sleep(2)
                 (client/'capture.now').touch()
+                for _ in range(200):
+                    if (client/'screenshots/frame-90.png').exists():break
+                    time.sleep(.1)
+                send('item replace entity @e[tag=raw] contents with minecraft:deepslate_emerald_ore')
+                send('item replace entity @e[tag=refined] contents with minecraft:emerald')
+                waitfor_frame=client/'screenshots/frame-142.png'
+                for _ in range(250):
+                    if waitfor_frame.exists():break
+                    time.sleep(.1)
+                import re
+                x,y,z=map(int,re.search(r'CAVE (-?\d+) (-?\d+) (-?\d+)',(report/'server.log').read_text(errors='replace')).groups())
+                send(f'tp @a {x-.5} {y-1} {z-2.25} 0 2')
                 if game.wait(timeout=60):raise RuntimeError('gallery failed')
             elif survey:
                 from survey_run import film
@@ -202,6 +220,10 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             if (client/'screenshots').exists():shutil.copytree(client/'screenshots',report/'frames')
             if (client/'logs/latest.log').exists():shutil.copy(client/'logs/latest.log',report/'latest.log')
     if gallery:
+        if packed:
+            host.shutdown()
+            host.server_close()
+            assert host.downloaded
         assert (report/'frames/frame-90.png').exists()
         print('Gallery',report)
         sys.exit(0)

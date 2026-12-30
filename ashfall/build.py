@@ -11,6 +11,8 @@ jdk=java_home()/'bin'
 os.environ['TEST_JAVA']=str(jdk/JAVA)
 out=root/'build/ashfall'
 out.mkdir(exist_ok=True,parents=True)
+from pack import build as build_pack
+build_pack(out)
 cp=[p for d in ('libraries','versions') for p in (base/d).rglob('*.jar')]+[base/'mods/carpet.jar']
 with tempfile.TemporaryDirectory(dir=out) as tmp:
     for test in (False,True):

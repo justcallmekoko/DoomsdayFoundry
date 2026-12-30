@@ -58,6 +58,6 @@ Repeat the midnight wide shot with `ASH_SCENE=shadow_control`. This short captur
 
 ### Uranium display and ore counts
 
-Run `ashfall/client/playtest.py` with `ASH_SCENE=gallery` and `ASH_FULL=8` for a labeled view of both uranium items. Use `frames/frame-90.png` in the capture directory.
+Run `ashfall/client/playtest.py` with `ASH_SCENE=gallery` and `ASH_FULL=8` for a labeled view of both uranium items. Run with `ASH_PACK=1` to serve the built resource ZIP over loopback, then with `ASH_PACK=0` for the vanilla control. The temporary client loads capture tools without the FX renderer. Frame 90 shows uranium, frame 142 switches the models to ordinary emeralds, and frame 330 shows a registered deposit beside vanilla ore in a staged cave. Run `python ashfall/client/check_gallery.py <packed-directory> <vanilla-directory>` to check the differences.
 
 Set `ASH_CENSUS=1` during the shadow control to count ore blocks in loaded Overworld chunks around the distant camera. The CENSUS entry in server.log combines normal and deepslate variants. It uses registered deposits to distinguish uranium from emerald ore. Results depend on the seed and local biomes.
