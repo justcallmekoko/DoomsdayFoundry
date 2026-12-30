@@ -135,7 +135,9 @@ public final class Thermal {
             bytes.putFloat(live.size()).putFloat(REDUCED?0:state.optionsRenderState.screenEffectScale)
                 .putFloat(live.size()>1?Math.min(SAMPLES,48):SAMPLES).putFloat(RenderSystem.getDevice().getDeviceInfo().isZZeroToOne()?1:2)
                 .putFloat(16f*mc.options.getEffectiveRenderDistance());
-            for(int i=0;i<4;i++)bytes.putFloat(i<live.size()?live.get(i).altitude:0);
+            for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).altitude:0);
+            // Fourth component is free. Scale the flash fill with sky darkness.
+            bytes.putFloat(Math.clamp(mc.level.getSkyDarken()/11f,0f,1f));
             // Keep each cloud's turbulence stable when the camera or sort order changes.
             for(int i=0;i<4;i++){
                 if(i>=live.size()){bytes.putFloat(0);continue;}

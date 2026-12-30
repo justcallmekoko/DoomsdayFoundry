@@ -10,9 +10,13 @@ scene=os.getenv("ASH_SCENE","single")
 flags={"movie":["-Dfx.movie=true"],"low":["-Dashfall.low=true","-Dashfall.reduced=true"]}.get(scene,[])
 offset={'hurt':54,'clear':112}.get(scene,0)
 mobs=scene in ('mobs','side') or offset>0
+gallery=scene=='gallery'
 telephoto=scene=='telephoto'
-outside=scene=='outside' or telephoto
+control=scene=='shadow_control'
+outside=scene=='outside' or telephoto or control
 night=outside and os.getenv('ASH_NIGHT')=='1'
+if control:
+    assert night, 'Use ASH_NIGHT=1 for the midnight shadow control'
 forest=scene=='forest' or mobs or outside
 if forest:
     assert charge==200
@@ -24,12 +28,13 @@ if wind:
     os.environ['ASH_WIDE']='1'
 survey=scene=='survey'
 if survey: flags+=['-Dfx.movie=true','-Dfx.survey=true']
-flags.append(f'-Dfx.length={life+245 if outside else 980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
+flags.append(f'-Dfx.length={230 if control else life+245 if outside else 980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
 report=out/time.strftime('visual-%Y%m%d-%H%M%S')
 report.mkdir()
 print(report,flush=True)
 with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     lab=Path(tmp)
+    if outside and os.getenv('ASH_CENSUS')=='1':(lab/'census.now').touch()
     client=lab/'client'
     (client/'mods').mkdir(parents=True)
     (lab/'mods').mkdir()
@@ -37,7 +42,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     if (base/'.fabric/server').is_dir():shutil.copytree(base/'.fabric/server',lab/'.fabric/server')
     for f in ('server.jar','launcher.jar','mods/carpet.jar','eula.txt'):shutil.copy(base/f,lab/f)
     shutil.copy(out/'ashfall.jar',lab/'mods')
-    if survey or forest:
+    if survey or forest or gallery:
         probe=lab/'survey'
         libs=[*jars,out/'ashfall.jar',base/'mods/carpet.jar']
         subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',os.pathsep.join(map(str,libs)),'-d',probe,here/'survey/Survey.java'],check=True)
@@ -73,6 +78,11 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     with zipfile.ZipFile(out/'ashfallfx.jar') as source,zipfile.ZipFile(client/'mods/test.jar','w') as z:
         for f in source.namelist():
             data=source.read(f)
+            if control and f.endswith('/thermal.fsh'):
+                # Identical flash, but remove occlusion in this temporary jar.
+                call=b'float sunPass=flashShadow(pos+normal*.19,dir);'
+                assert data.count(call)==1
+                data=data.replace(call,b'float sunPass=1.;')
             if f=='ashfallfx.mixins.json':
                 cfg=json.loads(data)
                 cfg['client']+=['Capture','Hidden','AshTiming']
@@ -95,7 +105,25 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             game=subprocess.Popen([jdk/'java',*flags,'-Xmx7G','-Dashfall.test=true','-XX:StackShadowPages=32','--enable-native-access=ALL-UNNAMED','--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED','-Dorg.lwjgl.util.Debug=false','-Dorg.lwjgl.system.allocator=system',f'-XX:ErrorFile={report}/hs_err_pid%p.log','-cp',cp,'net.fabricmc.loader.impl.launch.knot.KnotClient',*args],cwd=client,env=dict(os.environ,ALSOFT_DRIVERS="null"),stdout=clog,stderr=subprocess.STDOUT)
             waitfor('joined the game',75)
             time.sleep(.7)
-            if survey:
+            if gallery:
+                def send(command):
+                    print(command,file=server.stdin,flush=True)
+                for command in ['time set noon','weather clear','gamemode spectator @a','tp @a 0.5 198 0.5 0 0']:
+                    send(command)
+                time.sleep(3)
+                send('fill -12 191 -3 12 207 10 air')
+                send('fill -12 191 7 12 207 8 gray_concrete')
+                send('fill -12 194 -3 12 197 7 deepslate_tiles')
+                for x,label,tag in [(2.8,'Raw uranium','raw'),(-1.8,'Refined uranium crystal','refined')]:
+                    send(f'summon item_display {x} 200 4.5 {{Tags:["{tag}"],billboard:"center",item_display:"gui",transformation:{{scale:[2.6f,2.6f,2.6f],translation:[0f,0f,0f],left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]}}}}')
+                    send(f'summon text_display {x} 198.4 4.5 {{text:{{text:"{label}",color:"white"}},billboard:"center",background:0,line_width:255}}')
+                time.sleep(1)
+                (lab/'gallery.now').touch()
+                waitfor('GALLERY ready',10)
+                time.sleep(2)
+                (client/'capture.now').touch()
+                if game.wait(timeout=60):raise RuntimeError('gallery failed')
+            elif survey:
                 from survey_run import film
                 film(lab,client,report,server,game,waitfor,charge,life)
             else:
@@ -173,6 +201,10 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                     shutil.copy(config,report/('client.toml' if side==client else 'server.toml'))
             if (client/'screenshots').exists():shutil.copytree(client/'screenshots',report/'frames')
             if (client/'logs/latest.log').exists():shutil.copy(client/'logs/latest.log',report/'latest.log')
+    if gallery:
+        assert (report/'frames/frame-90.png').exists()
+        print('Gallery',report)
+        sys.exit(0)
     if night:
         server_log=(report/'server.log').read_text(errors='replace')
         assert 'Set minecraft:overworld to 18000 tick' in server_log

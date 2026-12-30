@@ -51,3 +51,13 @@ Use the mob test settings with `ASH_SCENE=outside` or `ASH_SCENE=telephoto`. Bot
 Run `python ashfall/client/outside.py <capture-directory> outside` or substitute `telephoto` for the last argument. This writes the silent, normal-speed MP4 in the capture directory.
 
 Set `ASH_NIGHT=1` with either scene for fixed midnight lighting. For a half-speed comparison, run `python ashfall/client/flash_comparison.py <night-capture-directory>` with OpenCV, Pillow and NumPy installed. The left frame stays fixed one second before impact. The bars report average Rec. 709 luma across the bottom third of each frame, including glare. This measures the final image, not Minecraft block light levels.
+
+### Distant shadows
+
+Repeat the midnight wide shot with `ASH_SCENE=shadow_control`. This short capture disables only the local shadow trace in a temporary client jar. Run `python ashfall/client/check_flash.py <outside-directory> <shadow-control-directory>` to compare the same game tick. The check measures foreground brightness and verifies that some surfaces darken while others remain exposed.
+
+### Uranium display and ore counts
+
+Run `ashfall/client/playtest.py` with `ASH_SCENE=gallery` and `ASH_FULL=8` for a labeled view of both uranium items. Use `frames/frame-90.png` in the capture directory.
+
+Set `ASH_CENSUS=1` during the shadow control to count ore blocks in loaded Overworld chunks around the distant camera. The CENSUS entry in server.log combines normal and deepslate variants. It uses registered deposits to distinguish uranium from emerald ore. Results depend on the seed and local biomes.

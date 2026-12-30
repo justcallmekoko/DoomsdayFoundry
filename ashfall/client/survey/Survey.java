@@ -50,14 +50,51 @@ public class Survey implements ModInitializer,CarpetExtension {
         staged=true;
         System.out.println("MOBS ready");
     }
+    // Sample only the fully loaded chunks around the distant camera.
+    void census(ServerLevel w){
+        var counts=new TreeMap<String,Integer>();
+        int chunks=0, veins=0, uranium=0;
+        var camera=w.players().getFirst().chunkPosition();
+        for(int x=camera.x()-20;x<=camera.x()+20;x++)for(int z=camera.z()-20;z<=camera.z()+20;z++){
+            var chunk=w.getChunkSource().getChunkNow(x,z);
+            if(chunk==null)continue;
+            chunks++;
+            var v=Sites.vein(w.getSeed(),chunk.getPos());
+            int found=0;
+            if(v!=null)for(var q:List.of(v,v.east())){
+                if(state.deposits.contains(q.asLong())&&chunk.getBlockState(q).is(DEEPSLATE_EMERALD_ORE))found++;
+            }
+            if(found>0)veins++;
+            uranium+=found;
+            for(var section:chunk.getSections()){
+                if(section.hasOnlyAir())continue;
+                section.getStates().count((block,n)->{
+                    var id=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block.getBlock()).getPath();
+                    if(id.endsWith("_ore"))counts.merge(id.replace("deepslate_",""),n,Integer::sum);
+                });
+            }
+        }
+        counts.merge("emerald_ore",-uranium,Integer::sum);
+        counts.put("uranium_ore",uranium);
+        System.out.println("CENSUS chunks="+chunks+" veins="+veins+" blocks="+counts);
+    }
     public void onInitialize(){CarpetServer.manageExtension(this);}
     public void onTick(MinecraftServer s){
         var w=s.overworld();
         if(w.players().isEmpty()||state==null)return;
+        if(!staged&&Files.exists(Path.of("gallery.now"))){
+            int set=0;
+            for(var e:w.getAllEntities())if(e instanceof Display.ItemDisplay item){
+                var id=e.getX()>0?"uranium":"crystal";
+                if(item.getSlot(0).set(Workshop.make(id)))set++;
+            }
+            if(set==2){System.out.println("GALLERY ready");staged=true;}
+        }
         if(!staged&&Files.exists(Path.of("mobs.now")))animals(w);
         if(!state.zones.isEmpty())hit=true;
         if(hit&&state.zones.getFirst().at().x()==-191){
             long age=w.getGameTime()-state.zones.getFirst().born();
+            if(age==96&&Files.exists(Path.of("census.now")))census(w);
             if(staged&&offset==112&&age==350){
                 var zone=state.zones.getFirst();
                 var c=zone.at().center();

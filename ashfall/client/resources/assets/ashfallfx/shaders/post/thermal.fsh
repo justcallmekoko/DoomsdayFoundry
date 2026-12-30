@@ -64,6 +64,31 @@ float transmission(vec3 pos,vec3 light,float jitter){
     }
     return result;
 }
+// Trace the first 64 blocks toward a distant light. Sampling a fraction of
+// the full distance would step over entire groves on the first sample.
+float flashShadow(vec3 pos,vec3 dir){
+    float pass=1.;
+    for(int k=1;k<=32;k++){
+        float u=float(k)/32.;
+        float travel=8.*u+56.*u*u;
+        vec3 p=pos+dir*travel;
+        vec4 clip=vp*vec4(p,1.);
+        if(clip.w<=0.)break;
+        vec2 at=clip.xy/clip.w*.5+.5;
+        if(any(greaterThan(abs(at-.5),vec2(.5))))break;
+        float depth=textureLod(DepthSampler,at,0.).r;
+        if(depth<=.000001)continue;
+        vec3 hit=positionAt(at,depth);
+        float gap=length(p)-length(hit);
+        float bias=.12+.0015*length(pos);
+        if(gap>bias && gap<16.+travel*.35){
+            float mask=smoothstep(bias,bias+.6+travel*.025,gap);
+            pass=min(pass,1.-mask*(1.-smoothstep(36.,64.,travel)));
+            if(pass<.02)break;
+        }
+    }
+    return pass;
+}
 // Local thermal field shared by direct flame and scattered light.
 float heat(float n,float head,float radius,float ball,float t){
     t-=.49*max(0.,t-1.5); // Slower cooling after the initial luminous pulse.
@@ -245,6 +270,24 @@ void main(){
                 hotFront+=vec3(2.2,.43,.035)*behind*sparks*flicker*exp(-age*.085);
                 rgb+=mask*hotFront*mix(.08,1.,settings.x);
             }
+        }
+        // The flash acts like a low, broad sun. Use the same pulse on both
+        // terrain renderers and taper only the depth-dependent shadow detail.
+        float flash=settings.x*pulse*(1.-smoothstep(1050.,1750.,dist/scale));
+        if(flash>0.){
+            vec3 dir=normalize(light-pos+vec3(0.,dist*.14,0.));
+            float shade=1.;
+            if(localDepth>0.){
+                float sunPass=flashShadow(pos+normal*.19,dir);
+                float diffuse=smoothstep(-.18,.22,dot(normal,dir));
+                shade=mix(1.,.14+.86*sunPass*(.30+.70*diffuse),localDepth);
+            }
+            float surface=max(localDepth,smoothstep(-.025,.10,-rd.y));
+            vec3 gain=mix(vec3(.55,.46,.32),vec3(19.,17.,4.6),altitude.w);
+            vec3 albedo=min(scene*scene,vec3(.075));
+            vec3 bounce=vec3(.009,.008,.005)*altitude.w;
+            rgb+=flash*surface*shade*(albedo*gain+bounce);
+            rgb+=flash*(1.-surface)*altitude.w*vec3(.23,.37,.67)*(.55+.45*facing);
         }
         if(range<420.&&t<15.&&localDepth>0.){
             float lambert=max(0.,dot(normal,normalize(light-pos)));
