@@ -1,0 +1,21 @@
+# Tests
+
+Run `python bootstrap.py --test` after initial setup. The field and restart checks use the same disposable world. The last boot checks the release jar without probes. Set `TEST_COMPANION` to a local compatibility jar to include it on the last boot. Reports stay in `build/ashfall`.
+
+## Visual tests
+
+Use Windows x64 with a GPU and a local Minecraft install. Install Pillow, NumPy and SciPy for survey analysis and FFmpeg with libass for video. Run from the repository root. Use `python tests/run.py` to run the gameplay, normal, reduced effects and terrain survey checks together once the dependencies below are installed. The capture uses a temporary profile and a loopback server.
+
+Build the optional client with `python ashfall/client/build.py` using the installed Minecraft 26.4.1 JAR and libraries. Run `python ashfall/client/playtest.py` to start an isolated loopback server and a hidden test client. The harness injects its capture code only into a temporary copy. Set ASH_BACKEND to opengl or vulkan and ASH_SCENE to single, low (four simultaneous blasts and reduced effects), or movie. Use ASH_CRYSTALS for the count, ASH_FULL for normal chunks, ASH_DH=1 with ASH_LOD=256 for the optional horizon, and ASH_REMOTE=1 to observe from 1,200 blocks. The DH harness expects .tools/DistantHorizons-3.5.0-26.4.1.jar and .tools/ashfall-fabric-api.jar. The remote fixture loads the crafting chunk during setup and releases it after arming. The offline test profile cannot use Realms. Login warnings for those online services are expected.
+
+### Long-range lighting check
+
+Run the movie harness with ASH_DH=1, ASH_LOD=256, ASH_CRYSTALS=200 and ASH_REMOTE=1. Use ASH_FULL=12 for the sunset view. For the original forest viewpoint set ASH_WIDE=1 and ASH_FULL=20. Use `python ashfall/client/compare_light.py <original-survey-directory> <wide-directory>` to align the first rendered flashes. A single directory argument exports the long view. The captures are silent. The comparison retains the original survey camera, seed and time of day. Normal render distance and distant terrain caches differ.
+
+### Forest film
+
+Use ASH_SCENE=survey, ASH_CRYSTALS=200, ASH_DH=1, ASH_LOD=256, ASH_FULL=20 in the disposable visual harness. The survey reads the top block and height for every column within 240 blocks on each axis, twice. The test accelerates game ticks between shots to finish the surface sweep. The overhead views share the same time and coordinates. Run `python ashfall/client/measure.py <survey-directory>` to group the original surface by biome with diagonal adjacency. A group touching the survey edge is excluded. Counts exclude original fluid surfaces. A change means the height or top block type changed. This measures the surface only.
+
+For the second angle, use ASH_SCENE=movie with ASH_CLOSE=1, ASH_REMOTE=1, ASH_FULL=18 and the same crystal and horizon values. Run `python ashfall/client/edit.py <survey-directory> <close-directory>` with FFmpeg on PATH to assemble the two captures. The test instrumentation is separate from both release JARs.
+
+For a single 200-crystal survey with 256 distant chunks, run `python ashfall/client/edit.py <survey-directory>` after measurement. This keeps the full cloud sequence and includes the flyover.

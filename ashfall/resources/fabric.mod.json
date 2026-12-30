@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"ashfall","version":"0.4.0","name":"DoomsdayFoundry","environment":"server","entrypoints":{"main":["ashfall.Ashfall"]},"mixins":["ashfall.mixins.json"],"depends":{"java":">=25","minecraft":"26.4.1","fabricloader":">=0.20.1","carpet":"*"}}

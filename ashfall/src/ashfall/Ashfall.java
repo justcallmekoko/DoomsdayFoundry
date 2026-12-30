@@ -1,0 +1,319 @@
+package ashfall;
+
+import carpet.*;
+import com.google.gson.Gson;
+import com.mojang.brigadier.CommandDispatcher;
+import net.fabricmc.api.ModInitializer;
+import net.minecraft.commands.*;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.*;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.saveddata.*;
+import net.minecraft.resources.Identifier;
+import com.mojang.serialization.Codec;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.server.dedicated.DedicatedServer;
+import java.util.*;
+import static net.minecraft.commands.Commands.*;
+import static net.minecraft.world.level.block.Blocks.*;
+import static ashfall.Workshop.*;
+
+public final class Ashfall implements ModInitializer,CarpetExtension {
+    record Point(int x,int y,int z){
+        Point(BlockPos p){this(p.getX(),p.getY(),p.getZ());}
+        BlockPos pos(){return new BlockPos(x,y,z);}
+        Vec3 center(){return Vec3.atCenterOf(pos());}
+        double range(Point b){return Math.hypot((double)x-b.x,(double)z-b.z);}
+    }
+    record Flight(Point start,List<Point> targets,long launch,int duration,List<Long> charges){
+        long load(int i){return charges==null?3:charges.get(i);}
+        Flight(Point start,List<Point> targets,long launch,int duration){this(start,targets,launch,duration,null);}
+    }
+    record Zone(Point at,long born,long crystals){Zone(Point at,long born){this(at,born,0);}}
+    static class State {
+        Set<Long> deposits=new HashSet<>(),pads=new HashSet<>(),machines=new HashSet<>();
+        Map<Long,Long> lights=new HashMap<>(),batches=new HashMap<>();
+        List<Flight> flights=new ArrayList<>();
+        List<Zone> zones=new ArrayList<>();
+        Map<UUID,Double> dose=new HashMap<>();
+        List<Scour> scars=new ArrayList<>();
+        List<Shockwave> waves=new ArrayList<>();
+        List<Blast> blasts=new ArrayList<>();
+    }
+    static State state;
+    static Store data;
+    static class Store extends SavedData {
+        State contents=new State();
+        Store(){}
+        Store(List<String> parts){contents=Objects.requireNonNull(gson.fromJson(String.join("",parts),State.class));}
+        List<String> parts(){
+            String json=gson.toJson(contents);
+            List<String> out=new ArrayList<>();
+            for(int i=0;i<json.length();i+=30000)out.add(json.substring(i,Math.min(i+30000,json.length())));
+            return out;
+        }
+    }
+    static final SavedDataType<Store> DATA=new SavedDataType<>(Identifier.parse("ashfall:world"),Store::new,
+        Codec.STRING.listOf().xmap(Store::new,Store::parts),net.minecraft.util.datafix.DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
+    static final Gson gson=new Gson();
+    static final Map<String,Integer> ranges=Map.of("missile",512,"icbm",8192,"mirv",6144,"site",8192);
+    public void onInitialize(){CarpetServer.manageExtension(this);}
+    public void onServerLoadedWorlds(MinecraftServer server){
+        data=server.overworld().getDataStorage().computeIfAbsent(DATA);
+        state=data.contents;
+        drain();
+    }
+    static void save(){if(data!=null)data.setDirty();}
+    public static void died(ServerPlayer p){
+        if(state!=null&&state.dose.remove(p.getUUID())!=null)save();
+    }
+    public static void drain(){
+        if(state==null)return;
+        Long key;
+        while((key=Sites.deposits.poll())!=null)if(state.deposits.add(key))save();
+    }
+    static boolean protectedAt(ServerLevel w,BlockPos pos,int margin){
+        int radius=w.getServer() instanceof DedicatedServer d?d.spawnProtectionRadius():0;
+        var spawn=w.getRespawnData().pos();
+        return radius>0&&Math.abs(pos.getX()-spawn.getX())<=radius+margin&&Math.abs(pos.getZ()-spawn.getZ())<=radius+margin;
+    }
+    static boolean busy(int incoming){
+        int pending=state.blasts.size()+state.scars.size()+state.waves.size()+3*incoming;
+        for(var f:state.flights)pending+=3*f.targets().size();
+        return state.flights.size()>=8||pending>72;
+    }
+    public void onServerClosed(MinecraftServer server){drain();}
+    public static void closed(){Model.active.clear();state=null;data=null;Sites.deposits.clear();}
+    public void onTick(MinecraftServer server){
+        if(state==null)return;
+        var w=server.overworld();
+        drain();
+        long t=w.getGameTime();
+        boolean changed=state.flights.removeIf(f->Effects.fly(w,f,t));
+        if(!state.waves.isEmpty()){
+            long deadline=System.nanoTime()+2500000L;
+            int jobs=state.waves.size();
+            while(jobs-->0&&System.nanoTime()<deadline){
+                var wave=state.waves.removeFirst();
+                if(!wave.step(w,t,deadline))state.waves.add(wave);
+            }
+            changed=true;
+        }
+        if(!state.blasts.isEmpty()&&state.blasts.getFirst().step(w)){
+            state.blasts.removeFirst();
+            changed=true;
+        }
+        if(!state.scars.isEmpty()){
+            var job=state.scars.removeFirst();
+            if(!job.step(w))state.scars.add(job);
+            changed=true;
+        }
+        if(t%20==0)changed|=state.zones.removeIf(z->t-z.born()>=Effects.LIFE);
+        Effects.exposure(w,t);
+        if(changed||!state.blasts.isEmpty()||!state.zones.isEmpty()||!state.dose.isEmpty()||!state.lights.isEmpty())save();
+    }
+    public static boolean mine(ServerLevel w,ServerPlayer p,BlockPos q){
+        if(state==null||w.dimension()!=Level.OVERWORLD||!Sites.ore(w.getSeed(),q))return false;
+        drain();
+        if(!state.deposits.remove(q.asLong()))return false;
+        give(p,"uranium");
+        save();
+        return true;
+    }
+    public static void taint(ServerLevel w,Entity e,net.minecraft.world.entity.item.ItemEntity drop){
+        if(drop!=null&&state!=null&&w.dimension()==Level.OVERWORLD&&Effects.meat.contains(drop.getItem().getItem())
+                &&Effects.field(e.position(),w.getGameTime())>0){
+            drop.setItem(make("tainted").copyWithCount(drop.getItem().getCount()));
+        }
+    }
+    public void registerCommands(CommandDispatcher<CommandSourceStack> d,CommandBuildContext ctx){
+        for(String name:List.of("ash","df"))d.register(literal(name).executes(c->run(c.getSource().getPlayerOrException(),"help"))
+            .then(argument("action",StringArgument.greedyString()).executes(c->
+                run(c.getSource().getPlayerOrException(),StringArgument.getString(c,"action")))));
+    }
+    static int reply(ServerPlayer p,String text,boolean ok){
+        p.sendSystemMessage(Component.literal((ok?"§6DoomsdayFoundry §8› §f":"§cDoomsdayFoundry › ")+text));
+        return ok?1:0;
+    }
+    static BlockPos near(ServerPlayer p,Block b){
+        var w=p.level();
+        var a=p.blockPosition();
+        BlockPos best=null;
+        for(var q:BlockPos.betweenClosed(a.offset(-4,-3,-4),a.offset(4,3,4))){
+            if(w.getBlockState(q).getBlock()==b && w.mayInteract(p,q)
+                &&(b!=BLAST_FURNACE||state.machines.contains(q.asLong()))
+                &&(b!=LODESTONE||Sites.pad(w,q))
+                &&(best==null||q.distSqr(a)<best.distSqr(a)))best=q.immutable();
+        }
+        return best;
+    }
+    static int run(ServerPlayer p,String line){
+        var w=p.level();
+        if(state==null||w.dimension()!=Level.OVERWORLD||!p.mayBuild()||!p.isAlive())
+            return reply(p,"Requires a living builder in the Overworld and active world data.",false);
+        String[] a=line.trim().toLowerCase(Locale.ROOT).split("\\s+");
+        String id=a.length>1?a[1]:"";
+        switch(a[0]){
+            case "recipe":
+                return Guide.recipe(p,id);
+            case "craft":{
+                if(!recipes.containsKey(id))return reply(p,"See /ash recipe",false);
+                if(id.equals("crystal"))return refine(p);
+                if(near(p,CRAFTING_TABLE)==null)return reply(p,"Stand by a crafting table.",false);
+                var cost=new LinkedHashMap<>(recipes.get(id));
+                var loads=new ArrayList<Long>();
+                if(id.equals("warhead")){
+                    int n=a.length==2?3:count(p,a[2]);
+                    if(n<1||a.length>3)return reply(p,"Choose a positive whole crystal count or all.",false);
+                    cost.put("crystal",n);
+                    loads.add((long)n);
+                }
+                if(!spend(p,cost,loads))return reply(p,"Missing materials for "+id,false);
+                var item=make(id);
+                if(!loads.isEmpty())stamp(item,loads);
+                give(p,item);
+                return reply(p,"Built "+label(id)+(loads.isEmpty()?"":" • crystals "+loads),true);
+            }
+            case "load":{
+                var held=p.getMainHandItem();
+                int n=count(p,id);
+                if(a.length!=2||n<1||!Workshop.id(held).equals("warhead")||near(p,CRAFTING_TABLE)==null)
+                    return reply(p,"Hold a warhead near a crafting table. /ash load <count|all>",false);
+                long current=amount(held,0);
+                if(current>Long.MAX_VALUE-n||!pay(p,Map.of("crystal",n)))return reply(p,"Cannot add that many crystals.",false);
+                var single=held.copyWithCount(1);
+                stamp(single,List.of(current+n));
+                if(held.getCount()==1)p.getInventory().setSelectedItem(single);
+                else {held.shrink(1);give(p,single);}
+                return reply(p,"Warhead • "+(current+n)+" crystals",true);
+            }
+            case "deploy":{
+                boolean pad=id.equals("pad");
+                if(!pad&&!id.equals("centrifuge"))return reply(p,"Deploy pad or centrifuge.",false);
+                BlockPos center=p.blockPosition().relative(p.getDirection(),3);
+                int r=pad?1:0;
+                for(var q:BlockPos.betweenClosed(center.offset(-r,0,-r),center.offset(r,0,r)))
+                    if(!w.isInWorldBounds(q)||!w.mayInteract(p,q)||!w.getBlockState(q).isAir()||w.getBlockState(q.below()).isAir())
+                        return reply(p,"Clear a flat, supported site three blocks ahead.",false);
+                if(!pay(p,Map.of(id,1)))return reply(p,"Craft the kit first.",false);
+                for(var q:BlockPos.betweenClosed(center.offset(-r,0,-r),center.offset(r,0,r)))
+                    w.setBlockAndUpdate(q,(pad?(q.equals(center)?LODESTONE:POLISHED_BLACKSTONE):BLAST_FURNACE).defaultBlockState());
+                (pad?state.pads:state.machines).add(center.asLong());
+                save();
+                return reply(p,"Deployed "+label(id)+" at "+center.toShortString(),true);
+            }
+            case "scan":
+                if(id.equals("water")){
+                    if(!has(p,"counter"))return reply(p,"Carry a counter.",false);
+                    var water=near(p,WATER);
+                    return reply(p,water==null?"No water nearby.":"Water • "+Math.round(100*Effects.field(Vec3.atCenterOf(water),w.getGameTime()))+"% contamination",water!=null);
+                }
+                return scan(p,id);
+            case "salvage":case "launch":return launch(p,a);
+            case "arm":{
+                long load=amount(selected(p,"warhead"),0);
+                if(a.length!=2||!id.equals("confirm")||protectedAt(w,p.blockPosition(),Charge.of(load).margin())
+                    ||busy(1)||!w.mayInteract(p,p.blockPosition())||!pay(p,Map.of("warhead",1)))
+                    return reply(p,"Requires a warhead, an unprotected site and /ash arm confirm",false);
+                var q=new Point(p.blockPosition());
+                state.flights.add(new Flight(q,List.of(q),w.getGameTime(),200,List.of(load)));
+                save();
+                return reply(p,"Warhead armed here. Ten seconds!",true);
+            }
+            case "status":return reply(p,"Dose "+Math.round(state.dose.getOrDefault(p.getUUID(),0.0))+" • suit pieces "+Effects.suit(p)+"/4",true);
+            default:return Guide.open(p);
+        }
+    }
+    static int refine(ServerPlayer p){
+        var q=near(p,BLAST_FURNACE);
+        if(q==null||!state.machines.contains(q.asLong()))return reply(p,"Stand beside a deployed centrifuge.",false);
+        long now=p.level().getGameTime(),key=q.asLong();
+        Long ready=state.batches.get(key);
+        if(ready==null){
+            if(!pay(p,recipes.get("crystal")))return reply(p,describe("crystal"),false);
+            state.batches.put(key,now+1200);
+            save();
+            return reply(p,"Spinning. Repeat in 60 seconds to collect.",true);
+        }
+        if(now<ready)return reply(p,"Spinning • "+((ready-now+19)/20)+" seconds left",false);
+        state.batches.remove(key);
+        give(p,"crystal");
+        save();
+        return reply(p,"Crystal collected.",true);
+    }
+    static int scan(ServerPlayer p,String id){
+        drain();
+        boolean site=id.equals("site");
+        if(!has(p,site?"receiver":"counter"))return reply(p,"Carry a "+(site?"receiver":"counter"),false);
+        var w=p.level();
+        var a=p.blockPosition();
+        int s=site?512:16;
+        BlockPos best=null;
+        for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
+            int x=Math.floorDiv(a.getX(),s)+i,z=Math.floorDiv(a.getZ(),s)+j;
+            var q=site?Sites.vault(w.getSeed(),x,z):Sites.vein(w.getSeed(),new net.minecraft.world.level.ChunkPos(x,z));
+            if(q==null||!w.getWorldBorder().isWithinBounds(q))continue;
+            if(w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4)!=null){
+                if(site&&!Sites.loaded(w,q))continue;
+                if(!site&&(!state.deposits.contains(q.asLong())||w.getBlockState(q).getBlock()!=DEEPSLATE_EMERALD_ORE))q=q.east();
+                if(!site&&(w.getBlockState(q).getBlock()!=DEEPSLATE_EMERALD_ORE||!state.deposits.contains(q.asLong())))continue;
+            }else if(!site)continue;
+            if(best==null||q.distSqr(a)<best.distSqr(a))best=q;
+        }
+        if(best==null)return reply(p,"No local signal.",false);
+        if(!site)return reply(p,"Uranium at "+best.toShortString(),true);
+        if(best.distSqr(a)<96*96)return reply(p,"Silo signal at "+best.toShortString(),true);
+        return reply(p,"Possible silo near "+(best.getX()>>5)*32+", "+(best.getZ()>>5)*32+" • rescan within 96 blocks",true);
+    }
+    static int launch(ServerPlayer p,String[] a){
+        var w=p.level();
+        var q=near(p,LODESTONE);
+        if(q==null||!Sites.pad(w,q))return reply(p,"Stand by an intact pad.",false);
+        var origin=new Point(q);
+        boolean vault=q.equals(Sites.vault(w.getSeed(),q.getX()>>9,q.getZ()>>9));
+        if(!vault&&!state.pads.contains(q.asLong()))return reply(p,"Deploy a pad kit first.",false);
+        boolean salvage=a[0].equals("salvage");
+        String kind=salvage?"site":a.length>1?a[1]:"";
+        var loads=new ArrayList<Long>();
+        var item=selected(p,kind);
+        boolean found=kind.equals("site");
+        if(found&&(!vault||!Sites.loaded(w,q)))return reply(p,"No intact site missile.",false);
+        if(!found&&Sites.loaded(w,q))return reply(p,"Launch or salvage the existing missile first.",false);
+        List<Point> targets=new ArrayList<>();
+        int range=ranges.getOrDefault(kind,0);
+        double max=0;
+        if(!salvage){
+            if(range==0||a.length!=(kind.equals("mirv")?11:5)||busy(kind.equals("mirv")?3:1))
+                return reply(p,"Use one X Y Z triple, or three for MIRV. Check the eight-flight limit and pending terrain jobs.",false);
+            try{
+                for(int i=2;i<a.length;i+=3){
+                    Point b=new Point(Integer.parseInt(a[i]),Integer.parseInt(a[i+1]),Integer.parseInt(a[i+2]));
+                    long load=found?3:amount(item,targets.size());
+                    loads.add(load);
+                    max=Math.max(max,origin.range(b));
+                    if(max>range||!w.isInWorldBounds(b.pos())||protectedAt(w,b.pos(),Charge.of(load).margin())||!w.getWorldBorder().isWithinBounds(b.pos())||!w.mayInteract(p,b.pos()))
+                        return reply(p,"Target outside range ("+range+"), world or allowed area.",false);
+                    targets.add(b);
+                }
+            }catch(NumberFormatException e){return reply(p,"Use integer coordinates.",false);}
+        }
+        if(found){
+            for(int i=1;i<=4;i++)if(!w.mayInteract(p,q.above(i)))return reply(p,"Protected silo.",false);
+            for(int i=1;i<=4;i++)w.setBlockAndUpdate(q.above(i),AIR.defaultBlockState());
+        }else if(!pay(p,Map.of(kind,1)))return reply(p,"Missing "+kind,false);
+        if(salvage){
+            for(String part:List.of("frame","engine","guidance","crystal"))give(p,part);
+        }else{
+            state.flights.add(new Flight(origin,targets,w.getGameTime(),300+(int)(max/6),loads));
+            Effects.ignite(w,q);
+        }
+        save();
+        return reply(p,salvage?"Recovered hardware and one crystal.":"Launch confirmed • "+targets.size()+" target(s)",true);
+    }
+}

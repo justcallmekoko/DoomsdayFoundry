@@ -1,0 +1,22 @@
+import math,re
+from ctypes import c_float
+def lifetime(charge):
+    # Match Java float operations and Math.round (positive half ticks round up).
+    scale=c_float(.8+8.2*charge/(120+charge)).value
+    slow=c_float(1+.5*scale).value
+    return math.floor(c_float(900*slow).value+.5)
+
+def validate(report,full,charge,scene,close=False):
+    life=lifetime(charge)
+    log=(report/'client.log').read_text(errors='replace')
+    assert 'FX disabled' not in log and 'Failed to compile' not in log
+    assert log.count('Warhead armed')==(4 if scene=='low' else 1)
+    assert f'FX DISTANCE {full} ' in log and f'life={life}' in log and 'FX PASS' in log, 'No successful custom render'
+    assert len(list((report/'frames').glob('*.png'))) >= (life*.75 if scene=='movie' else 8)
+    if close:
+        first=int(re.search(r'FX FIRST ASH tick=(\d+)',log)[1])
+        origin=int(re.search(r'FX SCALE .*?tick=(\d+)',log)[1])
+        expected=math.ceil(140*(1+.5*(.8+8.2*charge/(120+charge))))
+        print('First ash after',first-origin,'ticks. Expected',expected)
+        assert expected-3<=first-origin<=expected+8
+    print('Captured',report,flush=True)

@@ -1,0 +1,224 @@
+package ashfall;
+
+import java.util.*;
+import net.minecraft.core.*;
+import net.minecraft.core.particles.*;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
+import net.minecraft.server.level.*;
+import net.minecraft.sounds.*;
+import net.minecraft.world.effect.*;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import static net.minecraft.world.item.Items.*;
+import static net.minecraft.core.particles.ParticleTypes.*;
+import static ashfall.Ashfall.*;
+import static ashfall.Workshop.*;
+
+final class Effects {
+    // Expiring loading-only tickets. Never wait on terrain generation in the flight loop.
+    static final TicketType LOAD=new TicketType(80,TicketType.FLAG_LOADING);
+    static boolean ready(ServerLevel w,Point at,long tick,int radius){
+        var chunks=w.getChunkSource();
+        int cx=at.x()>>4,cz=at.z()>>4;
+        if(tick%20==0)chunks.addTicketWithRadius(LOAD,new net.minecraft.world.level.ChunkPos(cx,cz),radius);
+        for(int x=cx-radius;x<=cx+radius;x++)for(int z=cz-radius;z<=cz+radius;z++)
+            if(chunks.getChunkNow(x,z)==null)return false;
+        return true;
+    }
+    static final int LIFE=72000;
+    static final Set<Item> meat=Set.of(BEEF,COOKED_BEEF,PORKCHOP,COOKED_PORKCHOP,MUTTON,COOKED_MUTTON,
+        CHICKEN,COOKED_CHICKEN,RABBIT,COOKED_RABBIT,COD,COOKED_COD,SALMON,COOKED_SALMON);
+
+    static void particles(ServerLevel w,ParticleOptions type,Vec3 v,int n,double spread,double speed){
+        w.sendParticles(type,true,true,v.x,v.y,v.z,n,spread,spread,spread,speed);
+    }
+    static void ignite(ServerLevel w,BlockPos q){
+        w.playSound(null,q,SoundEvents.FIREWORK_ROCKET_LAUNCH,SoundSource.BLOCKS,4,.5f);
+        particles(w,CLOUD,Vec3.atCenterOf(q.above()),80,1,.18);
+    }
+    static Vec3 path(Flight f,Point target,double u){
+        Vec3 a=f.start().center(),b=target.center(),mean=Vec3.ZERO;
+        for(var t:f.targets())mean=mean.add(t.center());
+        mean=mean.scale(1.0/f.targets().size());
+        double split=Math.max(0,2*u-1);
+        double ease=u*u*(3-2*u);
+        return a.lerp(mean,ease).add(b.subtract(mean).scale(split*split*(3-2*split))).add(0,Math.sin(Math.PI*u)*110,0);
+    }
+    static boolean fly(ServerLevel w,Flight f,long time){
+        long age=time-f.launch(),left=f.duration()-age;
+        boolean ready=true;
+        if(left<240)for(int i=0;i<f.targets().size();i++)
+            ready&=ready(w,f.targets().get(i),time,Charge.of(f.load(i)).chunks());
+        if(left<=0)Model.finish(f);
+        if(left<=0&&!ready)return false;
+        if(left<=0){
+            for(int i=0;i<f.targets().size();i++)new Blast(f.targets().get(i),f.load(i)).strike(w);
+            return true;
+        }
+        if(left%20==0)for(var p:w.players())if(has(p,"receiver")){
+            for(int i=0;i<f.targets().size();i++)if(f.targets().get(i).center().distanceTo(p.position())<Charge.of(f.load(i)).warning()){
+                var t=f.targets().get(i);
+                p.sendOverlayMessage(Component.literal("§c⚠ Impact • "+left/20+"s • "+t.pos().toShortString()));
+                w.playSound(null,p.blockPosition(),SoundEvents.BELL_BLOCK,SoundSource.PLAYERS,.7f,1.6f);
+                break;
+            }
+        }
+        if(f.duration()==200){
+            particles(w,FLAME,f.start().center(),3,.2,.01);
+            return false;
+        }
+        double u=(double)age/f.duration();
+        int index=0;
+        for(var t:f.targets()){
+            var head=path(f,t,u);
+            Model.render(w,f,index++,head,path(f,t,u+.001).subtract(head));
+            if(w.players().stream().anyMatch(p->p.position().distanceToSqr(head)<240*240)){
+                var tail=path(f,t,u+.001).subtract(head).normalize().scale(-1);
+                particles(w,SMALL_FLAME,head.add(tail.scale(2.85)),7,.1,.02);
+                particles(w,FLAME,head.add(tail.scale(2.8)),15,.17,.05);
+                particles(w,LARGE_SMOKE,head.add(tail.scale(3.5)),9,.22,.03);
+            }
+            if(u<=.5)break;
+        }
+        return false;
+    }
+    static double glare(double dot,double distance){
+        return Math.max(0,dot)*Math.max(0,1-distance/128);
+    }
+    // A gap in the loaded terrain isn't a wall. Check loaded blocks without loading the corridor.
+    static boolean sight(ServerLevel w,Vec3 source,Vec3 eye){
+        Vec3 ray=eye.subtract(source);
+        double length=ray.length();
+        Vec3 step=ray.scale(1/length);
+        int cx=Integer.MIN_VALUE,cz=Integer.MIN_VALUE;
+        net.minecraft.world.level.chunk.LevelChunk chunk=null;
+        var q=new BlockPos.MutableBlockPos();
+        for(int i=1;i<length;i++){
+            q.set(source.x+step.x*i,source.y+step.y*i,source.z+step.z*i);
+            if(cx!=(q.getX()>>4)||cz!=(q.getZ()>>4)){
+                cx=q.getX()>>4;
+                cz=q.getZ()>>4;
+                chunk=w.getChunkSource().getChunkNow(cx,cz);
+            }
+            if(chunk!=null&&chunk.getBlockState(q).isSolidRender())return false;
+        }
+        return true;
+    }
+    static void flash(ServerLevel w,Vec3 c,Charge charge){
+        w.playSound(null,c.x,c.y,c.z,SoundEvents.GENERIC_EXPLODE,SoundSource.BLOCKS,8,.55f);
+        fallback(w,EXPLOSION_EMITTER,c,4,1,0);
+        int ground=w.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+            BlockPos.containing(c).getX(),BlockPos.containing(c).getZ());
+        float altitude=(float)Math.clamp(Math.floor(c.y)-ground,0,64);
+        for(var p:w.players()){
+            var v=c.subtract(p.getEyePosition());
+            if(v.lengthSqr()>8192*8192)continue;
+            boolean visible=sight(w,c,p.getEyePosition());
+            // A single stationary spark on vanilla. FX recognizes this exact zero-speed tuple.
+            p.connection.send(new ClientboundLevelParticlesPacket(ParticleTypes.END_ROD,true,true,
+                c.x,c.y,c.z,(float)charge.scale,visible?1f:0f,.0625f+altitude,0f,0));
+            double g=glare(p.getLookAngle().dot(v.normalize()),v.length()/charge.scale);
+            if(g<=0||!visible)continue;
+            var eye=p.getEyePosition().add(p.getLookAngle().scale(1.3));
+            w.sendParticles(p,ColorParticleOption.create(FLASH,0xffffffff),true,true,eye.x,eye.y,eye.z,1+(int)(g*6),-.1,.1,.1,0);
+            // Glare fades through the client exposure curve. Blindness would replace the scene with black fog.
+        }
+        // Place short-lived light only along unobstructed rays, leaving cover in shadow.
+        for(int x=-16;x<=16;x+=4)for(int z=-16;z<=16;z+=4)for(int y=-12;y<=12;y+=6){
+            var q=BlockPos.containing(c).offset(x,y,z);
+            if(!protectedAt(w,q,0)&&w.isInWorldBounds(q)&&w.getBlockState(q).isAir()&&Blast.cover(w,c,Vec3.atCenterOf(q),true)>0
+                &&w.setBlock(q,Blocks.LIGHT.defaultBlockState(),2))state.lights.put(q.asLong(),w.getGameTime()+(int)(24*charge.slow));
+        }
+    }
+    // Negative Gaussian spread leaves vanilla distribution unchanged and identifies fallback VFX.
+    static void fallback(ServerLevel w,ParticleOptions type,Vec3 v,int count,double radius,double speed){
+        w.sendParticles(type,true,true,v.x,v.y,v.z,count,-Math.max(.001,radius),radius,radius,speed);
+    }
+    static void cloud(ServerLevel w,Vec3 c,int ticks,Charge charge){
+        int age=(int)(ticks/charge.slow);
+        double scale=charge.scale;
+        if(ticks%2!=0||w.players().stream().noneMatch(p->p.position().distanceToSqr(c)<Math.pow(512+70*scale,2)))return;
+        if(age<34){
+            double r=(1+age*.42)*scale;
+            fallback(w,ParticleTypes.END_ROD,c,60,r*.5,.1);
+            fallback(w,FLAME,c,80,r*.55,.12);
+            for(int i=0;i<14;i++){
+                double a=i*Math.PI/7;
+                fallback(w,CLOUD,c.add(Math.cos(a)*ticks*Shockwave.SPEED,0,Math.sin(a)*ticks*Shockwave.SPEED),5,1,.15);
+            }
+        }
+        if(age<12||age>230)return;
+        double h=scale*Math.min(62,(age-12)*.58),r=Math.min(24*scale,h*.42);
+        for(int j=0;j<5;j++)fallback(w,LARGE_SMOKE,c.add(0,h*j/5,0),16,scale*(1+j*.58),.04);
+        for(int j=0;j<12;j++){
+            double a=j*Math.PI/6+age*.018;
+            var cap=c.add(Math.cos(a)*r,h-4*Math.sin(age*.1),Math.sin(a)*r);
+            fallback(w,CAMPFIRE_SIGNAL_SMOKE,cap,5,3*scale,.035);
+            fallback(w,age<65?FLAME:LARGE_SMOKE,cap,10,3*scale,.09);
+        }
+        fallback(w,LARGE_SMOKE,c.add(0,h+3,0),80,r*.54,.05);
+    }
+    static double field(Vec3 v,long t){
+        double peak=0;
+        for(var z:state.zones){
+            double distance=v.distanceTo(z.at().center());
+            double radius=Charge.of(z.crystals()).fallout;
+            if(distance<radius)peak=Math.max(peak,(1-distance/radius)*(1-(t-z.born())/(double)LIFE));
+        }
+        return peak;
+    }
+    static int suit(ServerPlayer p){
+        int n=0;
+        for(var slot:List.of(EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET))
+            if(Set.of("hood","coat","pants","boots").contains(id(p.getItemBySlot(slot))))n++;
+        return n;
+    }
+    static double uptake(double r,int pieces,boolean water){return r*(1-.2*pieces)*(water?1.8:1);}
+    static int interval(double r){return Math.max(2,20-(int)(r*18));}
+    // The FX shader rises on t = age / (20 * slow). Wait for a developed cap,
+    // then ease in over two cloud seconds. Each zone keeps its own clock.
+    static int ashCount(Vec3 pos,long tick){
+        double amount=0;
+        for(var z:state.zones){
+            Charge c=Charge.of(z.crystals());
+            long age=tick-z.born()-(long)Math.ceil(140*c.slow);
+            if(age<0||age>=900*c.slow||z.at().center().distanceToSqr(pos)>=c.fallout*c.fallout)continue;
+            double u=Math.min(1,(age+1)/(40*c.slow));
+            amount=Math.max(amount,u*u*(3-2*u));
+        }
+        return (int)Math.ceil(36*amount);
+    }
+    static void exposure(ServerLevel w,long t){
+        state.lights.entrySet().removeIf(e->{
+            if(t<e.getValue())return false;
+            var q=BlockPos.of(e.getKey());
+            if(w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4)==null)return false;
+            if(w.getBlockState(q).getBlock()==Blocks.LIGHT)w.setBlock(q,Blocks.AIR.defaultBlockState(),2);
+            return true;
+        });
+        for(var z:state.zones)if(t-z.born()<=230*Charge.of(z.crystals()).slow)cloud(w,z.at().center(),(int)(t-z.born()),Charge.of(z.crystals()));
+        for(var p:w.players()){
+            double r=field(p.position(),t);
+            if(r>0&&t%4==0){
+                int flakes=ashCount(p.position(),t);
+                if(flakes>0)w.sendParticles(p,WHITE_ASH,false,false,p.getX(),p.getY()+6,p.getZ(),flakes,6,3,6,.025);
+            }
+            if(id(p.getMainHandItem()).equals("counter")||id(p.getOffhandItem()).equals("counter")){
+                if(t%interval(r)==0)w.playSound(null,p.blockPosition(),SoundEvents.STONE_BUTTON_CLICK_ON,SoundSource.PLAYERS,.45f,1.9f);
+                if(t%20==5)p.sendOverlayMessage(Component.literal("§a☢ "+Math.round(100*r)+"%"+(r>0&&p.isInWater()?" §cWater contaminated":"")));
+            }
+            if(t%20!=0||!p.isAlive()||p.isCreative()||p.isSpectator())continue;
+            var key=p.getUUID();
+            double dose=Math.clamp(state.dose.getOrDefault(key,0.0)+(r>0?uptake(r,suit(p),p.isInWater()):-.35),0,120);
+            if(dose==0){state.dose.remove(key);continue;}
+            state.dose.put(key,dose);
+            if(dose>=8)p.addEffect(new MobEffectInstance(MobEffects.HUNGER,60,1));
+            if(dose>=16)p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,60,0));
+            if(dose>=24)p.addEffect(new MobEffectInstance(MobEffects.NAUSEA,140,0));
+            if(dose>=35&&t%60==0)p.hurtServer(w,w.damageSources().magic(),dose>65?4:1);
+        }
+    }
+}

@@ -1,0 +1,24 @@
+"""Run the server and visual suites with fresh test settings."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+
+root = Path(__file__).resolve().parents[1]
+env = {key: value for key, value in os.environ.items() if not key.startswith("ASH_")}
+
+
+def run(*args, **settings):
+    subprocess.run([sys.executable, *args], cwd=root, env={**env, **settings}, check=True)
+
+
+run("bootstrap.py", "--test", "--client")
+for scene in ("single", "low"):
+    run("ashfall/client/playtest.py", ASH_SCENE=scene, ASH_FULL="20")
+reports = root / "build/ashfall"
+before = set(reports.glob("visual-*"))
+run("ashfall/client/playtest.py", ASH_SCENE="survey", ASH_FULL="20",
+    ASH_DH="1", ASH_LOD="256", ASH_CRYSTALS="200")
+[report] = set(reports.glob("visual-*")) - before
+run("ashfall/client/measure.py", report)
+run("ashfall/client/edit.py", report)

@@ -1,0 +1,348 @@
+package ashfall;
+
+import carpet.*;
+import carpet.patches.*;
+import com.mojang.authlib.GameProfile;
+import java.util.*;
+import net.fabricmc.api.ModInitializer;
+import net.minecraft.core.*;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.*;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.item.*;
+import net.minecraft.world.level.*;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import static ashfall.Ashfall.*;
+import static ashfall.Workshop.*;
+
+public class Trials implements ModInitializer,CarpetExtension {
+    int tick;
+    boolean ended,restart;
+    ServerLevel w;
+    ServerPlayer p;
+    static final BlockPos home=new BlockPos(0,230,0);
+    static final Point impact=new Point(32,230,0);
+    static final UUID pilot=UUID.fromString("403ed827-d929-4767-8955-542e33936987");
+    public void onInitialize(){CarpetServer.manageExtension(this);}
+    static void check(boolean ok,String name){
+        if(!ok)throw new AssertionError(name);
+        System.out.println("ASH PASS "+name);
+    }
+    void move(BlockPos q){
+        p.teleportTo(w,q.getX()+.5,q.getY(),q.getZ()+.5,Set.of(),0,0,true);
+    }
+    void block(BlockPos q,net.minecraft.world.level.block.Block b){w.setBlockAndUpdate(q,b.defaultBlockState());}
+    void setup(MinecraftServer s){
+        w=s.overworld();
+        restart=System.getenv("ASH_PHASE").equals("restart");
+        if(restart){
+            check(state.flights.size()==2&&state.flights.getFirst().targets().size()==3,"pending MIRV restored");
+            check(state.flights.getFirst().charges().equals(List.of(3L,4L,5L)),"mixed payload survives restart");
+            check(!state.deposits.isEmpty()&&state.pads.size()==1&&state.machines.size()==1,"world hardware and mined record");
+            check(state.dose.containsKey(pilot)&&state.zones.size()==1,"dose and zone restored");
+            check(state.batches.size()==1,"batch restored");
+            check(state.deposits.contains(new BlockPos(-991,1,-991).asLong()),"shutdown ore saved");
+            check(state.deposits.contains(new BlockPos(-990,1,-990).asLong()),"last-tick ore flushed");
+            var profile=new GameProfile(pilot,"AshPilot");
+            var observer=EntityPlayerMPFake.respawnFake(s,w,profile,ClientInformation.createDefault());
+            observer.fixStartingPosition=()->observer.snapTo(Vec3.atBottomCenterOf(home),-90,0);
+            s.getPlayerList().placeNewPlayer(new FakeClientConnection(PacketFlow.SERVERBOUND),observer,CommonListenerCookie.createInitial(profile,false));
+            p=observer;
+            for(var q:BlockPos.betweenClosed(19,229,-5,29,229,5))block(q,Blocks.STONE);
+            move(impact.pos().west(8));
+            p.setGameMode(GameType.SURVIVAL);
+            p.setItemSlot(EquipmentSlot.MAINHAND,make("counter"));
+            give(p,"receiver");
+            p.setYRot(-90);
+            p.setXRot(0);
+            check(has(p,"receiver"),"receiver in carried inventory");
+            return;
+        }
+        for(var q:BlockPos.betweenClosed(-6,229,-6,6,229,6))block(q,Blocks.STONE);
+        var profile=new GameProfile(pilot,"AshPilot");
+        var fake=EntityPlayerMPFake.respawnFake(s,w,profile,ClientInformation.createDefault());
+        fake.fixStartingPosition=()->fake.snapTo(Vec3.atBottomCenterOf(home),0,0);
+        s.getPlayerList().placeNewPlayer(new FakeClientConnection(PacketFlow.SERVERBOUND),fake,CommonListenerCookie.createInitial(profile,false));
+        p=fake;
+        move(home);
+        p.setGameMode(GameType.SURVIVAL);
+        block(home.west(),Blocks.CRAFTING_TABLE);
+        supply("counter");
+        s.getCommands().performPrefixedCommand(p.createCommandSourceStack(),"ash craft counter");
+        check(has(p,"counter"),"registered /ash command");
+        check(run(p,"help")==1&&run(p,"recipe")==1&&run(p,"recipe warhead")==1,"interactive guides");
+        check(run(p,"craft warhead")==0,"no free warhead");
+        for(String name:recipes.keySet()){
+            var s1=make(name);
+            check(!s1.has(DataComponents.CONSUMABLE)&&s1.getItem()!=Items.PAPER&&s1.getItem()!=Items.ECHO_SHARD,"inert item "+name);
+            check(id(s1).equals(name)&&s1.get(DataComponents.ITEM_MODEL)!=null,"item "+name);
+            if(name.equals("crystal"))continue;
+            p.getInventory().clearContent();
+            supply(name);
+            check(run(p,"craft "+name)==1&&has(p,name),"survival assembly "+name);
+        }
+        p.getInventory().clearContent();
+        give(p,"uranium");
+        check(!pay(p,Map.of("uranium",2))&&has(p,"uranium"),"atomic failed transaction");
+        give(p,"centrifuge");
+        check(run(p,"deploy centrifuge")==1,"deploy centrifuge");
+        supply("crystal");
+        check(run(p,"craft crystal")==1&&run(p,"craft crystal")==0,"spin lock");
+        state.batches.replaceAll((k,v)->w.getGameTime());
+        check(run(p,"craft crystal")==1&&has(p,"crystal"),"collect crystal");
+        supply("crystal");
+        check(run(p,"craft crystal")==1,"second batch");
+        p.setYRot(180);
+        give(p,"pad");
+        check(run(p,"deploy pad")==1,"deploy pad");
+        var server=(net.minecraft.server.dedicated.DedicatedServer)s;
+        server.setSpawnProtectionRadius(16);
+        var spawn=w.getRespawnData().pos();
+        check(protectedAt(w,spawn.east(42),26)&&!protectedAt(w,spawn.east(43),26),"spawn blast margin");
+        give(p,"missile");
+        check(run(p,"launch missile "+(spawn.getX()+17)+" 100 "+spawn.getZ())==0&&has(p,"missile"),"protected boundary");
+        server.setSpawnProtectionRadius(0);
+        check(run(p,"launch missile 513 230 -3")==0&&has(p,"missile"),"range failure costs nothing");
+        check(run(p,"launch missile 512 230 -3")==1&&!has(p,"missile"),"inclusive range");
+        give(p,"icbm");
+        check(run(p,"launch icbm 0 999 0")==0&&run(p,"launch icbm 8100 150 0")==1,"altitude bounds and long range");
+        give(p,"warhead");
+        check(run(p,"arm")==0&&run(p,"arm confirm")==1&&!has(p,"warhead"),"standalone countdown");
+        state.flights.clear();
+        var inv=p.getInventory();
+        inv.clearContent();
+        supply("warhead");
+        for(String invalid:List.of("0","-8","2.5","4","99999999999999999999"))
+            check(run(p,"craft warhead "+invalid)==0&&count(p,"all")==3,"no partial debit "+invalid);
+        check(run(p,"craft warhead 1")==1,"one crystal case");
+        var held=selected(p,"warhead");
+        check(amount(held,0)==1,"exact load");
+        int slot=0;
+        while(inv.getItem(slot)!=held)slot++;
+        var swap=inv.getSelectedItem();
+        inv.setItem(slot,swap);
+        inv.setSelectedItem(held);
+        check(run(p,"load all")==1&&amount(p.getMainHandItem(),0)==3,"add remaining crystals");
+        inv.add(make("crystal").copyWithCount(64));
+        inv.add(make("crystal").copyWithCount(17));
+        check(run(p,"load 82")==0&&count(p,"all")==81,"insufficient top up atomic");
+        check(run(p,"load 81")==1&&amount(p.getMainHandItem(),0)==84&&count(p,"all")==0,"cross stack load");
+        check(run(p,"arm confirm")==1&&state.flights.removeLast().load(0)==84,"armed custom charge");
+        check(Charge.of(3).scale==1&&Charge.of(3).radius==26,"legacy yield");
+        for(int n=1;n<10000;n++){
+            var c=Charge.of(n);var next=Charge.of(n+1);
+            if(c.scale>=next.scale||c.slow>=next.slow||c.devastation()>next.devastation())throw new AssertionError("curve "+n);
+        }
+        check(Charge.of(10000).devastation()>750,"biome footprint and monotonic curve");
+        check(Scour.surface(Blocks.SAND,.8,1)==Blocks.GLASS,"fused sand");
+        check(Scour.surface(Blocks.GRASS_BLOCK,.4,1)==Blocks.STONE,"exposed rock");
+        check(Scour.surface(Blocks.GRASS_BLOCK,.2,1)==Blocks.COARSE_DIRT,"scorched soil");
+        check(Scour.surface(Blocks.DIRT,.9,5)==Blocks.OBSIDIAN,"vitrified core");
+        check(Scour.surface(Blocks.SAND,.1,0)==Blocks.SAND,"cool sand retains color");
+        var pending=new Scour(new Point(home),24,w.getGameTime());
+        check(!pending.step(w)&&pending.chunk==0&&pending.column==0,"terrain waits for wave");
+        var scar=new Scour(new Point(home),Charge.of(10000).devastation(),0);
+        var far=home.east(710);
+        block(far,Blocks.STONE);
+        block(far.above(),Blocks.OAK_LOG);
+        check(scar.strip(w,710,0)>0&&w.getBlockState(far.above()).isAir(),"far surface removed");
+        check(scar.strip(w,900,0)==0,"outside footprint untouched");
+        block(far,Blocks.AIR);
+        scar.chunk=38;scar.column=90;
+        var resumed=gson.fromJson(gson.toJson(scar),Scour.class);
+        check(resumed.chunk==38&&resumed.column==90&&resumed.order().equals(scar.order()),"resume surface sweep");
+        inv.clearContent();
+        supply("warhead");
+        check(run(p,"craft warhead all")==1,"craft from inventory");
+        give(p,"rocket");
+        check(run(p,"craft missile")==1&&amount(selected(p,"missile"),0)==3,"missile load");
+        give(p,"engine");give(p,"engine");inv.add(new ItemStack(Items.NETHERITE_INGOT,2));
+        check(run(p,"craft icbm")==1,"upgrade missile");
+        for(int n:new int[]{4,5}){
+            supply("warhead");
+            inv.add(make("crystal").copyWithCount(n-3));
+            check(run(p,"craft warhead "+n)==1,"load "+n);
+        }
+        give(p,"guidance");give(p,"guidance");
+        check(run(p,"craft mirv")==1,"mixed MIRV assembly");
+        check(run(p,"launch mirv 1 2 3 4 5 6 99999 8 9")==0&&has(p,"mirv")&&state.flights.isEmpty(),"late invalid MIRV target");
+        check(run(p,"launch mirv 32 230 0 88 230 0 144 230 0")==1,"three targets");
+        var f=state.flights.getFirst();
+        check(f.charges().equals(List.of(3L,4L,5L)),"payload order "+f.charges());
+        for(int i=0;i<=100;i++){
+            var a=Effects.path(f,f.targets().getFirst(),i*.01);
+            var b=Effects.path(f,f.targets().getLast(),i*.01);
+            check((a.distanceTo(b)<.00001)==(i<=50),"separation frame "+i);
+        }
+        give(p,"receiver");give(p,"counter");
+        check(run(p,"scan site")==1,"locator");
+        BlockPos ore=null;
+        for(int i=-5;i<=5&&ore==null;i++)for(int j=-5;j<=5;j++){
+            var q=Sites.vein(w.getSeed(),new ChunkPos(i,j));
+            if(q!=null&&w.getBlockState(q).getBlock()==Blocks.DEEPSLATE_EMERALD_ORE){ore=q;break;}
+        }
+        check(ore!=null,"natural vein");
+        move(ore.above());
+        check(run(p,"scan ore")==1,"ore scan");
+        p.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.DIAMOND_PICKAXE));
+        check(p.gameMode.destroyBlock(ore)&&!state.deposits.contains(ore.asLong()),"mine ore through player game mode");
+        check(!mine(w,p,ore),"spent vein cannot be recycled");
+        block(ore,Blocks.DEEPSLATE_EMERALD_ORE);
+        check(p.gameMode.destroyBlock(ore)&&!state.deposits.contains(ore.asLong()),"ordinary ore stays ordinary");
+        check(make("tainted").getItem()!=Items.ECHO_SHARD,"no echo shard conversion");
+        for(int i=0;i<2;i++){
+            var q=Sites.vault(w.getSeed(),i,0);
+            check(Sites.pad(w,q)&&Sites.loaded(w,q),"generated silo "+i);
+            move(q.east(2).above());
+            check(run(p,i==0?"salvage":"launch site "+q.getX()+" 230 0")==1&&!Sites.loaded(w,q),"consume silo "+i);
+            check(run(p,"salvage")==0,"spent site "+i);
+        }
+        check(has(p,"guidance")&&has(p,"frame"),"salvaged parts");
+        state.flights.removeLast();
+        state.flights.add(new Flight(new Point(home),List.of(new Point(4900,120,2000)),w.getGameTime(),301));
+        move(home);
+        waveTest();
+        var c=impact.center();
+        var end=c.add(22,0,0);
+        w.getChunk(3,0);
+        block(impact.pos().east(4),Blocks.LIGHT);
+        var farEye=c.add(1200,0,0);
+        var distantWall=BlockPos.containing(farEye).west();
+        w.getChunk(distantWall.getX()>>4,distantWall.getZ()>>4);
+        check(Effects.sight(w,c,farEye),"distant cue crosses empty terrain");
+        block(distantWall,Blocks.STONE);
+        check(!Effects.sight(w,c,farEye),"distant observer behind wall");
+        block(distantWall,Blocks.AIR);
+        check(Blast.cover(w,c,end,false)==1,"flash light blocks transmit the blast");
+        block(impact.pos().east(4),Blocks.AIR);
+        for(int i=1;i<=14;i++){
+            block(impact.pos().east(i),Blocks.STONE);
+            if(i==2)check(Blast.cover(w,c,end,false)>.8&&Blast.cover(w,c,end,true)==0,"low hill transmits wind but shades light");
+        }
+        check(Blast.cover(w,c,end,false)==0,"thick stone shields");
+        check(!Effects.sight(w,c,farEye)&&!Effects.sight(w,c,end),"source cover shields both ranges");
+        check(Effects.glare(1,20)>Effects.glare(.4,20)&&Effects.glare(-1,20)==0,"directional glare");
+        for(int d=0;d<96;d++){
+            state.zones.clear();
+            state.zones.add(new Zone(impact,w.getGameTime()));
+            double r=Effects.field(c.add(d,0,0),w.getGameTime());
+            check(r>Effects.field(c.add(d+1,0,0),w.getGameTime())&&r>Effects.field(c.add(d,0,0),w.getGameTime()+500),"gradient "+d);
+        }
+        check(Effects.field(c,w.getGameTime()+Effects.LIFE)==0,"expiry");
+        var original=state.zones;
+        state.zones=new ArrayList<>();
+        for(long count:new long[]{1,3,48,200,10000}){
+            var charge=Charge.of(count);
+            var start=(long)Math.ceil(140*charge.slow);
+            state.zones.clear();
+            state.zones.add(new Zone(impact,0,count));
+            check(Effects.ashCount(c,0)==0&&Effects.ashCount(c,start-1)==0,"ash waits "+count);
+            check(Effects.ashCount(c,start)==1&&Effects.ashCount(c,start+1)<36,"soft ash onset "+count);
+            check(Effects.ashCount(c,start+300)==36&&Effects.ashCount(c.add(charge.fallout,0,0),start+300)==0,"local snowfall "+count);
+            long stop=start+(long)Math.ceil(900*charge.slow);
+            check(Effects.ashCount(c,stop-1)==36&&Effects.ashCount(c,stop)==0,"ash duration "+count);
+            state.zones.add(new Zone(impact,start+300,count));
+            check(Effects.ashCount(c,start+300)==36,"new burst preserves existing ash "+count);
+            check(Effects.ashCount(c,stop)==36&&Effects.ashCount(c,stop+start+300)==0,"later field outlasts first "+count);
+            state.zones.removeFirst();
+            check(Effects.ashCount(c,start+300)==0,"new burst still waiting "+count);
+        }
+        state.zones=original;
+        block(home.east(2),Blocks.WATER);
+        check(run(p,"scan water")==1,"water sample");
+        block(home.east(2),Blocks.AIR);
+        check(Effects.interval(.9)<Effects.interval(.1),"counter tempo");
+        for(int i=0;i<5;i++){
+            double dose=Effects.uptake(1,i,false);
+            check(dose>0&&dose>=(i==0?1:.19)&&Effects.uptake(1,i,true)>dose,"water and suit "+i);
+        }
+        var cow=EntityTypes.COW.create(w,EntitySpawnReason.COMMAND);
+        cow.snapTo(c,0,0);
+        var beef=cow.spawnAtLocation(w,new ItemStack(Items.BEEF,2));
+        check(id(beef.getItem()).equals("tainted")&&beef.getItem().getCount()==2&&!beef.getItem().has(DataComponents.FOOD),"inedible meat drop");
+        cow.snapTo(c.add(110,0,0),0,0);
+        check(cow.spawnAtLocation(w,Items.BEEF).getItem().getItem()==Items.BEEF,"clean meat outside");
+        state.dose.put(pilot,26.0);
+        p.setItemSlot(EquipmentSlot.OFFHAND,make("counter"));
+        for(String id:List.of("hood","coat","pants","boots")){
+            ItemStack piece=make(id);
+            p.setItemSlot(p.getEquipmentSlotForItem(piece),piece);
+        }
+        check(Effects.suit(p)==4,"equipped suit");
+        for(int x:new int[]{32,88,144}){
+            var q=new BlockPos(x,230,0);
+            block(q,Blocks.STONE);
+            block(q.above(2),Blocks.BEDROCK);
+            block(q.above(30),Blocks.STONE);
+        }
+        save();
+    }
+    void waveTest(){
+        var q=home.above(40);
+        var wave=new Shockwave(new Point(q),48,0);
+        for(int i=-4;i<=4;i++){w.getChunk(i,0);w.getChunk(0,i);}
+        block(q.east(30),Blocks.GLASS);
+        block(q.east(32),Blocks.STAINED_GLASS_PANE.red());
+        block(q.west(32),Blocks.WOOL.white());
+        block(q.west(40),Blocks.WOOL.white());
+        block(q.south(48),Blocks.TINTED_GLASS);
+        block(q.south(49),Blocks.GLASS);
+        block(q.above(31),Blocks.STONE);
+        block(q.north(30),Blocks.GLASS_PANE);
+        for(int i=3;i<=16;i++)block(q.north(i),Blocks.STONE);
+        for(int t=0;t<15;t++)wave.step(w,t,Long.MAX_VALUE);
+        check(w.getBlockState(q.east(30)).is(Blocks.GLASS),"wave not early");
+        wave=gson.fromJson(gson.toJson(wave),Shockwave.class);
+        wave.step(w,15,Long.MAX_VALUE);
+        check(w.getBlockState(q.east(30)).isAir()&&w.getBlockState(q.east(32)).is(Blocks.STAINED_GLASS_PANE.red()),"glass breaks on arrival after reload");
+        wave.step(w,16,Long.MAX_VALUE);
+        check(w.getBlockState(q.east(32)).isAir()&&w.getBlockState(q.west(32)).isAir(),"pane and wool broken");
+        boolean done=false;
+        for(int t=17;t<=35&&!done;t++)done=wave.step(w,t,Long.MAX_VALUE);
+        check(done&&wave.queued==0,"wave queue drained");
+        check(w.getBlockState(q.north(30)).is(Blocks.GLASS_PANE),"pane behind stone survives");
+        check(w.getBlockState(q.south(48)).isAir()&&w.getBlockState(q.south(49)).is(Blocks.GLASS),"glass range boundary");
+        check(w.getBlockState(q.west(40)).is(Blocks.WOOL.white())&&w.getBlockState(q.above(31)).is(Blocks.STONE),"soft range and solid material");
+    }
+    void supply(String name){
+        recipes.get(name).forEach((k,n)->p.getInventory().add(k instanceof Item i?new ItemStack(i,n):make((String)k).copyWithCount(n)));
+    }
+    public void onTick(MinecraftServer s){
+        if(ended)return;
+        try{
+            if(++tick==5)setup(s);
+            if(tick<35)return;
+            if(!restart){
+                check(Model.active.values().stream().anyMatch(g->g[0]!=null&&g[0].viewers.contains(p)&&g[0].parts.size()==6),"animated displays tracked");
+                check(p.hasEffect(MobEffects.NAUSEA)&&p.hasEffect(MobEffects.WEAKNESS),"sickness on tick");
+                check(state.dose.get(pilot)>26,"residual dose");
+                Sites.deposits.add(new BlockPos(-990,1,-990).asLong());
+                s.saveAllChunks(true,false,false);
+                check(state.deposits.contains(new BlockPos(-990,1,-990).asLong()),"save hook drains generation queue");
+                Sites.deposits.add(new BlockPos(-991,1,-991).asLong());
+            }else{
+                if(tick%20==0)System.out.println("OBSERVER "+tick+" "+p.position()+" hp="+p.getHealth()+" hits="+state.zones.size()+" cover="+Blast.cover(w,impact.center(),p.getEyePosition(),false));
+                if(!state.waves.isEmpty()||!state.flights.isEmpty()||!state.scars.isEmpty()||!state.blasts.isEmpty()||!state.lights.isEmpty())return;
+                check(!p.isAlive()&&!state.dose.containsKey(pilot),"unshielded observer killed and dose cleared "+p.position()+" health "+p.getHealth()+" dose "+state.dose.get(pilot));
+                check(Model.active.isEmpty(),"spent missile display cleanup");
+                check(state.zones.size()==5&&state.zones.stream().anyMatch(z->z.at().x()==4900),"all reentry impacts processed");
+                for(int x:new int[]{32,88,144}){
+                    var q=new BlockPos(x,230,0);
+                    check(w.getBlockState(q).isAir(),"crater "+x);
+                    check(w.getBlockState(q.above(2)).getBlock()==Blocks.BEDROCK,"bedrock "+x);
+                    check(w.getBlockState(q.above(30)).getBlock()==Blocks.STONE,"vertical falloff "+x);
+                }
+                check(w.getBlockState(impact.pos().east(14)).getBlock()==Blocks.STONE,"deep cover survived");
+            }
+            ended=true;
+            System.out.println("PROBE COMPLETE "+(restart?"restart":"field"));
+        }catch(Throwable e){
+            ended=true;e.printStackTrace();System.out.println("ASH FAIL PROBE COMPLETE");
+        }
+    }
+}

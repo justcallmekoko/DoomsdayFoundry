@@ -1,0 +1,288 @@
+#version 330
+#extension GL_ARB_separate_shader_objects : require
+
+uniform sampler2D SceneSampler;
+uniform sampler2D DepthSampler;
+layout(location=0) in vec2 texCoord;
+layout(location=0) out vec4 fragColor;
+layout(std140) uniform SamplerInfo {
+    vec2 OutSize;
+    vec2 SceneSize;
+    vec2 DepthSize;
+};
+layout(std140) uniform Ashfall {
+    mat4 vp;
+    mat4 inverseVP;
+    vec4 burst[3];
+    vec4 visibility;
+    vec4 settings;
+    vec4 altitude;
+    vec4 phase;
+    vec4 sizes;
+};
+
+float sat(float x){return clamp(x,0.,1.);}
+float sq(float x){return x*x;}
+float hash(vec3 p){
+    p=fract(p*vec3(.1031,.1030,.0973));
+    p+=dot(p,p.yxz+33.33);
+    return fract((p.x+p.y)*p.z);
+}
+float noise3(vec3 p){
+    vec3 i=floor(p),f=fract(p);
+    f=f*f*(3.-2.*f);
+    vec3 a=vec3(1,0,0),b=a.yxz,c=a.zyx;
+    return mix(mix(mix(hash(i),hash(i+a),f.x),mix(hash(i+b),hash(i+b+a),f.x),f.y),
+               mix(mix(hash(i+c),hash(i+c+a),f.x),mix(hash(i+c+b),hash(i+c+b+a),f.x),f.y),f.z);
+}
+float turbulence(vec3 p){
+    const mat3 rot=mat3(.0,.8,.6,-.8,.36,-.48,-.6,-.48,.64);
+    float n=noise3(p)*.55;
+    p=rot*p*2.12+9.4;
+    n+=noise3(p)*.27;
+    p=rot*p*2.07-5.;
+    return n+noise3(p)*.13+noise3(rot*p*2.1)*.05;
+}
+vec3 positionAt(vec2 uv,float depth){
+    float z=1.-settings.z*(1.-depth);
+    vec4 p=inverseVP*vec4(uv*2.-1.,z,1.);
+    return p.xyz/max(1.e-7,p.w);
+}
+// Walk toward the light in world space. Occluders outside the camera cannot be recovered from depth.
+float transmission(vec3 pos,vec3 light,float jitter){
+    float result=1.;
+    for(int i=0;i<16;i++){
+        float u=(float(i)+.5+jitter)*.057;
+        vec3 p=mix(pos,light,u);
+        vec4 clip=vp*vec4(p,1.);
+        if(clip.w<=0.)break;
+        vec2 uv=clip.xy/clip.w*.5+.5;
+        if(any(greaterThan(abs(uv-.5),vec2(.5))))break;
+        vec3 obstacle=positionAt(uv,textureLod(DepthSampler,uv,0.).r);
+        float gap=length(p)-length(obstacle);
+        if(gap>.24&&gap<12.+u*25.)result=min(result,.08+.25*u);
+    }
+    return result;
+}
+// Local thermal field shared by direct flame and scattered light.
+float heat(float n,float head,float radius,float ball,float t){
+    t-=.49*max(0.,t-1.5); // Slower cooling after the initial luminous pulse.
+    float temp=(1.-smoothstep(-1.,1.5,ball+(n-.49)*radius*.89))*exp(-t*.46);
+    temp+=sat(.82-n)*exp(-t*.26)*smoothstep(-radius*.9,0.,head);
+    return sat((temp*1.29+(.48-n)*1.4*smoothstep(0.,.095,temp))*(1.-smoothstep(1.,9.,t)));
+}
+float powerOfFire(float hot){return hot*hot*(1.+1.6*pow(hot,5.));}
+// Fine incandescent dust at the foot outlives the opening pulse.
+float baseHeat(float t){return (1.-smoothstep(2.4,15.,t))*(.56+.44*exp(-t*.5));}
+// Advected smoke volume. The cap rolls around a horizontal vortex, drawing a ragged column behind it.
+vec4 medium(vec3 q,float t,float h,float radius,float fire,float ground,float seed){
+    float head=q.y-h;
+    float r=length(q.xz);
+    float cap=length(vec2(r,head*1.68))-radius*.92;
+    float lobes=noise3(vec3(q.xz*.145,head*.12-t*.3+seed));
+    float rim=length(vec2(r-radius*.67,head+radius*(.22-lobes*.3)))-radius*(.27+.27*lobes);
+    float stemR=radius*(.185+.25*sq(sat(q.y/h))+.13*exp(-abs(q.y)*.32));
+    float stem=max(r-stemR,max(q.y-h,-q.y-1.-min(ground,30.)));
+    float ball=length(q-vec3(0,h*.77,0))-fire;
+    float foot=length(vec2(r,3.5*(q.y+ground)))-min(t*11.,34.);
+    float base=min(min(cap,rim),min(stem,ball));
+    if(base>radius*.48+2.&&foot>15.)return vec4(0);
+    vec3 flow=q;
+    flow.y-=h+t*1.25;
+    float roll=exp(-abs(head)*.10);
+    flow.xz+=q.xz/max(.1,r)*roll*(head*.29+sin(t*.9)*1.3);
+    flow.y+=roll*(r-radius*.5)*.8;
+    flow+=vec3(seed,seed*.47,-seed*.83);
+    vec3 curl=vec3(noise3(flow*.11),noise3(flow*.137+8.4),noise3(flow*.127-6.4))-.5;
+    flow+=curl*3.6;
+    float n=turbulence(flow*.206+vec3(9.5,1.7,2.6));
+    float turbulenceOffset=(n-.49)*radius*.89;
+    float d=base+turbulenceOffset;
+    float smoke=(1.-smoothstep(-1.8,1.25,d))*mix(.15,.65,n);
+    smoke*=1.-.90*smoothstep(12.,35.,t)*(1.-smoothstep(-h*.65,-h*.25,head));
+    float dirt=turbulence(vec3(q.x,q.y+ground-t*.35,q.z)*.28);
+    float dust=(1.-smoothstep(-1.,2.,foot+26.*(dirt-.5)))*.32*smoothstep(.18,1.,t)*exp(-t*.18)*(1.-smoothstep(23.,40.,ground));
+    float hot=heat(n,head,radius,ball,t);
+    float light=sat(.43+.47*head/radius+.27*(q.x*.6-q.z*.8)/radius+(n-.5)*.9);
+    float shadowTap=turbulence(flow*.206+vec3(9.8,2.2,2.35));
+    light=sat(light+.9*(shadowTap-n)-.1);
+    vec3 ash=mix(vec3(.012,.011,.016),vec3(.54,.49,.43),light*light);
+    ash=mix(ash,vec3(.145,.099,.072)*(.35+dirt),sat(dust*4.));
+    vec3 ember=vec3(4.3,.48,.017)*hot*hot+vec3(5.,4.,1.4)*pow(hot,7.);
+    // Scatter emission into cooler smoke using the local and nearby advected fire field.
+    // The same cooling mask extinguishes both direct and indirect light.
+    if(t<16.3 && smoke>0. && abs(head)<radius*1.3){
+        float opposite=turbulence(flow*.206+vec3(9.2,1.2,2.85));
+        float energy=.30*powerOfFire(hot)+.35*powerOfFire(heat(shadowTap,head,radius,ball,t))
+                    +.35*powerOfFire(heat(opposite,head,radius,ball,t));
+        float envelope=1.-smoothstep(.45,1.3,abs(head)/radius);
+        ash+=vec3(1.,.196,.036)*envelope*(1.-exp(-energy*5.))*mix(.12,1.12,settings.x);
+    }
+    float upLight=baseHeat(t)*exp(-abs(q.y+ground*.45)*.054-r*.041);
+    ash+=vec3(1.,.28,.046)*upLight*(1.7+3.8*sat(.8-n))*mix(.05,1.,settings.x);
+    return vec4(ash+ember*smoothstep(0.,.08,smoke),smoke+dust);
+}
+vec4 volume(vec3 rd,vec3 center,float t,float limit,float jitter,float ground,float seed,float localDepth){
+    float h=1.+58.*(1.-exp(-max(0.,t-.45)*.24));
+    // Gradual widening after the initial rise. Drift slows as the cap disperses.
+    float mature=smoothstep(9.,40.,t);
+    float radius=2.+23.*(1.-exp(-t*.58))+8.*mature;
+    float drift=.56*min(t,12.)+.28*max(t-12.,0.);
+    float fire=(2.+15.*(1.-exp(-t*3.)))*(1.-smoothstep(1.85,5.35,t));
+    vec3 mid=center+vec3(0,h*.5,0);
+    float extent=max(fire+6.,max(radius*1.42,h*.5+max(radius*.95,min(ground+21.,45.))));
+    float b=dot(rd,mid),disc=b*b-dot(mid,mid)+extent*extent;
+    if(disc<=0.)return vec4(0);
+    float start=max(0.,b-sqrt(disc)),end=b+sqrt(disc);
+    if(localDepth>=1. && limit<=start)return vec4(0);
+    if(end<=start)return vec4(0);
+    float stride=(end-start)/settings.y;
+    jitter=mix(.5,jitter,.6);
+    vec4 acc=vec4(0);
+    for(int i=0;i<72;i++){
+        if(float(i)>=settings.y||acc.a>.993)break;
+        float along=start+(float(i)+jitter)*stride;
+        float unblocked=1.-localDepth*smoothstep(limit-.5*stride,limit+.5*stride,along);
+        if(unblocked<=0.)break;
+        vec3 q=rd*along-center;
+        q.x-=drift*smoothstep(0.,40.,q.y);
+        vec4 s=medium(q,t,h,radius,fire,ground,seed);
+        float alpha=(1.-exp(-s.a*stride*unblocked))*(1.-acc.a);
+        acc+=vec4(s.rgb,1.)*alpha;
+    }
+    return acc*(1.-smoothstep(21.,45.,t));
+}
+void main(){
+    vec2 uv=texCoord;
+    float depth=texture(DepthSampler,uv).r;
+    vec3 pos=positionAt(uv,max(depth,.000001));
+    vec3 rd=normalize(pos);
+    float limit=depth<=.000001?10000.:length(pos);
+    // The main depth buffer ends at vanilla terrain. A missing sample can be
+    // distant terrain as well as sky. Ease local lighting out before that edge.
+    float viewRadius=max(32.,settings.w);
+    float localDepth=depth<=.000001?0.:1.-smoothstep(.62,.91,length(pos.xz)/viewRadius);
+    vec3 normal=normalize(cross(dFdx(pos),dFdy(pos))+vec3(0.000001));
+    if(dot(normal,rd)>0.)normal=-normal;
+    float j=hash(vec3(gl_FragCoord.xy,3.47));
+    vec3 scene=texture(SceneSampler,uv).rgb;
+    vec3 rgb=scene*scene;
+    float glare=0.;
+    for(int i=0;i<3;i++){
+        if(float(i)>=visibility.w)break;
+        float scale=sizes[i];
+        float slow=1.+.5*scale;
+        float seconds=burst[i].w;
+        float t=seconds/slow;
+        // Wave propagation stays on real game seconds, independent of cloud development.
+        float front=seconds*40.;
+        float pulse=(1.-smoothstep(.24,1.38,seconds/sqrt(slow)))*visibility[i];
+        vec3 center=burst[i].xyz;
+        float dist=max(.01,length(center));
+        vec3 light=center+scale*vec3(0,1.+min(10.,t*5.),0);
+        float range=length(pos-light)/scale;
+        float heatBase=baseHeat(t);
+        float peak=6.*exp(-t*2.5)+2.*exp(-t*.57)+pulse*7.+settings.x*heatBase*5.;
+        float reach=1./(1.+pow(dist/(350.*scale),1.42));
+        float facing=max(0.,dot(rd,center/dist));
+        // The projected atmosphere is continuous across both terrain renderers.
+        // Estimate the length of the view through haze from its depression below
+        // the burst. Keep it independent of depth where the main buffer ends.
+        float depression=max(0.,center.y/dist-rd.y);
+        float haze=1.-.89*smoothstep(.035,.59,depression);
+        float depthGap=(limit-dist*facing)/scale;
+        float diff=abs(length(pos-center)-front);
+        float wave=(1.-smoothstep(.2,2.8,diff))*exp(-t*.6)*mix(.1,1.,settings.x);
+        if(range<420.&&t<15.&&localDepth>0.){
+            float lambert=max(0.,dot(normal,normalize(light-pos)));
+            float shadow=transmission(pos+normal*.13,light,j);
+            float intensity=peak*shadow*(.06+lambert)/(1.+sq(range/65.));
+            intensity*=1.-smoothstep(310.,420.,range);
+            vec3 warm=mix(vec3(1.,.31,.07),vec3(1.,.86,.63),exp(-3.*t));
+            rgb+=localDepth*warm*intensity*(.08+scene)*mix(.25,1.,settings.x);
+            rgb+=localDepth*wave*vec3(.23,.17,.105);
+        }
+        vec4 clip=vp*vec4(center,1.);
+        if(clip.w>.01){
+            vec2 delta=uv-clip.xy/clip.w*.5-.5;
+            float angle=length(cross(rd,center/dist));
+            float band=abs(angle*dist-front);
+            if(seconds<3.*scale&&facing>.1){
+                float strength=(1.-smoothstep(.3,2.+.6*scale,band))*exp(-seconds*.65/scale)*mix(.1,1.,settings.x);
+                strength*=mix(haze,smoothstep(-4.,0.,depthGap),localDepth);
+                vec2 refractUV=clamp(uv+delta*strength*.046*settings.x,vec2(0.),vec2(1.));
+                vec3 displaced=textureLod(SceneSampler,refractUV,0.).rgb;
+                rgb+=displaced*displaced-scene*scene+strength*vec3(.08,.064,.052);
+            }
+            float aim=exp(-3.6*dot(delta,delta));
+            float v=length(uv-.5);
+            float radial=exp(-angle/(.13+22.*scale/dist));
+            float exposure=(pulse*1.18+visibility[i]*.33*exp(-t*.96))*aim*reach;
+            glare=max(glare,exposure*(.52+.97*radial)*(1.-.88*v));
+            float openRay=mix(haze,smoothstep(-26.,0.,depthGap),localDepth);
+            rgb+=settings.x*pulse*radial*vec3(2.,1.5,.8)*reach*mix(.06,1.,openRay);
+        }
+        vec4 cloud=volume(rd,center/scale,t,limit/scale,j,altitude[i]/scale,phase[i],depth>.000001?1.:0.);
+        rgb=rgb*(1.-cloud.a)+mix(min(cloud.rgb,vec3(.68)),cloud.rgb,settings.x);
+        // Project a low horizontal veil, a broad rising column and a white-hot core.
+        // Preserve near silhouettes and the contrast of the rolling outer cap.
+        if(facing>.01&&t<15.){
+            vec3 offset=(rd*dot(rd,center)-center)/scale;
+            float x=length(offset.xz),y=offset.y;
+            float width=1.+dist/(scale*530.);
+            float groundOffset=altitude[i]/scale;
+            float skirt=exp(-length(vec2(x/80.,(y+groundOffset)/13.))/width);
+            skirt*=1.-smoothstep(23.,40.,groundOffset);
+            float shaft=exp(-length(vec2(x/27.,(y-12.)/48.))/sqrt(width));
+            float core=exp(-length(vec2(x/13.,y/9.)));
+            float clear=mix(haze,smoothstep(-42.,-3.,depthGap),localDepth);
+            float direct=visibility[i]*mix(.06,1.,clear);
+            float spill=heatBase*reach*direct*settings.x*smoothstep(.01,.42,facing);
+            vec3 tint=mix(vec3(1.,.29,.065),vec3(1.,.81,.52),exp(-t*.95));
+            rgb+=spill*tint*(3.2*skirt+1.65*shaft)*(1.-.52*cloud.a);
+            rgb+=spill*vec3(1.,.68,.32)*core*6.;
+            rgb+=settings.x*direct*reach*heatBase*vec3(.26,.105,.025)*exp(-length(cross(rd,center/dist))*2.);
+        }
+        // The terrain mesh can arrive well after impact. Trace a short-lived
+        // surface front from the same origin, speed and radius as the server.
+        // A distant mesh without vanilla depth uses the burst ground plane.
+        float extra=max(0.,scale-1.);
+        float scar=floor(extra*(31.+9.*extra)+.5);
+        float plane=center.y-altitude[i];
+        if(scar>1. && rd.y<-.001 && plane<0. && seconds<45.*slow){
+            float groundDist=plane/rd.y;
+            vec3 ground=rd*mix(groundDist,limit,localDepth);
+            vec3 rel=ground-center;
+            float d=length(rel);
+            if(d<scar+24. && d<front+28.){
+                float rough=noise3(vec3(rel.xz*.055,phase[i]));
+                float grain=noise3(vec3(rel.xz*.31,phase[i]));
+                float delta=front-d+9.*(rough-.5);
+                float edge=1.-smoothstep(scar*.93,scar+2.,d+12.*(rough-.5));
+                float dry=1.-smoothstep(.015,.13,scene.b-max(scene.r,scene.g));
+                float mask=edge*dry*(1.-cloud.a)*smoothstep(.015,.09,-rd.y);
+                float age=max(0.,delta*.025);
+                float behind=smoothstep(-1.,5.,delta);
+                float hold=1.-smoothstep(12.*slow,35.*slow,age);
+                float shade=dot(scene,vec3(.26,.62,.12));
+                vec3 charColor=mix(vec3(.022,.017,.016),vec3(.18,.11,.058),
+                    sat(.42*d/scar+.35*rough+.22*grain));
+                charColor*=.32+1.6*shade;
+                float charMask=mask*behind*hold*(1.-.7*localDepth);
+                rgb=mix(rgb,charColor+.09*rgb,charMask);
+                float dust=exp(-abs(delta-6.)/(4.+14.*rough));
+                float sparks=smoothstep(.74,.89,grain)*smoothstep(.42,.76,rough);
+                float flicker=.6+.4*sin(seconds*11.+grain*171.);
+                vec3 hotFront=vec3(1.,.43,.105)*dust*(.38+rough);
+                hotFront+=vec3(2.2,.43,.035)*behind*sparks*flicker*exp(-age*.085);
+                rgb+=mask*hotFront*mix(.08,1.,settings.x);
+            }
+        }
+    }
+    // Compress highlights without changing the unlit scene.
+    rgb=max(vec3(0),rgb);
+    vec3 bright=max(rgb-.58,vec3(0));
+    vec3 outColor=sqrt(min(rgb,vec3(.58))+.42*(1.-exp(-bright*2.38)));
+    outColor=mix(outColor,vec3(1.,.985,.91),settings.x*(1.-exp(-2.3*glare)));
+    fragColor=vec4(outColor,1.);
+}

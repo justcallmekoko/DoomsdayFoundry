@@ -1,0 +1,127 @@
+"""Automated visual smoke test. Hidden game window, disposable loopback server and local test player."""
+from build import *
+import sys, time, shutil, socket
+base=root/'.tools/field-lab'
+assert 'eula=true' in (base/'eula.txt').read_text().splitlines()
+charge=int(os.getenv("ASH_CRYSTALS","3"))
+from validate_capture import lifetime,validate
+life=lifetime(charge)
+scene=os.getenv("ASH_SCENE","single")
+flags={"movie":["-Dfx.movie=true"],"low":["-Dashfall.low=true","-Dashfall.reduced=true"]}.get(scene,[])
+survey=scene=='survey'
+if survey: flags+=['-Dfx.movie=true','-Dfx.survey=true']
+flags.append(f'-Dfx.length={life+100}')
+report=out/time.strftime('visual-%Y%m%d-%H%M%S')
+report.mkdir()
+print(report,flush=True)
+with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
+    lab=Path(tmp)
+    client=lab/'client'
+    (client/'mods').mkdir(parents=True)
+    (lab/'mods').mkdir()
+    for d in ('libraries','versions'):shutil.copytree(base/d,lab/d)
+    if (base/'.fabric/server').is_dir():shutil.copytree(base/'.fabric/server',lab/'.fabric/server')
+    for f in ('server.jar','launcher.jar','mods/carpet.jar','eula.txt'):shutil.copy(base/f,lab/f)
+    shutil.copy(out/'ashfall.jar',lab/'mods')
+    if survey:
+        probe=lab/'survey'
+        libs=[*jars,out/'ashfall.jar',base/'mods/carpet.jar']
+        subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',os.pathsep.join(map(str,libs)),'-d',probe,here/'survey/Survey.java'],check=True)
+        with zipfile.ZipFile(out/'ashfall.jar') as source,zipfile.ZipFile(lab/'mods/ashfall.jar','w') as z:
+            for f in source.namelist():
+                data=source.read(f)
+                if f=='fabric.mod.json':
+                    obj=json.loads(data)
+                    obj['entrypoints']['main'].append('ashfall.Survey')
+                    data=json.dumps(obj).encode()
+                z.writestr(f,data)
+            z.write(probe/'ashfall/Survey.class','ashfall/Survey.class')
+    full=int(os.getenv('ASH_FULL','32'))
+    horizon=int(os.getenv('ASH_LOD','128'))
+    assert 2<=full<=32 and 32<=horizon<=512
+    if os.getenv("ASH_DH"):
+        for folder in (client,lab):
+            for mod in ('DistantHorizons-3.5.0-26.4.1.jar','ashfall-fabric-api.jar'):
+                shutil.copy(root/'.tools'/mod,folder/'mods')
+            (folder/'config').mkdir(exist_ok=True)
+            (folder/'config/DistantHorizons.toml').write_text(f'[client.advanced.graphics.genericRendering]\nenableCloudRendering = false\n[client.advanced.graphics.quality]\nlodChunkRenderDistanceRadius = {horizon}\n[server]\nmaxGenerationRequestDistance = {horizon}\nrealTimeUpdateDistanceRadiusInChunks = {horizon}\nmaxSyncOnLoadRequestDistance = {horizon}\n')
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1',0))
+        port=sock.getsockname()[1]
+    (lab/'server.properties').write_text(f'server-ip=127.0.0.1\nserver-port={port}\nlevel-seed=24680\nonline-mode=false\nwhite-list=false\nview-distance={full}\nsimulation-distance=3\nspawn-protection=0\ngamemode=creative\ndifficulty=peaceful\n')
+    (client/'options.txt').write_text(f'tutorialStep:none\nonboardAccessibility:false\njoinedFirstServer:true\npauseOnLostFocus:false\nrenderClouds:false\nrenderDistance:{full}\nmaxFps:60\nenableVsync:false\nsoundCategory_master:0.0\n')
+    cp=os.pathsep.join(str(p) for p in jars if 'natives-' not in p.name or 'natives-windows.jar' in p.name)
+    classes=lab/'classes'
+    subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',cp,'-d',classes,*(here/'tests').glob('*.java')],check=True)
+    with zipfile.ZipFile(out/'ashfallfx.jar') as source,zipfile.ZipFile(client/'mods/test.jar','w') as z:
+        for f in source.namelist():
+            data=source.read(f)
+            if f=='ashfallfx.mixins.json':
+                cfg=json.loads(data)
+                cfg['client']+=['Capture','Hidden','AshTiming']
+                data=json.dumps(cfg).encode()
+            z.writestr(f,data)
+        for p in classes.rglob('*.class'):z.write(p,p.relative_to(classes))
+    with (report/'server.log').open('w') as log,(report/'client.log').open('w') as clog:
+        server=subprocess.Popen([jdk/'java','-Xmx8G','-jar','launcher.jar','nogui'],cwd=lab,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,text=True)
+        game=None
+        try:
+            def waitfor(msg,timeout):
+                for _ in range(timeout*10):
+                    if msg in (report/'server.log').read_text(errors='replace'):return
+                    if 'Disconnecting FXObserver' in (report/'server.log').read_text(errors='replace'):break
+                    if server.poll()!=None or (game and game.poll()!=None):break
+                    time.sleep(.1)
+                raise RuntimeError(msg)
+            waitfor('Done (',60)
+            args=['--version','26.4.1','--gameDir',client,'--assetsDir',mc/'assets','--assetIndex',manifest['assetIndex']['id'],'--username','FXObserver','--accessToken','0','--graphicsBackend',os.getenv('ASH_BACKEND','opengl'),'--width','1280','--height','720','--quickPlayMultiplayer',f'127.0.0.1:{port}']
+            game=subprocess.Popen([jdk/'java',*flags,'-Xmx7G','-Dashfall.test=true','-XX:StackShadowPages=32','--enable-native-access=ALL-UNNAMED','--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED','-Dorg.lwjgl.util.Debug=false','-Dorg.lwjgl.system.allocator=system',f'-XX:ErrorFile={report}/hs_err_pid%p.log','-cp',cp,'net.fabricmc.loader.impl.launch.knot.KnotClient',*args],cwd=client,env=dict(os.environ,ALSOFT_DRIVERS="null"),stdout=clog,stderr=subprocess.STDOUT)
+            waitfor('joined the game',75)
+            time.sleep(.7)
+            if survey:
+                from survey_run import film
+                film(lab,client,report,server,game,waitfor,charge,life)
+            else:
+                view='tp @a 0 175 -835 0 -4' if os.getenv('ASH_REMOTE') else 'tp @a 0 127 0 0 -15'
+                if os.getenv('ASH_WIDE'):view='tp @a 0 205 -410 0 -5'
+                if os.getenv('ASH_CLOSE'):view='tp @a 0 94 5 0 -13'
+                for cmd in ['gamerule minecraft:advance_time false','time set 12500','weather clear','gamemode spectator @a',view]:
+                    print(cmd,file=server.stdin,flush=True)
+                area='-44 365 76 365' if scene=='low' else '0 365'
+                print('forceload add '+area,file=server.stdin,flush=True)
+                time.sleep(int(os.getenv('ASH_WARMUP','32')))
+                match_forest=os.getenv('ASH_CLOSE') or os.getenv('ASH_WIDE')
+                commands=['time set 11800' if match_forest else 'time set 12600','gamemode creative @a']
+                height=90 if match_forest else 94
+                for x in ([-44,0,44,75] if scene=='low' else [0]):
+                    commands.extend([f'tp @a {x} {height} 365',f'setblock {x+1} {height} 365 crafting_table',
+                        'give @a minecraft:poisonous_potato[minecraft:custom_data={ashfall:"crystal"}] '+str(charge),
+                        'give @a nether_star','give @a obsidian 16',
+                        'execute as @a at @s run ash craft warhead '+str(charge),
+                        f'setblock {x+1} {height} 365 air','execute as @a at @s run ash arm confirm'])
+                for command in commands+['gamemode spectator @a',view]:
+                    print(command,file=server.stdin,flush=True)
+                print('forceload remove '+area,file=server.stdin,flush=True)
+                time.sleep(7)
+                (client/'capture.now').touch()
+                if game.wait(timeout=life/20+85):raise RuntimeError('client exited abnormally')
+        finally:
+            if game and game.poll()==None:game.kill();game.wait()
+            if server.poll()==None:
+                print('stop',file=server.stdin,flush=True)
+                server.wait(timeout=40)
+            if game: print('Exit',game.returncode,flush=True)
+            for p in [*client.glob("hs_err*log"),*client.glob("crash-reports/*.txt")]:shutil.copy(p,report)
+            if os.getenv('ASH_DH'):
+                import sqlite3
+                for cache in client.glob('Distant_Horizons_server_data/**/DistantHorizons.sqlite'):
+                    with sqlite3.connect(cache.resolve().as_uri()+'?mode=ro',uri=True) as db:
+                        stats=db.execute('select DetailLevel,count(*),min(PosX),max(PosX),min(PosZ),max(PosZ) from FullData group by DetailLevel').fetchall()
+                    db.close()
+                    (report/'terrain-cache.txt').write_text(repr(stats))
+            for side in (client,lab):
+                for config in (side/'config').glob('*orizons*.toml'):
+                    shutil.copy(config,report/('client.toml' if side==client else 'server.toml'))
+            if (client/'screenshots').exists():shutil.copytree(client/'screenshots',report/'frames')
+            if (client/'logs/latest.log').exists():shutil.copy(client/'logs/latest.log',report/'latest.log')
+    validate(report,full,charge,scene,os.getenv('ASH_CLOSE'))

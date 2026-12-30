@@ -1,0 +1,45 @@
+package ashfall;
+
+import net.minecraft.network.chat.*;
+import net.minecraft.server.level.ServerPlayer;
+import static ashfall.Workshop.*;
+
+final class Guide {
+    static Component action(String title,String command,boolean suggest){
+        ClickEvent event=suggest?new ClickEvent.SuggestCommand("/ash "+command):new ClickEvent.RunCommand("/ash "+command);
+        return Component.literal(" §b["+title+"]").withStyle(s->s.withClickEvent(event));
+    }
+    static int open(ServerPlayer p){
+        p.sendSystemMessage(Component.literal("§6§lDOOMSDAY FOUNDRY   §7/   Overworld operations")
+            .append(action("Dose","status",false)));
+        p.sendSystemMessage(Component.literal("§fWorkshop").append(action("Recipes","recipe",false))
+            .append(action("Deploy centrifuge","deploy centrifuge",true)).append(action("Deploy pad","deploy pad",true)));
+        p.sendSystemMessage(Component.literal("§fCrystals • enter a count or all")
+            .append(action("Warhead","craft warhead ",true)).append(action("Add to held","load ",true)));
+        p.sendSystemMessage(Component.literal("§fScan").append(action("Uranium","scan ore",false))
+            .append(action("Water","scan water",false)).append(action("Silo","scan site",false)));
+        p.sendSystemMessage(Component.literal("§fSilo").append(action("Salvage","salvage",true))
+            .append(action("Launch","launch site ",true)));
+        p.sendSystemMessage(Component.literal("§fLaunch §7• X Y Z per target")
+            .append(action("Missile","launch missile ",true)).append(action("ICBM","launch icbm ",true))
+            .append(action("MIRV ×3","launch mirv ",true)));
+        p.sendSystemMessage(Component.literal("§c/ash arm confirm • 10 seconds"));
+        return 1;
+    }
+    static int recipe(ServerPlayer p,String id){
+        if(recipes.containsKey(id)){
+            p.sendSystemMessage(Component.literal("§6"+describe(id)).append(action(id.equals("crystal")?"Spin / collect":"Craft","craft "+id,true)));
+            p.sendSystemMessage(Component.literal(id.equals("crystal")?"§7Use a deployed centrifuge. One minute per batch.":"§7Use near a crafting table.").append(action("Back","recipe",false)));
+        }else{
+            p.sendSystemMessage(Component.literal("§6Select a recipe to view its cost"));
+            var row=Component.empty();
+            int i=0;
+            for(String key:recipes.keySet()){
+                row.append(action(label(key),"recipe "+key,false));
+                if(++i%3==0){p.sendSystemMessage(row);row=Component.empty();}
+            }
+            if(i%3!=0)p.sendSystemMessage(row);
+        }
+        return 1;
+    }
+}
