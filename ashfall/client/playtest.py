@@ -8,6 +8,10 @@ from validate_capture import lifetime,validate
 life=lifetime(charge)
 scene=os.getenv("ASH_SCENE","single")
 flags={"movie":["-Dfx.movie=true"],"low":["-Dashfall.low=true","-Dashfall.reduced=true"]}.get(scene,[])
+forest=scene=='forest'
+if forest:
+    assert charge==200
+    flags+=['-Dfx.movie=true']
 wind=scene=='wind'
 if wind:
     assert charge==200
@@ -15,7 +19,7 @@ if wind:
     os.environ['ASH_WIDE']='1'
 survey=scene=='survey'
 if survey: flags+=['-Dfx.movie=true','-Dfx.survey=true']
-flags.append(f'-Dfx.length={3000 if wind else life+100}')
+flags.append(f'-Dfx.length={1600 if forest else 3000 if wind else life+100}')
 report=out/time.strftime('visual-%Y%m%d-%H%M%S')
 report.mkdir()
 print(report,flush=True)
@@ -28,7 +32,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     if (base/'.fabric/server').is_dir():shutil.copytree(base/'.fabric/server',lab/'.fabric/server')
     for f in ('server.jar','launcher.jar','mods/carpet.jar','eula.txt'):shutil.copy(base/f,lab/f)
     shutil.copy(out/'ashfall.jar',lab/'mods')
-    if survey:
+    if survey or forest:
         probe=lab/'survey'
         libs=[*jars,out/'ashfall.jar',base/'mods/carpet.jar']
         subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',os.pathsep.join(map(str,libs)),'-d',probe,here/'survey/Survey.java'],check=True)
@@ -90,20 +94,24 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 view='tp @a 0 175 -835 0 -4' if os.getenv('ASH_REMOTE') else 'tp @a 0 127 0 0 -15'
                 if os.getenv('ASH_WIDE'):view='tp @a 0 205 -410 0 -5'
                 if os.getenv('ASH_CLOSE'):view='tp @a 0 94 5 0 -13'
+                if forest:view='tp @a 211 70 371 90 -7'
                 for cmd in ['gamerule minecraft:advance_time false','time set 12500','weather clear','gamemode spectator @a',view]:
                     print(cmd,file=server.stdin,flush=True)
                 area='-44 365 76 365' if scene=='low' else '0 365'
+                if forest:area='-191 371'
                 print('forceload add '+area,file=server.stdin,flush=True)
                 time.sleep(int(os.getenv('ASH_WARMUP','32')))
                 match_forest=os.getenv('ASH_CLOSE') or os.getenv('ASH_WIDE')
                 commands=['time set 11800' if match_forest else 'time set 12600','gamemode creative @a']
-                height=90 if match_forest else 94
-                for x in ([-44,0,44,75] if scene=='low' else [0]):
-                    commands.extend([f'tp @a {x} {height} 365',f'setblock {x+1} {height} 365 crafting_table',
+                if forest:commands[0]='time set 6000'
+                height=106 if forest else 90 if match_forest else 94
+                z=371 if forest else 365
+                for x in ([-44,0,44,75] if scene=='low' else [-191] if forest else [0]):
+                    commands.extend([f'tp @a {x} {height} {z}',f'setblock {x+1} {height} {z} crafting_table',
                         'give @a minecraft:poisonous_potato[minecraft:custom_data={ashfall:"crystal"}] '+str(charge),
                         'give @a nether_star','give @a obsidian 16',
                         'execute as @a at @s run ash craft warhead '+str(charge),
-                        f'setblock {x+1} {height} 365 air','execute as @a at @s run ash arm confirm'])
+                        f'setblock {x+1} {height} {z} air','execute as @a at @s run ash arm confirm'])
                 for command in commands+['gamemode spectator @a',view]:
                     print(command,file=server.stdin,flush=True)
                 print('forceload remove '+area,file=server.stdin,flush=True)

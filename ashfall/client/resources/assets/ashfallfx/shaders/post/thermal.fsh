@@ -167,6 +167,20 @@ void main(){
     float j=hash(vec3(gl_FragCoord.xy,3.47));
     vec3 scene=texture(SceneSampler,uv).rgb;
     vec3 groundColor=scene*scene;
+    // Filter daylight before adding the burst. The sky deck drifts east with ash.
+    if(sizes.w>0.){
+        float lightness=dot(scene,vec3(.24,.65,.11));
+        float amount=sizes.w*smoothstep(.045,.41,lightness);
+        groundColor=mix(groundColor,vec3(dot(groundColor,vec3(.24,.65,.11))),amount*.43);
+        groundColor*=mix(vec3(1.),vec3(.32,.37,.42),amount);
+        if(depth<=.000001 && rd.y>0.){
+            vec2 sky=rd.xz/max(.095,rd.y)*1.45-vec2(phase.w*.025,0.);
+            float billows=turbulence(vec3(sky,phase.w*.003));
+            vec3 grey=mix(vec3(.058,.066,.078),vec3(.30,.31,.32),smoothstep(.18,.84,billows));
+            groundColor=mix(groundColor,grey,amount*.94*smoothstep(.01,.16,rd.y));
+        }
+    }
+    if(visibility.w<.5){fragColor=vec4(sqrt(groundColor),1.);return;}
     vec3 rgb=groundColor;
     float glare=0.;
     for(int i=0;i<3;i++){
@@ -239,7 +253,10 @@ void main(){
             intensity*=1.-smoothstep(310.,420.,range);
             vec3 warm=mix(vec3(1.,.31,.07),vec3(1.,.86,.63),exp(-3.*t));
             rgb+=localDepth*warm*intensity*(.08+scene)*mix(.25,1.,settings.x);
-            rgb+=localDepth*wave*vec3(.23,.17,.105);
+            // A brief, uneven pressure ridge catches the faces of nearby trees.
+            float ridge=1.-smoothstep(.4,5.,diff);
+            float grit=ridge>0.?noise3(pos*.34+vec3(0.,seconds*2.,0.)):0.;
+            rgb+=localDepth*(wave+ridge*(.12+.5*grit)*settings.x)*vec3(.52,.39,.23);
         }
         vec4 clip=vp*vec4(center,1.);
         if(clip.w>.01){

@@ -216,6 +216,9 @@ final class Effects {
             double r=field(p.position(),t);
             if(t%4==0){
                 int flakes=ashCount(p.position(),t);
+                // A stationary white ash cue carries local cloud density even under a canopy.
+                if(flakes>0&&t%12==0)p.connection.send(new ClientboundLevelParticlesPacket(WHITE_ASH,true,true,
+                    p.getX(),p.getY()+12,p.getZ(),-.125f,flakes,.125f,0,0));
                 if(flakes>0&&w.canSeeSky(p.blockPosition().above()))w.sendParticles(p,WHITE_ASH,false,false,p.getX(),p.getY()+6,p.getZ(),flakes,6,3,6,.025);
             }
             if(id(p.getMainHandItem()).equals("counter")||id(p.getOffhandItem()).equals("counter")){

@@ -12,11 +12,25 @@ import static ashfall.Ashfall.*;
 public class Survey implements ModInitializer,CarpetExtension {
     boolean hit,finished;
     int orbit;
+    int logs=-1,leaves=-1;
     public void onInitialize(){CarpetServer.manageExtension(this);}
     public void onTick(MinecraftServer s){
         var w=s.overworld();
         if(w.players().isEmpty()||state==null)return;
         if(!state.zones.isEmpty())hit=true;
+        if(hit&&state.zones.getFirst().at().x()==-191){
+            long age=w.getGameTime()-state.zones.getFirst().born();
+            if(age==0||age>=175&&age<=225||age==300){
+                int l=0,b=0;
+                for(var q:BlockPos.betweenClosed(182,65,355,211,91,387)){
+                    var block=w.getBlockState(q);
+                    if(block.is(net.minecraft.tags.BlockTags.LOGS))l++;
+                    if(block.is(net.minecraft.tags.BlockTags.LEAVES))b++;
+                }
+                if(l!=logs||b!=leaves)System.out.println("FOREST age="+age+" logs="+l+" leaves="+b);
+                logs=l;leaves=b;
+            }
+        }
         if(hit&&!finished&&state.scars.isEmpty()&&state.blasts.isEmpty()){
             finished=true;
             System.out.println("SURVEY sweep finished "+w.getGameTime());

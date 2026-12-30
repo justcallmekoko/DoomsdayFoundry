@@ -23,3 +23,7 @@ For a single 200-crystal survey with 256 distant chunks, run `python ashfall/cli
 ### Wind and lighting
 
 Use the survey settings with `ASH_SCENE=wind`. The camera starts 775 blocks from impact, moves 200 chunks east to check ash arrival and returns to the northern edge of the damage. The test checks the glow on both sides of the crater and the first ash packet against the game clock. Use `python ashfall/client/edit.py <capture-directory> --wind` for a short cut.
+
+### Forest floor
+
+Use the wind settings with `ASH_SCENE=forest`. The spectator stands 402 blocks east of impact. The server counts logs and leaves in a fixed 30 × 33 plot as the wave passes. The client checks ash timing and compares sky brightness before and after. Run `python ashfall/client/edit.py <capture-directory> --forest` to include a quarter-speed replay.

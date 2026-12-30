@@ -17,6 +17,9 @@ final class Scour {
     Integer scorch; // Absent on old saves and shockwave scans.
     long born;
     transient List<ChunkPos> order;
+    // Retain partial chunks across a save so the regular sweep cannot dig twice.
+    Map<Integer,BitSet> local;
+    transient Map<ChunkPos,Integer> indices;
     Scour(Point p,int radius,long born){this.origin=p;this.radius=radius;this.born=born;}
     static Scour terrain(Point at,Charge charge,long born){
         var scan=new Scour(at,charge.fringe(),born);
@@ -35,9 +38,41 @@ final class Scour {
         return order;
     }
     double distance(ChunkPos c){return Math.hypot(c.getMiddleBlockX()-origin.x(),c.getMiddleBlockZ()-origin.z());}
+    void nearby(ServerLevel w,double front,long until){
+        if(scorch==null||front>radius+112)return;
+        for(var p:w.players()){
+            if(Math.abs(Math.hypot(p.getX()-origin.x(),p.getZ()-origin.z())-front)>124)continue;
+            if(indices==null){
+                indices=new HashMap<>();
+                for(int i=0;i<order().size();i++)indices.put(order.get(i),i);
+            }
+            if(local==null)local=new HashMap<>();
+            var center=p.chunkPosition();
+            for(int ring=0;ring<=5;ring++)for(int dx=-ring;dx<=ring;dx++)for(int dz=-ring;dz<=ring;dz++){
+                if(Math.max(Math.abs(dx),Math.abs(dz))!=ring)continue;
+                var c=new ChunkPos(center.x()+dx,center.z()+dz);
+                int index=indices.getOrDefault(c,-1);
+                if(index<chunk||distance(c)>front+12||w.getChunkSource().getChunkNow(c.x(),c.z())==null)continue;
+                if(System.nanoTime()>=until)return;
+                var done=local.computeIfAbsent(index,k->new BitSet(256));
+                for(int n=done.nextClearBit(index==chunk?column:0);n<256;n=done.nextClearBit(n+1)){
+                    int x=c.getBlockX(n&15),z=c.getBlockZ(n>>4);
+                    double a=x-origin.x(),b=z-origin.z();
+                    if(a*a+b*b>front*front)continue;
+                    int y=w.getHeight(Heightmap.Types.WORLD_SURFACE,x,z)-1;
+                    double h=y-origin.y();
+                    if(a*a+b*b+h*h>front*front)continue;
+                    strip(w,x,z);
+                    done.set(n);
+                    if(System.nanoTime()>=until)return;
+                }
+            }
+        }
+    }
     boolean step(ServerLevel w){
         long until=System.nanoTime()+6000000L;
         double front=(w.getGameTime()-born)*Shockwave.SPEED;
+        nearby(w,front,until-2000000L);
         // Small lookahead, expiring tickets. Never load the entire radius at once.
         var source=w.getChunkSource();
         for(int i=chunk;i<Math.min(order().size(),chunk+12);i++){
@@ -56,12 +91,14 @@ final class Scour {
                 source.addTicketWithRadius(Effects.LOAD,c,0);
                 return false;
             }
+            var done=local==null?null:local.get(chunk);
             while(column<256){
                 int x=c.getBlockX(column&15),z=c.getBlockZ(column>>4);
-                changes+=strip(w,x,z);
+                if(done==null||!done.get(column))changes+=strip(w,x,z);
                 column++;
                 if(changes>=5200||System.nanoTime()>until)return false;
             }
+            if(local!=null)local.remove(chunk);
             column=0;
             chunk++;
         }

@@ -1,9 +1,10 @@
-"""Assemble matched in-game takes at 20 game ticks per second. Usage: python edit.py WIDE_DIR [CLOSE_DIR | --wind]."""
+"""Assemble matched in-game takes at 20 game ticks per second. Usage: python edit.py WIDE_DIR [CLOSE_DIR | --wind | --forest]."""
 import bisect,json,re,subprocess,sys
 from pathlib import Path
 wide=Path(sys.argv[1]).resolve()
 wind='--wind' in sys.argv
-close=Path(sys.argv[2]).resolve() if len(sys.argv)>2 and not wind else wide
+canopy='--forest' in sys.argv
+close=Path(sys.argv[2]).resolve() if len(sys.argv)>2 and not (wind or canopy) else wide
 def index(d):
     return {int(p.stem.split('-')[1]):p for p in sorted((d/'frames').glob('*.png'))}
 def tick(d):
@@ -42,7 +43,17 @@ def card(tag,label,duration=4,offset=0):
     a=len(seq)+round(offset*20)
     for style,text in [('Tag',tag),('Main',label)]:
         title+=f'Dialogue: 0,{tm(a)},{tm(a+round(20*duration))},{style},,0,0,0,,{{\\fad(220,320)}}{text}\n'
-if wind:
+if canopy:
+    card('DOOMSDAYFOUNDRY     /     200 CRYSTALS','Forest floor     /     402 blocks from impact',2.5)
+    seq+=clip(w,impact-55,impact+330)
+    card('REPLAY     /     QUARTER SPEED','Shockwave through the trees',2)
+    for frame in clip(w,impact+169,impact+224):
+        seq.extend([frame]*4)
+    card('REAL TIME     /     +24 S','Ash moving in',3)
+    seq+=clip(w,impact+480,impact+951)
+    card('FOREST FLOOR     /     +65 S','Under the ash cloud',3)
+    seq+=clip(w,impact+1300,impact+1510)
+elif wind:
     card('DOOMSDAYFOUNDRY     /     200 CRYSTALS','775 blocks from impact',2.5)
     seq+=clip(w,impact-54,impact+464)
     card('200 CHUNKS EAST     /     3,200 BLOCKS','90 seconds after impact')
@@ -80,7 +91,7 @@ else:
     seq+=sequence('ground')
 (wide/'film.ass').write_text(title,encoding='utf8')
 print(len(seq)/20,'seconds',flush=True)
-with subprocess.Popen(['ffmpeg','-loglevel','error','-y','-f','image2pipe','-framerate','20','-c:v','png','-i','pipe:0','-vf',f"ass=film.ass,fade=t=out:st={len(seq)/20-1}:d=1",'-c:v','libx264','-pix_fmt','yuv420p','-preset','veryfast','-crf','15','-movflags','+faststart',wide.parent/('Wind.mp4' if wind else 'DoomsdayFoundry.mp4')],cwd=wide,stdin=subprocess.PIPE) as process:
+with subprocess.Popen(['ffmpeg','-loglevel','error','-y','-f','image2pipe','-framerate','20','-c:v','png','-i','pipe:0','-vf',f"ass=film.ass,fade=t=out:st={len(seq)/20-1}:d=1",'-c:v','libx264','-pix_fmt','yuv420p','-preset','veryfast','-crf','15','-movflags','+faststart',wide.parent/('Forest.mp4' if canopy else 'Wind.mp4' if wind else 'DoomsdayFoundry.mp4')],cwd=wide,stdin=subprocess.PIPE) as process:
     for p in seq:process.stdin.write(p.read_bytes())
     process.stdin.close()
     if process.wait():raise RuntimeError('encode failed')

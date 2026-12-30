@@ -13,6 +13,31 @@ def validate(report,full,charge,scene,close=False):
     assert log.count('Warhead armed')==(4 if scene=='low' else 1)
     assert f'FX DISTANCE {full} ' in log and f'life={life}' in log and 'FX PASS' in log, 'No successful custom render'
     assert len(list((report/'frames').glob('*.png'))) >= (life*.75 if scene=='movie' else 8)
+    if scene=='forest':
+        server=(report/'server.log').read_text(errors='replace')
+        samples=[tuple(map(int,row)) for row in re.findall(r'FOREST age=(\d+) logs=(\d+) leaves=(\d+)',server)]
+        assert samples and samples[0][0]==0
+        first=next(t for t,l,b in samples if l<samples[0][1] or b<samples[0][2])
+        assert 185<=first<=202, samples
+        assert any(t<=213 and l<samples[0][1]*.65 and b<samples[0][2]*.35 for t,l,b in samples), samples
+        origin=int(re.search(r'FX SCALE .*?tick=(\d+)',log)[1])
+        ash=int(re.search(r'FX FIRST ASH tick=(\d+)',log)[1])
+        sky=int(re.search(r'FX OVERCAST tick=(\d+)',log)[1])
+        assert 550<=ash-origin<=575 and 70<=sky-ash<=200
+        assert len(list((report/'frames').glob('*.png')))>=1150
+        from PIL import Image,ImageStat
+        frames={int(p.stem[5:]):p for p in (report/'frames').glob('shot-*.png')}
+        start=int(re.search(r'FX DISTANCE .*?tick=(\d+)',log)[1])
+        # A nearby tree can obscure either side. Pick the brighter corner
+        # before impact and keep that same patch for the comparison.
+        with Image.open(frames[min(frames,key=lambda k:abs(k-20))]) as frame:
+            corners=[(0,0,230,100),(1050,0,1280,100)]
+            patch=max(corners,key=lambda box:ImageStat.Stat(frame.convert('L').crop(box)).mean[0])
+        def sky_light(t):
+            with Image.open(frames[min(frames,key=lambda k:abs(k-t))]) as frame:
+                return ImageStat.Stat(frame.convert('L').crop(patch)).mean[0]
+        assert sky_light(origin-start+1450)<.85*sky_light(20), 'Daylight did not dim'
+        print('Forest',samples[0],samples[-1],'ash',ash-origin,'overcast',sky-origin)
     if scene=='wind':
         assert len(list((report/'frames').glob('*.png')))>=1800
         origin=int(re.search(r'FX SCALE .*?tick=(\d+)',log)[1])

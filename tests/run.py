@@ -27,3 +27,8 @@ run("ashfall/client/playtest.py", ASH_SCENE="wind", ASH_FULL="20",
     ASH_DH="1", ASH_LOD="256", ASH_CRYSTALS="200")
 [wind] = set(reports.glob("visual-*")) - before
 run("ashfall/client/edit.py", wind, "--wind")
+before.add(wind)
+run("ashfall/client/playtest.py", ASH_SCENE="forest", ASH_FULL="20",
+    ASH_DH="1", ASH_LOD="256", ASH_CRYSTALS="200")
+[forest] = set(reports.glob("visual-*")) - before
+run("ashfall/client/edit.py", forest, "--forest")

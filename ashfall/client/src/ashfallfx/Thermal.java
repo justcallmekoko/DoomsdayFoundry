@@ -31,12 +31,18 @@ public final class Thermal {
     static final Deque<Burst> overflow=new ArrayDeque<>();
     static boolean confirmed;
     static boolean failed;
+    static long ashTick=-100,skyTick=-1,weatherStart;
+    static float cover,target;
+    static boolean darkened;
     static void update(ClientLevel level){
         if(world.get()!=level){
             live.clear();
             world=new WeakReference<>(level);
             overflow.clear();
-            confirmed=false;
+            confirmed=darkened=false;
+            cover=target=0;
+            ashTick=-100;
+            skyTick=-1;
         }
         if(level!=null&&!live.isEmpty()){
             long now=level.getGameTime();
@@ -47,6 +53,13 @@ public final class Thermal {
     public static synchronized boolean receive(ClientLevel level,ClientboundLevelParticlesPacket p){
         if(failed||!p.overrideLimiter()||!p.alwaysShow())return false;
         update(level);
+        if(p.particle()==ParticleTypes.WHITE_ASH&&p.count()==0&&p.xDist()==-.125f&&p.zDist()==.125f
+                &&p.yDist()>=1&&p.yDist()<=36&&p.xMaxSpeed()==0){
+            if(cover==0&&target==0)weatherStart=level.getGameTime();
+            ashTick=level.getGameTime();
+            target=(float)Math.sqrt(p.yDist()/36f);
+            return true;
+        }
         if(p.particle()==ParticleTypes.END_ROD&&p.count()==0&&(p.xDist()==.03125f||p.xDist()>=.8f&&p.xDist()<=9f)&&p.zDist()>=.0625f&&p.zDist()<=64.0625f&&p.zDist()%1f==.0625f
             &&p.xMaxSpeed()==0&&(p.yDist()==0||p.yDist()==1)){
             if(!Double.isFinite(p.x()+p.y()+p.z()))return false;
@@ -75,10 +88,28 @@ public final class Thermal {
         return nearest<820*820;
     }
     public static synchronized void draw(GameRenderer renderer,GraphicsResourceAllocator pool,Matrix4f projection){
-        if(failed||live.isEmpty())return;
+        if(failed)return;
         var mc=Minecraft.getInstance();
         update(mc.level);
-        if(live.isEmpty())return;
+        if(mc.level==null)return;
+        long now=mc.level.getGameTime();
+        if(now-ashTick>28||now<ashTick)target=0;
+        if(skyTick!=now){
+            float dt=skyTick<0?1:Math.clamp(now-skyTick,1,20);
+            float sky=target;
+            if(sky>0&&mc.player!=null){
+                int light=mc.level.getBrightness(net.minecraft.world.level.LightLayer.SKY,mc.player.blockPosition().above());
+                sky*=Math.clamp(light/12f,0f,1f);
+            }
+            cover+=(sky-cover)*(1-(float)Math.exp(-dt/(sky>cover?26:65)));
+            skyTick=now;
+            if(cover<.001f&&sky==0)cover=0;
+            if(!darkened&&cover>.8f&&Boolean.getBoolean("ashfall.test")){
+                System.out.println("FX OVERCAST tick="+now+" density="+cover);
+                darkened=true;
+            }
+        }
+        if(live.isEmpty()&&cover==0)return;
         try{
             var state=renderer.gameRenderState();
             var cam=state.levelRenderState.cameraRenderState;
@@ -111,7 +142,9 @@ public final class Thermal {
                 var p=live.get(i).pos;
                 bytes.putFloat(Math.floorMod((long)Math.floor(p.x)*31+(long)Math.floor(p.z)*13,251)*.125f);
             }
-            for(int i=0;i<4;i++)bytes.putFloat(i<live.size()?live.get(i).scale:0);
+            bytes.putFloat(236,(now-weatherStart+partial)/20f);
+            for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).scale:0);
+            bytes.putFloat(cover);
             bytes.flip();
             process(chain,renderer,pool);
             if(!confirmed&&Boolean.getBoolean("ashfall.test"))System.out.println("FX PASS samples="+SAMPLES+" reduced="+REDUCED);

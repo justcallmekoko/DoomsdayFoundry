@@ -2,6 +2,8 @@ package ashfall;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.state.BlockState;
@@ -29,6 +31,11 @@ final class WindDamage {
             if(s.isAir())continue;
             if(!s.getFluidState().isEmpty())break;
             if(leaves(s)||grass(s)||s.is(SNOW)||s.is(BlockTags.FLOWERS)){
+                if(!canopy&&leaves(s)&&(seed&3)==0){
+                    var debris=new BlockParticleOption(ParticleTypes.BLOCK,s);
+                    for(var p:w.players())if(p.distanceToSqr(x,q.getY(),z)<32*32)
+                        w.sendParticles(p,debris,false,false,x+.5,q.getY()+.5,z+.5,5,.42,.38,.42,.13);
+                }
                 canopy|=leaves(s);
                 if(w.setBlock(q,AIR.defaultBlockState(),3))edits++;
             }else if(s.is(BlockTags.LOGS)&&s.getValueOrElse(AXIS,Direction.Axis.Y)==Direction.Axis.Y){

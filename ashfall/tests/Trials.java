@@ -107,6 +107,27 @@ public class Trials implements ModInitializer,CarpetExtension {
         state.zones.add(new Zone(impact,w.getGameTime()-Effects.LIFE,200));
         for(int i=0;i<300;i++)grass.randomTick(w,ground.west(),w.getRandom());
         check(w.getBlockState(ground).is(Blocks.GRASS_BLOCK),"grass returns after decay");
+
+        // A nearby observer should see the change on arrival, with no second
+        // excavation when the slower, persistent sweep catches up.
+        var watch=impact.pos().east(360);
+        w.getChunk(watch.getX()>>4,0);
+        move(watch.above(3));
+        block(watch,Blocks.STONE);
+        block(watch.above(),Blocks.OAK_LOG);
+        scan.nearby(w,358,Long.MAX_VALUE);
+        check(w.getBlockState(watch.above()).is(Blocks.OAK_LOG),"local front waits");
+        scan.nearby(w,362,Long.MAX_VALUE);
+        check(w.getBlockState(watch.above()).isAir(),"local tree breaks on arrival");
+        var saved=gson.fromJson(gson.toJson(scan),Scour.class);
+        check(saved.local.equals(scan.local),"local column mask persists");
+        block(watch.above(),Blocks.OAK_LOG);
+        saved.chunk=saved.order().indexOf(ChunkPos.containing(watch));
+        saved.column=watch.getX()&15;
+        saved.born=w.getGameTime()-500;
+        saved.step(w);
+        check(w.getBlockState(watch.above()).is(Blocks.OAK_LOG),"main sweep skips local edits");
+        move(home);
     }
     void setup(MinecraftServer s){
         w=s.overworld();
