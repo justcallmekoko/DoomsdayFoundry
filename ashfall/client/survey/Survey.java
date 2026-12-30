@@ -93,10 +93,60 @@ public class Survey implements ModInitializer,CarpetExtension {
         for(int i:new int[]{-3,1})w.setBlock(q.offset(i,1,-1),LIGHT.defaultBlockState(),2);
         System.out.println("CAVE "+q.getX()+" "+q.getY()+" "+q.getZ());
     }
+    int page;
+    void catalog(ServerLevel w){
+        if(page==0){
+            var v=Sites.vault(w.getSeed(),0,0);
+            System.out.println("VAULT "+v.getX()+" "+v.getY()+" "+v.getZ());
+        }
+        try{
+            int requested=Integer.parseInt(Files.readString(Path.of("catalog.now")));
+            if(requested<=page)return;
+            if(requested<3){
+                int n=0;
+                var keys=Files.readAllLines(Path.of("page"+requested));
+                for(var e:w.getAllEntities())if(e instanceof Display.ItemDisplay item){
+                    int index=(int)Math.round((7.1-e.getX())/3.3)+(e.getY()<200?5:0);
+                    var key=keys.get(index);
+                    var stack=key.equals("deck")?Workshop.panel(key,POLISHED_BLACKSTONE.asItem()):Workshop.make(key);
+                    if(List.of("missile","warhead","icbm").contains(key))Workshop.stamp(stack,List.of(7L));
+                    if(key.equals("mirv"))Workshop.stamp(stack,List.of(1L,4L,7L));
+                    if(item.getSlot(0).set(stack))n++;
+                }
+                if(n!=10)return;
+            }else{
+                var q=Sites.vault(w.getSeed(),0,0);
+                if(!Sites.loaded(w,q)||!Sites.pad(w,q))return;
+                for(var b:BlockPos.betweenClosed(q.offset(-10,0,-10),q.offset(10,7,4))){
+                    var delta=b.subtract(q);
+                    if(Math.abs(delta.getX())<=1&&Math.abs(delta.getZ())<=1)continue;
+                    w.setBlock(b,(delta.getY()==0||delta.getZ()==4?DEEPSLATE_TILES:AIR).defaultBlockState(),2);
+                }
+                for(int x=-8;x<=8;x+=2)for(int z=-5;z<=3;z+=2)w.setBlock(q.offset(x,5,z),LIGHT.defaultBlockState(),2);
+                var m=q.offset(3,1,0);
+                w.setBlock(m,BLAST_FURNACE.defaultBlockState(),2);
+                state.machines.add(m.asLong());
+                for(int x:new int[]{-3,-4}){
+                    var a=new net.minecraft.world.entity.decoration.ArmorStand(w,q.getX()+x+.5,q.getY()+1,q.getZ()+.5);
+                    a.setYRot(x==-3?180:0);
+                    a.setYBodyRot(a.getYRot());
+                    for(var id:List.of("hood","coat","pants","boots")){
+                        var stack=Workshop.make(id);
+                        Workshop.appearance(stack,w.getServer().isResourcePackRequired());
+                        a.setItemSlot(stack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE).slot(),stack);
+                    }
+                    w.addFreshEntity(a);
+                }
+            }
+            page=requested;
+            System.out.println("PAGE "+page);
+        }catch(java.io.IOException ex){throw new RuntimeException(ex);}
+    }
     public void onInitialize(){CarpetServer.manageExtension(this);}
     public void onTick(MinecraftServer s){
         var w=s.overworld();
         if(w.players().isEmpty()||state==null)return;
+        if(Files.exists(Path.of("catalog.now")))catalog(w);
         if(!staged&&Files.exists(Path.of("gallery.now"))){
             int set=0;
             for(var e:w.getAllEntities())if(e instanceof Display.ItemDisplay item){

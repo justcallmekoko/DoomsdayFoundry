@@ -14,7 +14,7 @@ final class Guide {
             .append(action("Dose","status",false)));
         p.sendSystemMessage(Component.literal("§fWorkshop").append(action("Recipes","recipe",false))
             .append(action("Deploy centrifuge","deploy centrifuge",true)).append(action("Deploy pad","deploy pad",true)));
-        p.sendSystemMessage(Component.literal("§fCrystals • enter a count or all")
+        p.sendSystemMessage(Component.literal("§fU-235 • enter whole kg or all")
             .append(action("Warhead","craft warhead ",true)).append(action("Add to held","load ",true)));
         p.sendSystemMessage(Component.literal("§fScan").append(action("Uranium","scan ore",false))
             .append(action("Water","scan water",false)).append(action("Silo","scan site",false)));
@@ -28,14 +28,14 @@ final class Guide {
     }
     static int recipe(ServerPlayer p,String id){
         if(recipes.containsKey(id)){
-            p.sendSystemMessage(Component.literal("§6"+describe(id)).append(action(id.equals("crystal")?"Spin / collect":"Craft","craft "+id,true)));
+            p.sendSystemMessage(Component.literal("§6"+describe(id)).append(action(id.equals("crystal")?"Spin / collect":"Craft","craft "+commandId(id),true)));
             p.sendSystemMessage(Component.literal(id.equals("crystal")?"§7Use a deployed centrifuge. One minute per batch.":"§7Use near a crafting table.").append(action("Back","recipe",false)));
         }else{
             p.sendSystemMessage(Component.literal("§6Select a recipe to view its cost"));
             var row=Component.empty();
             int i=0;
             for(String key:recipes.keySet()){
-                row.append(action(label(key),"recipe "+key,false));
+                row.append(action(label(key),"recipe "+commandId(key),false));
                 if(++i%3==0){p.sendSystemMessage(row);row=Component.empty();}
             }
             if(i%3!=0)p.sendSystemMessage(row);

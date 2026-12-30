@@ -13,23 +13,30 @@ def run(*args, **settings):
 
 
 run("bootstrap.py", "--test", "--client")
+reports = root / "build/ashfall"
+galleries = []
+for scene, pack in (("gallery","1"), ("gallery","0"), ("catalog","1")):
+    before = set(reports.glob("visual-*"))
+    run("ashfall/client/playtest.py", ASH_SCENE=scene, ASH_FULL="8", ASH_PACK=pack)
+    [report] = set(reports.glob("visual-*")) - before
+    galleries.append(report)
+run("ashfall/client/check_gallery.py", *galleries)
 for scene in ("single", "low"):
     run("ashfall/client/playtest.py", ASH_SCENE=scene, ASH_FULL="20")
-reports = root / "build/ashfall"
 before = set(reports.glob("visual-*"))
 run("ashfall/client/playtest.py", ASH_SCENE="survey", ASH_FULL="20",
-    ASH_DH="1", ASH_LOD="256", ASH_CRYSTALS="200")
+    ASH_DH="1", ASH_LOD="256", ASH_U235_KG="200")
 [report] = set(reports.glob("visual-*")) - before
 run("ashfall/client/measure.py", report)
 run("ashfall/client/edit.py", report)
 before.add(report)
 run("ashfall/client/playtest.py", ASH_SCENE="wind", ASH_FULL="20",
-    ASH_DH="1", ASH_LOD="256", ASH_CRYSTALS="200")
+    ASH_DH="1", ASH_LOD="256", ASH_U235_KG="200")
 [wind] = set(reports.glob("visual-*")) - before
 run("ashfall/client/edit.py", wind, "--wind")
 before.add(wind)
 run("ashfall/client/playtest.py", ASH_SCENE="forest", ASH_FULL="20",
-    ASH_DH="1", ASH_LOD="256", ASH_CRYSTALS="200")
+    ASH_DH="1", ASH_LOD="256", ASH_U235_KG="200")
 [forest] = set(reports.glob("visual-*")) - before
 run("ashfall/client/edit.py", forest, "--forest")
 
@@ -37,7 +44,7 @@ captures = []
 for scene in ("mobs", "side"):
     before = set(reports.glob("visual-*"))
     run("ashfall/client/playtest.py", ASH_SCENE=scene, ASH_FULL="20",
-        ASH_DH="1", ASH_LOD="256", ASH_CRYSTALS="200", ASH_WARMUP="17")
+        ASH_DH="1", ASH_LOD="256", ASH_U235_KG="200", ASH_WARMUP="17")
     [capture] = set(reports.glob("visual-*")) - before
     captures.append(capture)
 run("ashfall/client/mob_film.py", *captures)

@@ -27,7 +27,7 @@ def clip(folder,label,start,end,repeat):
         frames.extend([files[keys[bisect.bisect_right(keys,t)-1]]]*repeat)
     b=len(frames)
     text(a,b,181,30,label,28)
-    text(a,b,640,30,'200 CRYSTALS    /    256 CHUNKS' if repeat==1 else 'REPLAY    /    0.2x SPEED',23,'99DAFF')
+    text(a,b,640,30,'200 kg U-235    /    256 CHUNKS' if repeat==1 else 'REPLAY    /    0.2x SPEED',23,'99DAFF')
     for j,i in enumerate([2,4,1,3,0]):
         data=mobs[i]
         initial=data[192][0]

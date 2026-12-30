@@ -44,7 +44,7 @@ def card(tag,label,duration=4,offset=0):
     for style,text in [('Tag',tag),('Main',label)]:
         title+=f'Dialogue: 0,{tm(a)},{tm(a+round(20*duration))},{style},,0,0,0,,{{\\fad(220,320)}}{text}\n'
 if canopy:
-    card('DOOMSDAYFOUNDRY     /     200 CRYSTALS','Forest floor     /     402 blocks from impact',2.5)
+    card('DOOMSDAYFOUNDRY     /     200 kg U-235','Forest floor     /     402 blocks from impact',2.5)
     seq+=clip(w,impact-55,impact+330)
     card('REPLAY     /     QUARTER SPEED','Shockwave through the trees',2)
     for frame in clip(w,impact+169,impact+224):
@@ -54,7 +54,7 @@ if canopy:
     card('FOREST FLOOR     /     +65 S','Under the ash cloud',3)
     seq+=clip(w,impact+1300,impact+1510)
 elif wind:
-    card('DOOMSDAYFOUNDRY     /     200 CRYSTALS','775 blocks from impact',2.5)
+    card('DOOMSDAYFOUNDRY     /     200 kg U-235','775 blocks from impact',2.5)
     seq+=clip(w,impact-54,impact+464)
     card('200 CHUNKS EAST     /     3,200 BLOCKS','90 seconds after impact')
     seq+=clip(w,impact+1800,impact+2090)
@@ -66,7 +66,7 @@ else:
     survey=json.loads((wide/'measurement.json').read_text())
     forest=next(p for p in survey['patches'] if p['biome']=='forest')
     assert forest['matched']==forest['dry']==forest['changed'] and survey['total']['columns']==481**2
-    card('DOOMSDAYFOUNDRY     /     200 CRYSTALS','Forest before impact',4.5)
+    card('DOOMSDAYFOUNDRY     /     200 kg U-235','Forest before impact',4.5)
     seq+=sequence('before')
     card('DISTANT HORIZONS     /     256 CHUNKS','775 blocks from the blast',4)
     if close==wide:

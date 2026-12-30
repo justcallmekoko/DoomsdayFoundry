@@ -17,7 +17,7 @@ def difference(a,b,x,y,w,h):
     return (delta.max(axis=2)>20).mean()
 
 
-packed,vanilla=map(Path,sys.argv[1:])
+packed,vanilla=map(Path,sys.argv[1:3])
 items=capture(packed,90)
 plain=capture(vanilla,90)
 for x in (200,730):
@@ -27,3 +27,19 @@ cave,control=capture(packed,330),capture(vanilla,330)
 assert difference(cave,control,340,275,190,185)>.10, "Missing uranium texture"
 assert difference(cave,control,750,275,190,185)<.01, "Emerald ore changed"
 print("Custom uranium, vanilla emeralds and pack fallback verified")
+
+if len(sys.argv)>3:
+    catalog=Path(sys.argv[3])
+    icons=[]
+    for frame in (90,235):
+        page=capture(catalog,frame)
+        for y in (201,467):
+            for x in (210,425,640,855,1070):
+                icon=page[y-70:y+70,x-70:x+70]
+                r,g,b=icon.transpose(2,0,1)
+                assert ((r>160)&(g<40)&(b>160)).mean()<.01, ("Missing model",frame,x,y)
+                assert (icon.max(axis=2)-icon.min(axis=2)>22).mean()>.03, ("Empty slot",frame,x,y)
+                for other in icons:
+                    assert difference(icon,other,0,0,140,140)>.04, ("Duplicate model",frame,x,y)
+                icons.append(icon)
+    print("Verified 20 distinct workshop displays")

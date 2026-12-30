@@ -69,7 +69,7 @@ def validate(report,full,charge,scene,close=False):
         assert len(list((report/'frames').glob('*.png')))>=1800
         origin=int(re.search(r'FX SCALE .*?tick=(\d+)',log)[1])
         first=int(re.search(r'FX FIRST ASH tick=(\d+)',log)[1])
-        # 200 crystals, 3200 blocks east, 569-block radiation field.
+        # 200 kg U-235, 3200 blocks east, 569-block radiation field.
         assert 1860<=first-origin<=1885, first-origin
         print('Downwind ash after',first-origin,'ticks')
         assert '3200.500000' in (report/'server.log').read_text(errors='replace'), 'Missing downwind observer'

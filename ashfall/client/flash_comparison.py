@@ -40,7 +40,7 @@ blue='#85d4da'
 header=Image.new('RGB',(1920,78),bg)
 draw=ImageDraw.Draw(header)
 draw.text((32,37),'MIDNIGHT    /    6,081 BLOCKS EAST',font=font(28,True),fill=text,anchor='lm')
-draw.text((1888,37),'200 CRYSTALS     /     256 CHUNKS     /     0.5× SPEED',font=font(24,True),fill=gold,anchor='rm')
+draw.text((1888,37),'200 kg U-235     /     256 CHUNKS     /     0.5× SPEED',font=font(24,True),fill=gold,anchor='rm')
 def bgr(im):
     return cv2.cvtColor(np.asarray(im),cv2.COLOR_RGB2BGR)
 canvas=np.empty((800,1920,3),np.uint8)

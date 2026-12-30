@@ -74,7 +74,7 @@ def panel(i,distance):
 @lru_cache(None)
 def footer(i,title,detail,note):
     im=Image.new('RGB',(1600,180),bg);d=ImageDraw.Draw(im)
-    text(d,36,29,'DOOMSDAY FOUNDRY     /     200 CRYSTALS     /     256 CHUNKS',20,dim,True)
+    text(d,36,29,'DOOMSDAY FOUNDRY     /     200 kg U-235     /     256 CHUNKS',20,dim,True)
     text(d,36,82,title,46,colors[i],True)
     text(d,36,139,detail,28)
     text(d,1567,34,note,22,light,True,'rm')

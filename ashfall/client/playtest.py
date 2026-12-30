@@ -3,14 +3,15 @@ from build import *
 import sys, time, shutil, socket
 base=root/'.tools/field-lab'
 assert 'eula=true' in (base/'eula.txt').read_text().splitlines()
-charge=int(os.getenv("ASH_CRYSTALS","3"))
+charge=int(os.getenv("ASH_U235_KG",os.getenv("ASH_CRYSTALS","3")))
 from validate_capture import lifetime,validate
 life=lifetime(charge)
 scene=os.getenv("ASH_SCENE","single")
 flags={"movie":["-Dfx.movie=true"],"low":["-Dashfall.low=true","-Dashfall.reduced=true"]}.get(scene,[])
 offset={'hurt':54,'clear':112}.get(scene,0)
 mobs=scene in ('mobs','side') or offset>0
-gallery=scene=='gallery'
+catalog=scene=='catalog'
+gallery=scene=='gallery' or catalog
 packed=gallery and os.getenv('ASH_PACK')=='1'
 telephoto=scene=='telephoto'
 control=scene=='shadow_control'
@@ -72,6 +73,8 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     (client/'options.txt').write_text(f'tutorialStep:none\nonboardAccessibility:false\njoinedFirstServer:true\npauseOnLostFocus:false\nrenderClouds:false\nrenderDistance:{full}\nmaxFps:60\nenableVsync:false\nsoundCategory_master:0.0\n')
     if packed:
         from pack_server import offer
+        if catalog:
+            with (lab/'server.properties').open('a') as f:f.write('require-resource-pack=true\n')
         host=offer(lab,client,port,out/'DoomsdayFoundry-resources.zip')
     if telephoto:
         # Minimum vanilla field of view, 30 degrees.
@@ -111,7 +114,10 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             game=subprocess.Popen([jdk/'java',*flags,'-Xmx7G','-Dashfall.test=true','-XX:StackShadowPages=32','--enable-native-access=ALL-UNNAMED','--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED','-Dorg.lwjgl.util.Debug=false','-Dorg.lwjgl.system.allocator=system',f'-XX:ErrorFile={report}/hs_err_pid%p.log','-cp',cp,'net.fabricmc.loader.impl.launch.knot.KnotClient',*args],cwd=client,env=dict(os.environ,ALSOFT_DRIVERS="null"),stdout=clog,stderr=subprocess.STDOUT)
             waitfor('joined the game',75)
             time.sleep(.7)
-            if gallery:
+            if catalog:
+                from catalog import shoot
+                shoot(server,game,lab,client,report,waitfor)
+            elif gallery:
                 def send(command):
                     print(command,file=server.stdin,flush=True)
                 for command in ['time set noon','weather clear','gamemode spectator @a','tp @a 0.5 198 0.5 0 0']:
@@ -120,7 +126,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 send('fill -12 191 -3 12 207 10 air')
                 send('fill -12 191 7 12 207 8 gray_concrete')
                 send('fill -12 194 -3 12 197 7 deepslate_tiles')
-                for x,label,tag in [(2.8,'Raw uranium','raw'),(-1.8,'Refined uranium crystal','refined')]:
+                for x,label,tag in [(2.8,'Raw uranium','raw'),(-1.8,'Uranium-235 (1 kg)','refined')]:
                     send(f'summon item_display {x} 200 4.5 {{Tags:["{tag}"],billboard:"center",item_display:"gui",transformation:{{scale:[2.6f,2.6f,2.6f],translation:[0f,0f,0f],left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]}}}}')
                     send(f'summon text_display {x} 198.4 4.5 {{text:{{text:"{label}",color:"white"}},billboard:"center",background:0,line_width:255}}')
                 time.sleep(1)

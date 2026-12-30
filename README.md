@@ -1,6 +1,6 @@
 # DoomsdayFoundry
 
-A late-game survival mod for Minecraft Java 26.4.1. Mine uranium, build missiles or salvage hidden silos. Shockwaves can kill exposed livestock and throw players back as they pass. Blasts scorch the ground, snap trees and slow regrowth. Ash drifts far beyond the radioactive zone. Vanilla clients can join and accept the optional resource pack for uranium ore and crystals. The optional FX mod briefly lights up terrain at night, casts shadows and dims the sky as ash drifts in.
+A late-game survival mod for Minecraft Java 26.4.1. Mine uranium, build missiles or salvage hidden silos. Shockwaves can kill exposed livestock and throw players back as they pass. Blasts scorch the ground, snap trees and slow regrowth. Ash drifts far beyond the radioactive zone. Vanilla clients can join and accept the optional resource pack for custom ore, equipment, machines and missiles. The optional FX mod briefly lights up terrain at night, casts shadows and dims the sky as ash drifts in.
 
 ## Build
 
@@ -18,11 +18,13 @@ For the optional client, launch Minecraft 26.4.1 once and set `MINECRAFT_HOME` t
 2. Use Java 25, Fabric Loader 0.20.1 and Fabric Carpet for 26.4.1. Put `ashfall.jar` in the server’s `mods` folder and restart.
 3. For custom effects, put `ashfallfx.jar` in the matching Fabric client’s `mods` folder. For extended views, add Distant Horizons 3.5.0 and Fabric API for 26.4.1 on both ends.
 
-### Optional uranium textures
+### Workshop textures
 
-Use the 0.4.6 server mod or newer. Set these two lines in `server.properties`, restart and accept the pack when joining. No client mod is required for the textures. If the server already distributes a pack, merge the assets and publish the combined ZIP with its own URL and SHA-1.
+Use server mod 0.4.7 or newer. Add these lines to `server.properties`, restart and accept the pack when joining. No client mod is needed. If you already serve a pack, merge the assets and use your own ZIP URL and SHA-1.
 
 ```properties
-resource-pack=https://raw.githubusercontent.com/justcallmekoko/DoomsdayFoundry/01d34c44619c22a66255cd019caf9888b863f1d0/packs/uranium.zip
-resource-pack-sha1=80ddeca6ae67eb47b4007eb7926e823791b0e2a0
+resource-pack=https://raw.githubusercontent.com/justcallmekoko/DoomsdayFoundry/1408abdeb57ac571f4991465d7b3d4c858e58a7a/packs/foundry.zip
+resource-pack-sha1=bbac60b6567d8ff1c6a4773b7eb808891134b7c8
 ```
+
+Add `require-resource-pack=true` to enable the worn hazmat suit. This requires everyone to accept the pack to join. With an optional pack, the suit has custom inventory icons and looks like leather when worn.

@@ -9,21 +9,24 @@ import net.minecraft.server.level.*;
 import net.minecraft.util.Brightness;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.level.*;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import static net.minecraft.world.level.block.Blocks.*;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import static ashfall.Ashfall.state;
-import static net.minecraft.world.level.block.Blocks.DEEPSLATE_EMERALD_ORE;
+
 
 // Vanilla block states cannot distinguish uranium from emerald ore. Send a
 // client-only shell for exposed, registered deposits. Never load chunks here.
 final class OreViews {
-    record Shell(Display.ItemDisplay display,Brightness light){
+    record Shell(Display.ItemDisplay display,Brightness light,String part,float yaw){
         int id(){return display.getId();}
         Shell relight(ServerPlayer p,Brightness value){
             if(light.equals(value))return this;
             ((Shape)display).ashfallLight(value);
             p.connection.send(new ClientboundSetEntityDataPacket(id(),display.getEntityData().getNonDefaultValues()));
-            return new Shell(display,value);
+            return new Shell(display,value,part,yaw);
         }
     }
     static final Map<ServerPlayer,Map<BlockPos,Shell>> viewers=new HashMap<>();
@@ -50,21 +53,45 @@ final class OreViews {
     }
 
     static Brightness exposed(ServerLevel w,BlockPos q){
-        if(!state.deposits.contains(q.asLong())||!w.getBlockState(q).is(DEEPSLATE_EMERALD_ORE))return null;
+        return !state.deposits.contains(q.asLong())||!w.getBlockState(q).is(DEEPSLATE_EMERALD_ORE)?null:lightAt(w,q);
+    }
+    static boolean loaded(ServerLevel w,BlockPos q){
+        return w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4)!=null;
+    }
+    static Brightness lightAt(ServerLevel w,BlockPos q){
         int block=-1,sky=0;
-        // Both vein cells and their six neighbors lie in the same chunk.
         for(var dir:Direction.values()){
             var n=q.relative(dir);
-            if(w.getBlockState(n).isSolidRender())continue;
+            if(!loaded(w,n)||w.getBlockState(n).isSolidRender())continue;
             block=Math.max(block,w.getBrightness(LightLayer.BLOCK,n));
             sky=Math.max(sky,w.getBrightness(LightLayer.SKY,n));
         }
         return block<0?null:new Brightness(block,sky);
     }
 
+    record Surface(String id,Brightness light,float yaw){}
+    static void face(ServerLevel w,ServerPlayer p,Map<BlockPos,Surface> next,BlockPos q,Block expected,String id){
+        if(!q.closerToCenterThan(p.position(),40)||!loaded(w,q)||!w.getBlockState(q).is(expected))return;
+        var light=lightAt(w,q);
+        if(light!=null)next.put(q,new Surface(id,light,expected==BLAST_FURNACE?
+            w.getBlockState(q).getValue(net.minecraft.world.level.block.AbstractFurnaceBlock.FACING).toYRot():0));
+    }
+    static void pad(ServerLevel w,ServerPlayer p,Map<BlockPos,Surface> next,BlockPos q,boolean vault){
+        if(!q.closerToCenterThan(p.position(),45)||!loaded(w,q)||!w.getBlockState(q).is(LODESTONE))return;
+        face(w,p,next,q,LODESTONE,"pad");
+        for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)if(x!=0||z!=0)
+            face(w,p,next,q.offset(x,0,z),POLISHED_BLACKSTONE,"deck");
+        if(vault&&Sites.loaded(w,q))for(int h=1;h<=4;h++)
+            face(w,p,next,q.above(h),Sites.missile(h),switch(h){
+                case 1 -> "nozzle";case 2 -> "body";case 3 -> "collar";default -> "nose";
+            });
+    }
     static void refresh(ServerLevel w,ServerPlayer p){
         var current=viewers.computeIfAbsent(p,k->new HashMap<>());
-        var next=new HashMap<BlockPos,Brightness>();
+        var next=new HashMap<BlockPos,Surface>();
+        for(long pos:state.machines)face(w,p,next,BlockPos.of(pos),BLAST_FURNACE,"centrifuge");
+        for(long pos:state.pads)pad(w,p,next,BlockPos.of(pos),false);
+        pad(w,p,next,Sites.vault(w.getSeed(),p.getBlockX()>>9,p.getBlockZ()>>9),true);
         var center=p.chunkPosition();
         if(p.getY()<28)for(int x=center.x()-3;x<=center.x()+3;x++)for(int z=center.z()-3;z<=center.z()+3;z++){
             var chunk=w.getChunkSource().getChunkNow(x,z);
@@ -74,28 +101,32 @@ final class OreViews {
             for(var q:List.of(v,v.east())){
                 if(!q.closerToCenterThan(p.position(),40))continue;
                 var light=exposed(w,q);
-                if(light!=null)next.put(q,light);
+                if(light!=null)next.put(q,new Surface("uranium",light,0));
             }
         }
         current.entrySet().removeIf(entry->{
-            if(next.containsKey(entry.getKey()))return false;
+            var wanted=next.get(entry.getKey());
+            if(wanted!=null&&entry.getValue().part().equals(wanted.id())&&entry.getValue().yaw()==wanted.yaw())return false;
             remove(p,entry.getValue());
             return true;
         });
-        next.forEach((q,light)->current.compute(q,(key,shell)->
-            shell==null?spawn(w,p,key,light):shell.relight(p,light)));
+        next.forEach((q,surface)->current.compute(q,(key,shell)->
+            shell==null?spawn(w,p,key,surface):shell.relight(p,surface.light())));
     }
 
-    static Shell spawn(ServerLevel w,ServerPlayer p,BlockPos q,Brightness light){
+    static Shell spawn(ServerLevel w,ServerPlayer p,BlockPos q,Surface surface){
+        var light=surface.light();
         var display=new Display.ItemDisplay(EntityTypes.ITEM_DISPLAY,w);
-        display.getSlot(0).set(Workshop.make("uranium"));
+        String id=surface.id();
+        display.getSlot(0).set(Workshop.models.containsKey(id)?Workshop.make(id):
+            Workshop.panel(id,w.getBlockState(q).getBlock().asItem()));
         var shape=(Shape)display;
         shape.ashfallShape(new Transformation(null,null,new Vector3f(1.003f),null));
         shape.ashfallLight(light);
         var c=Vec3.atCenterOf(q);
         p.connection.send(new ClientboundAddEntityPacket(display.getId(),display.getUUID(),c.x,c.y,c.z,
-            0,0,display.getType(),0,Vec3.ZERO,0));
+            0,surface.yaw(),display.getType(),0,Vec3.ZERO,0));
         p.connection.send(new ClientboundSetEntityDataPacket(display.getId(),display.getEntityData().getNonDefaultValues()));
-        return new Shell(display,light);
+        return new Shell(display,light,id,surface.yaw());
     }
 }

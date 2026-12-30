@@ -15,7 +15,7 @@ import static ashfall.Ashfall.Flight;
 // Packet-only vanilla displays. No persistent entities and no chunk loading along the flight path.
 final class Model {
     static final Map<Flight,Model[]> active=new IdentityHashMap<>();
-    final List<Display.BlockDisplay> parts=new ArrayList<>();
+    final List<Display> parts=new ArrayList<>();
     final Set<ServerPlayer> viewers=new HashSet<>();
     Model(ServerLevel w){
         part(w,REDSTONE_BLOCK,.32f,.32f,.45f,-.45f);
@@ -26,10 +26,19 @@ final class Model {
         part(w,POLISHED_BLACKSTONE,.12f,1.38f,.68f,-2.83f);
     }
     void part(ServerLevel w,Block block,float x,float y,float z,float offset){
-        var b=new Display.BlockDisplay(EntityTypes.BLOCK_DISPLAY,w);
-        ((Skin)b).ashfallBlock(block.defaultBlockState());
+        Display b;
+        if(w.getServer().getServerResourcePack().isPresent()){
+            var part=new Display.ItemDisplay(EntityTypes.ITEM_DISPLAY,w);
+            String key=switch(parts.size()){case 0,1->"nose";case 2->"body";case 3->"collar";default->"nozzle";};
+            part.getSlot(0).set(Workshop.panel(key,block.asItem()));
+            b=part;
+        }else{
+            var part=new Display.BlockDisplay(EntityTypes.BLOCK_DISPLAY,w);
+            ((Skin)part).ashfallBlock(block.defaultBlockState());
+            b=part;
+        }
         var shape=(Shape)b;
-        shape.ashfallShape(new Transformation(new Vector3f(-x/2,-y/2,offset),null,new Vector3f(x,y,z),null));
+        shape.ashfallShape(new Transformation(b instanceof Display.ItemDisplay?new Vector3f(0,0,offset+z/2):new Vector3f(-x/2,-y/2,offset),null,new Vector3f(x,y,z),null));
         shape.ashfallSmooth(1);
         shape.ashfallRange(4);
         parts.add(b);

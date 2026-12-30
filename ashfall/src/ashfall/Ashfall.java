@@ -97,6 +97,8 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         drain();
         long t=w.getGameTime();
         if(t%5==0)OreViews.tick(w);
+        if(t%20==0)for(var player:server.getPlayerList().getPlayers())
+            Workshop.update(player,server.isResourcePackRequired());
         boolean changed=state.flights.removeIf(f->Effects.fly(w,f,t));
         if(!state.waves.isEmpty()){
             // The block work budget must never delay hits on moving entities.
@@ -173,6 +175,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             return reply(p,"Requires a living builder in the Overworld and active world data.",false);
         String[] a=line.trim().toLowerCase(Locale.ROOT).split("\\s+");
         String id=a.length>1?a[1]:"";
+        if(id.equals("u235")||id.equals("u-235"))id="crystal";
         switch(a[0]){
             case "recipe":
                 return Guide.recipe(p,id);
@@ -184,7 +187,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
                 var loads=new ArrayList<Long>();
                 if(id.equals("warhead")){
                     int n=a.length==2?3:count(p,a[2]);
-                    if(n<1||a.length>3)return reply(p,"Choose a positive whole crystal count or all.",false);
+                    if(n<1||a.length>3)return reply(p,"Choose whole kilograms of U-235 or all.",false);
                     cost.put("crystal",n);
                     loads.add((long)n);
                 }
@@ -192,20 +195,20 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
                 var item=make(id);
                 if(!loads.isEmpty())stamp(item,loads);
                 give(p,item);
-                return reply(p,"Built "+label(id)+(loads.isEmpty()?"":" • crystals "+loads),true);
+                return reply(p,"Built "+label(id)+(loads.isEmpty()?"":" • "+mass(loads)),true);
             }
             case "load":{
                 var held=p.getMainHandItem();
                 int n=count(p,id);
                 if(a.length!=2||n<1||!Workshop.id(held).equals("warhead")||near(p,CRAFTING_TABLE)==null)
-                    return reply(p,"Hold a warhead near a crafting table. /ash load <count|all>",false);
+                    return reply(p,"Hold a warhead near a crafting table. /ash load <kg|all>",false);
                 long current=amount(held,0);
-                if(current>Long.MAX_VALUE-n||!pay(p,Map.of("crystal",n)))return reply(p,"Cannot add that many crystals.",false);
+                if(current>Long.MAX_VALUE-n||!pay(p,Map.of("crystal",n)))return reply(p,"Cannot add that much U-235.",false);
                 var single=held.copyWithCount(1);
                 stamp(single,List.of(current+n));
                 if(held.getCount()==1)p.getInventory().setSelectedItem(single);
                 else {held.shrink(1);give(p,single);}
-                return reply(p,"Warhead • "+(current+n)+" crystals",true);
+                return reply(p,"Warhead • "+(current+n)+" kg U-235",true);
             }
             case "deploy":{
                 boolean pad=id.equals("pad");
@@ -259,7 +262,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         state.batches.remove(key);
         give(p,"crystal");
         save();
-        return reply(p,"Crystal collected.",true);
+        return reply(p,"Collected 1 kg of uranium-235.",true);
     }
     static int scan(ServerPlayer p,String id){
         drain();
@@ -328,6 +331,6 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             Effects.ignite(w,q);
         }
         save();
-        return reply(p,salvage?"Recovered hardware and one crystal.":"Launch confirmed • "+targets.size()+" target(s)",true);
+        return reply(p,salvage?"Recovered hardware and 1 kg of uranium-235.":"Launch confirmed • "+targets.size()+" target(s)",true);
     }
 }

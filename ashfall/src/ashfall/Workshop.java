@@ -5,6 +5,9 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.*;
+import net.minecraft.world.item.equipment.*;
+import net.minecraft.resources.*;
+
 import net.minecraft.world.item.component.CustomData;
 import static net.minecraft.world.item.Items.*;
 
@@ -43,7 +46,9 @@ final class Workshop {
             case "uranium"->"Raw uranium";
             case "counter"->"Geiger counter";
             case "receiver"->"Early warning receiver";
-            case "crystal"->"Refined uranium crystal";
+            case "crystal"->"Uranium-235 • 1 kg";
+            case "pad"->"Launch pad";
+            case "hood","coat","pants","boots"->"Hazmat "+id;
             case "tainted"->"Irradiated meat • unsafe";
             case "icbm","mirv"->id.toUpperCase(Locale.ROOT);
             default->Character.toUpperCase(id.charAt(0))+id.substring(1);
@@ -60,6 +65,42 @@ final class Workshop {
         s.set(DataComponents.CUSTOM_NAME,Component.literal("§bDoomsdayFoundry §7/ §f"+label(id)));
         CustomData.update(DataComponents.CUSTOM_DATA,s,t->t.putString("ashfall",id));
         return s;
+    }
+    static ItemStack panel(String part,Item item){
+        var stack=new ItemStack(item);
+        CustomData.update(DataComponents.CUSTOM_DATA,stack,t->t.putString("ashfall",part));
+        return stack;
+    }
+    static final ResourceKey<EquipmentAsset> SUIT=ResourceKey.create(EquipmentAssets.ROOT_ID,Identifier.fromNamespaceAndPath("ashfall","hazmat"));
+    public static void appearance(ItemStack stack,boolean pack){
+        var gear=stack.get(DataComponents.EQUIPPABLE);
+        if(gear!=null&&Set.of("hood","coat","pants","boots").contains(id(stack))){
+            var asset=Optional.of(pack?SUIT:EquipmentAssets.LEATHER);
+            if(!gear.assetId().equals(asset))stack.set(DataComponents.EQUIPPABLE,new Equippable(
+                gear.slot(),gear.equipSound(),asset,gear.cameraOverlay(),gear.allowedEntities(),gear.dispensable(),
+                gear.swappable(),gear.damageOnHurt(),gear.equipOnInteract(),gear.canBeSheared(),gear.shearingSound()));
+        }
+    }
+    static void update(ServerPlayer p,boolean pack){
+        var inv=p.getInventory();
+        for(int i=0;i<inv.getContainerSize();i++){
+            var stack=inv.getItem(i);
+            if(stack.isEmpty()||!stack.has(DataComponents.CUSTOM_DATA))continue;
+            String key=id(stack);
+            if(key.isEmpty())continue;
+            appearance(stack,pack);
+            var name=stack.get(DataComponents.CUSTOM_NAME);
+            if(name==null)continue;
+            String old=name.getString();
+            if(!old.startsWith("§bDoomsdayFoundry "))continue;
+            if(key.equals("crystal")&&old.endsWith("Refined uranium crystal"))
+                stack.set(DataComponents.CUSTOM_NAME,make(key).get(DataComponents.CUSTOM_NAME));
+            if(old.endsWith(" crystals")&&Set.of("warhead","missile","icbm","mirv").contains(key)){
+                List<Long> masses=new ArrayList<>();
+                for(int j=0;j<(key.equals("mirv")?3:1);j++)masses.add(amount(stack,j));
+                stamp(stack,masses);
+            }
+        }
     }
     static String id(ItemStack s){
         var data=s.get(DataComponents.CUSTOM_DATA);
@@ -107,11 +148,16 @@ final class Workshop {
         for(int i=0;i<inv.getContainerSize();i++)if(id(inv.getItem(i)).equals(kind))return inv.getItem(i);
         return ItemStack.EMPTY;
     }
+    // Keep legacy item tags, saved fields and command aliases readable.
+    static String commandId(String key){return key.equals("crystal")?"u235":key;}
+    static String mass(List<Long> loads){
+        return String.join(" / ",loads.stream().map(v->v+" kg").toList())+" U-235";
+    }
     static void stamp(ItemStack s,List<Long> loads){
         CustomData.update(DataComponents.CUSTOM_DATA,s,t->{
             for(int i=0;i<loads.size();i++)t.putLong("charge"+i,loads.get(i));
         });
-        s.set(DataComponents.CUSTOM_NAME,Component.literal("§bDoomsdayFoundry §7/ §f"+label(id(s))+" §6"+loads+" crystals"));
+        s.set(DataComponents.CUSTOM_NAME,Component.literal("§bDoomsdayFoundry §7/ §f"+label(id(s))+" §6"+mass(loads)));
     }
     static int count(ServerPlayer p,String value){
         if(value.equals("all")){
@@ -124,7 +170,7 @@ final class Workshop {
     }
     static String describe(String name){
         var parts=new StringJoiner(", ");
-        recipes.get(name).forEach((k,n)->parts.add(n+" × "+(k instanceof Item i?new ItemStack(i).getHoverName().getString():label((String)k))));
+        recipes.get(name).forEach((k,n)->parts.add(k.equals("crystal")?n+" kg U-235":n+" × "+(k instanceof Item i?new ItemStack(i).getHoverName().getString():label((String)k))));
         return label(name)+" ← "+parts;
     }
     static void give(ServerPlayer p,String name){
