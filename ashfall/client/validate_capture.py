@@ -65,6 +65,7 @@ def validate(report,full,charge,scene,close=False):
                 return ImageStat.Stat(frame.convert('L').crop(patch)).mean[0]
         assert sky_light(origin-start+1450)<.85*sky_light(20), 'Daylight did not dim'
         print('Forest',samples[0],samples[-1],'ash',ash-origin,'overcast',sky-origin)
+    if scene=='ridge':check_ridge(report,log)
     if scene=='backlog':check_backlog(report,log,life)
     if scene=='wind':
         assert len(list((report/'frames').glob('*.png')))>=1800
@@ -156,3 +157,54 @@ def check_backlog(report,log,life):
     print('Checked',len(handoff),'handoff frames from tick',crossing-10)
     print('Wave at',wave,'ticks. Stalled radius',stalled[-1][1],'through tick',stalled[-1][0],
           'grass RGB',grass,'held RGB',held,'last progress',packets[-1])
+
+
+def check_ridge(report,log):
+    """Compare the shader's centre ray with the known stone slope during flight."""
+    import ast,statistics
+    from PIL import Image,ImageStat
+    assert 'FX HORIZON range=' in log and 'Distant depth unavailable' not in log
+    assert re.search(r'lodChunkRenderDistanceRadius\s*=\s*256\b',(report/'client.toml').read_text())
+    assert ast.literal_eval((report/'terrain-cache.txt').read_text())[0][1]>0
+    start=int(re.search(r'FX DISTANCE 8 tick=(\d+)',log)[1])
+    offset=int(re.search(r'FX SCALE .*?tick=(\d+)',log)[1])-start
+    frames={int(f.stem[5:])-offset:f for f in (report/'frames').glob('shot-*.png')}
+    rays=[]
+    for age in range(30,490,5):
+        k=min(frames,key=lambda t:abs(t-age))
+        if abs(k-age)>2:continue
+        with Image.open(frames[k]) as frame:
+            dist,source,marker=frame.getpixel((0,719))[:3]
+        assert marker==204 and source in (0,255), (k,dist,source,marker)
+        # The ridge rises two blocks for every block south. Solve the ray
+        # intersection with y=2*z-300. Allow for staircase edges and LOD cells.
+        a=max(0,(k-120)/560)
+        u=a*a*(3-2*a)
+        pitch=math.radians(-3+36*u)
+        expected=(109.62+97*u+300-2*(.5+172*u))/(2*math.cos(pitch)+math.sin(pitch))
+        rays.append((k,dist,source,expected))
+    assert len(rays)>=75 and len({source for _,_,source,_ in rays})==2, 'Missing DH or local hits'
+    errors=[abs(d-expected) for _,d,_,expected in rays]
+    assert max(errors)<9 and statistics.median(errors)<3, (max(errors),statistics.median(errors))
+    swaps=[(a,b) for a,b in zip(rays,rays[1:]) if a[2]!=b[2]]
+    assert swaps and all(abs(a[1]-b[1])<10 for a,b in swaps), swaps
+    def brightness(age):
+        k=min(frames,key=lambda t:abs(t-age))
+        a=max(0,min(1,(k-120)/560))
+        u=a*a*(3-2*a)
+        # Project the source through the moving camera's 70 degree vertical FOV.
+        angle=math.atan2(109.62+97*u-94,365-172*u)-math.radians(-3+36*u)
+        y=round(360+360*math.tan(angle)/math.tan(math.radians(35)))
+        with Image.open(frames[k]) as f:
+            return ImageStat.Stat(f.convert("L").crop((620,y-16,660,y+16))).mean[0]
+    assert max(brightness(t) for t in (115,200,300,400))<155, 'Blast shining through ridge'
+    for a,b in swaps:
+        assert abs(brightness(a[0])-brightness(b[0]))<35, 'Lighting jump at detail transition'
+    # Compare the shadow below the ridge with exposed ground on both sides.
+    with Image.open(frames[min(frames,key=lambda t:abs(t-300))]) as f:
+        def ground(x):
+            return ImageStat.Stat(f.crop((x-30,490,x+30,530)).convert('L')).mean[0]
+        assert ground(640)+40<min(ground(150),ground(1100)), 'Missing ridge shadow'
+    assert brightness(600)>brightness(200)+60, 'Source still hidden after crest'
+    print('Ridge',len(rays),'samples, median error',round(statistics.median(errors),2),
+          'max',round(max(errors),2),'first transition',swaps[0])

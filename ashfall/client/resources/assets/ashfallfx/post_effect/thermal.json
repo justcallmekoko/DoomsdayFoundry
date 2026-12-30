@@ -13,6 +13,11 @@
           "bilinear": true
         },
         {
+          "sampler_name": "AshfallHorizon",
+          "target": "minecraft:main",
+          "use_depth_buffer": true
+        },
+        {
           "sampler_name": "Depth",
           "target": "minecraft:main",
           "use_depth_buffer": true
@@ -153,7 +158,22 @@
             "name": "row15", "type": "vec4", "value": [0, 0, 0, 0]
           },
           {
-            "name": "row16",
+            "name": "row16", "type": "vec4", "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "row17", "type": "vec4", "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "row18", "type": "vec4", "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "row19", "type": "vec4", "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "row20", "type": "vec4", "value": [0, 0, 0, 0]
+          },
+          {
+            "name": "row21",
             "type": "vec4",
             "value": [
               0,

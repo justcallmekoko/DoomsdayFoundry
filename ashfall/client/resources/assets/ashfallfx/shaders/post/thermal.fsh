@@ -3,11 +3,13 @@
 
 uniform sampler2D SceneSampler;
 uniform sampler2D DepthSampler;
+uniform sampler2D AshfallHorizonSampler;
 layout(location=0) in vec2 texCoord;
 layout(location=0) out vec4 fragColor;
 layout(std140) uniform SamplerInfo {
     vec2 OutSize;
     vec2 SceneSize;
+    vec2 HorizonSize;
     vec2 DepthSize;
 };
 layout(std140) uniform Ashfall {
@@ -20,6 +22,8 @@ layout(std140) uniform Ashfall {
     vec4 phase;
     vec4 sizes;
     vec4 terrain;
+    mat4 horizonInverse;
+    vec4 horizon;
 };
 
 float sat(float x){return clamp(x,0.,1.);}
@@ -49,6 +53,20 @@ vec3 positionAt(vec2 uv,float depth){
     vec4 p=inverseVP*vec4(uv*2.-1.,z,1.);
     return p.xyz/max(1.e-7,p.w);
 }
+// Vanilla wins in the overlap. DH has a different near plane and may use
+// either depth direction. Reconstruct distance with its own frame transform.
+float distantDistance(vec2 uv){
+    if(horizon.x==0.)return 0.;
+    float z=textureLod(AshfallHorizonSampler,uv,0.).r;
+    if(abs(z-horizon.y)<.0000001)return 0.;
+    vec4 h=horizonInverse*vec4(uv*2.-1.,1.-horizon.x*(1.-z),1.);
+    float d=length(h.xyz)/max(abs(h.w),1.e-7);
+    return d>0. && d<65536.?d:0.;
+}
+float surfaceDistance(vec2 uv){
+    float depth=textureLod(DepthSampler,uv,0.).r;
+    return depth>.000001?length(positionAt(uv,depth)):distantDistance(uv);
+}
 // Walk toward the light in world space. Occluders outside the camera cannot be recovered from depth.
 float transmission(vec3 pos,vec3 light,float jitter){
     float result=1.;
@@ -59,9 +77,14 @@ float transmission(vec3 pos,vec3 light,float jitter){
         if(clip.w<=0.)break;
         vec2 uv=clip.xy/clip.w*.5+.5;
         if(any(greaterThan(abs(uv-.5),vec2(.5))))break;
-        vec3 obstacle=positionAt(uv,textureLod(DepthSampler,uv,0.).r);
-        float gap=length(p)-length(obstacle);
-        if(gap>.24&&gap<12.+u*25.)result=min(result,.08+.25*u);
+        float obstacle=surfaceDistance(uv);
+        if(obstacle<=0.)continue;
+        float gap=length(p)-obstacle;
+        // A continuous foreground slope can sit far in front of the light.
+        // Ignore unrelated near silhouettes crossing a more distant ray.
+        float bias=max(.24,obstacle*.0015);
+        bool ridge=horizon.x>0. && obstacle>=min(length(pos),length(light))-.02*length(pos);
+        if(gap>bias&&(ridge||gap<12.+u*25.))result=min(result,.08+.25*u);
     }
     return result;
 }
@@ -77,10 +100,9 @@ float flashShadow(vec3 pos,vec3 dir){
         if(clip.w<=0.)break;
         vec2 at=clip.xy/clip.w*.5+.5;
         if(any(greaterThan(abs(at-.5),vec2(.5))))break;
-        float depth=textureLod(DepthSampler,at,0.).r;
-        if(depth<=.000001)continue;
-        vec3 hit=positionAt(at,depth);
-        float gap=length(p)-length(hit);
+        float hit=surfaceDistance(at);
+        if(hit<=0.)continue;
+        float gap=length(p)-hit;
         float bias=.12+.0015*length(pos);
         if(gap>bias && gap<16.+travel*.35){
             float mask=smoothstep(bias,bias+.6+travel*.025,gap);
@@ -183,11 +205,14 @@ void main(){
     float depth=texture(DepthSampler,uv).r;
     vec3 pos=positionAt(uv,max(depth,.000001));
     vec3 rd=normalize(pos);
-    float limit=depth<=.000001?10000.:length(pos);
-    // The main depth buffer ends at vanilla terrain. A missing sample can be
-    // distant terrain as well as sky. Ease local lighting out before that edge.
+    bool local=depth>.000001;
+    float farHit=local?0.:distantDistance(uv);
+    bool hit=local||farHit>0.;
+    if(farHit>0.)pos=rd*farHit;
+    float limit=hit?length(pos):10000.;
     float viewRadius=max(32.,settings.w);
-    float localDepth=depth<=.000001?0.:1.-smoothstep(.62,.91,length(pos.xz)/viewRadius);
+    float localDepth=horizon.x>0.?(hit?1.:0.):
+        (local?1.-smoothstep(.62,.91,length(pos.xz)/viewRadius):0.);
     vec3 normal=normalize(cross(dFdx(pos),dFdy(pos))+vec3(0.000001));
     if(dot(normal,rd)>0.)normal=-normal;
     float j=hash(vec3(gl_FragCoord.xy,3.47));
@@ -199,7 +224,7 @@ void main(){
         float amount=sizes.w*smoothstep(.045,.41,lightness);
         groundColor=mix(groundColor,vec3(dot(groundColor,vec3(.24,.65,.11))),amount*.43);
         groundColor*=mix(vec3(1.),vec3(.32,.37,.42),amount);
-        if(depth<=.000001 && rd.y>0.){
+        if(!hit && rd.y>0.){
             vec2 sky=rd.xz/max(.095,rd.y)*1.45-vec2(phase.w*.025,0.);
             float billows=turbulence(vec3(sky,phase.w*.003));
             vec3 grey=mix(vec3(.058,.066,.078),vec3(.30,.31,.32),smoothstep(.18,.84,billows));
@@ -240,8 +265,8 @@ void main(){
         float extra=max(0.,scale-1.);
         float scar=floor(extra*(31.+9.*extra)+.5);
         float plane=center.y-altitude[i];
-        if(scar>1. && rd.y<-.001 && plane<0.){
-            float groundDist=plane/rd.y;
+        if(scar>1. && (horizon.x>0.?hit:(rd.y<-.001 && plane<0.))){
+            float groundDist=plane/min(-.001,rd.y);
             vec3 ground=rd*mix(groundDist,limit,localDepth);
             vec3 rel=ground-center;
             float d=length(rel);
@@ -251,7 +276,7 @@ void main(){
                 float delta=front-d+9.*(rough-.5);
                 float edge=1.-smoothstep(scar*.93,scar+2.,d+12.*(rough-.5));
                 float dry=1.-smoothstep(.015,.13,scene.b-max(scene.r,scene.g));
-                float mask=edge*dry*smoothstep(.015,.09,-rd.y);
+                float mask=edge*dry*(horizon.x>0.?1.:smoothstep(.015,.09,-rd.y));
                 float age=max(0.,delta*.025);
                 float behind=smoothstep(-1.,5.,delta);
                 // Release the temporary surface only behind the completed server sweep.
@@ -282,10 +307,11 @@ void main(){
             float shade=1.;
             if(localDepth>0.){
                 float sunPass=flashShadow(pos+normal*.19,dir);
+                if(horizon.x>0.&&length(light-pos)>64.)sunPass*=transmission(pos+normal*.19,light,j);
                 float diffuse=smoothstep(-.18,.22,dot(normal,dir));
                 shade=mix(1.,.14+.86*sunPass*(.30+.70*diffuse),localDepth);
             }
-            float surface=max(localDepth,smoothstep(-.025,.10,-rd.y));
+            float surface=horizon.x>0.?localDepth:max(localDepth,smoothstep(-.025,.10,-rd.y));
             vec3 gain=mix(vec3(.55,.46,.32),vec3(19.,17.,4.6),altitude.w);
             vec3 albedo=min(scene*scene,vec3(.075));
             vec3 bounce=vec3(.009,.008,.005)*altitude.w;
@@ -320,12 +346,14 @@ void main(){
             float v=length(uv-.5);
             float radial=exp(-angle/(.13+22.*scale/dist));
             float exposure=(pulse*1.18+visibility[i]*.33*exp(-t*.96))*aim*reach;
+            if(horizon.x>0.&&hit)exposure*=smoothstep(-20.,0.,depthGap);
             glare=max(glare,exposure*(.52+.97*radial)*(1.-.88*v));
             float openRay=mix(haze,smoothstep(-26.,0.,depthGap),localDepth);
+            if(horizon.x>0.&&hit)openRay=smoothstep(-4.,0.,depthGap);
             rgb+=settings.x*pulse*radial*vec3(2.,1.5,.8)*reach*mix(.06,1.,openRay);
         }
         if(t>=45.)continue;
-        vec4 cloud=volume(rd,center/scale,t,limit/scale,j,altitude[i]/scale,phase[i],depth>.000001?1.:0.);
+        vec4 cloud=volume(rd,center/scale,t,limit/scale,j,altitude[i]/scale,phase[i],hit?1.:0.);
         rgb=rgb*(1.-cloud.a)+mix(min(cloud.rgb,vec3(.68)),cloud.rgb,settings.x);
         // Project a low horizontal veil, a broad rising column and a white-hot core.
         // Preserve near silhouettes and the contrast of the rolling outer cap.
@@ -339,7 +367,8 @@ void main(){
             float shaft=exp(-length(vec2(x/27.,(y-12.)/48.))/sqrt(width));
             float core=exp(-length(vec2(x/13.,y/9.)));
             float clear=mix(haze,smoothstep(-42.,-3.,depthGap),localDepth);
-            float direct=visibility[i]*mix(.06,1.,clear);
+            float direct=visibility[i]*(horizon.x>0.&&hit?
+                smoothstep(-4.,0.,depthGap):mix(.06,1.,clear));
             float spill=heatBase*reach*direct*settings.x*smoothstep(.01,.42,facing);
             vec3 tint=mix(vec3(1.,.29,.065),vec3(1.,.81,.52),exp(-t*.95));
             rgb+=spill*tint*(3.2*skirt+1.65*shaft)*(1.-.52*cloud.a);

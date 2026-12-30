@@ -24,6 +24,10 @@ night=outside and os.getenv('ASH_NIGHT')=='1'
 if control:
     assert night, 'Use ASH_NIGHT=1 for the midnight shadow control'
 forest=scene=='forest' or mobs or outside
+ridge=scene=='ridge'
+if ridge:
+    assert charge==200 and os.getenv('ASH_DH') and os.getenv('ASH_LOD')=='256' and os.getenv('ASH_FULL')=='8'
+    flags+=['-Dfx.movie=true']
 if backlog:flags+=['-Dfx.movie=true']
 if forest:
     assert charge==200
@@ -35,8 +39,8 @@ if wind:
     os.environ['ASH_WIDE']='1'
 survey=scene=='survey'
 if survey: flags+=['-Dfx.movie=true','-Dfx.survey=true']
-flags.append(f'-Dfx.length={life+1050 if backlog else 230 if control else life+245 if outside else 980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
-report=out/time.strftime(('backlog-' if backlog else 'visual-')+'%Y%m%d-%H%M%S')
+flags.append(f'-Dfx.length={880 if ridge else life+1050 if backlog else 230 if control else life+245 if outside else 980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
+report=out/time.strftime(('ridge-' if ridge else 'backlog-' if backlog else 'visual-')+'%Y%m%d-%H%M%S')
 report.mkdir()
 print(report,flush=True)
 with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
@@ -49,7 +53,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     if (base/'.fabric/server').is_dir():shutil.copytree(base/'.fabric/server',lab/'.fabric/server')
     for f in ('server.jar','launcher.jar','mods/carpet.jar','eula.txt'):shutil.copy(base/f,lab/f)
     shutil.copy(out/'ashfall.jar',lab/'mods')
-    if survey or forest or gallery or backlog:
+    if survey or forest or gallery or backlog or ridge:
         probe=lab/'survey'
         libs=[*jars,out/'ashfall.jar',base/'mods/carpet.jar']
         subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',os.pathsep.join(map(str,libs)),'-d',probe,here/'survey/Survey.java'],check=True)
@@ -100,6 +104,17 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
         for f in source.namelist():
             if gallery and f not in ('fabric.mod.json','ashfallfx.mixins.json'):continue
             data=source.read(f)
+            if ridge and f.endswith('/thermal.fsh'):
+                # Encode the centre ray distance and source in one corner pixel of the test jar.
+                end=b'fragColor=vec4(outColor,1.);'
+                assert data.count(end)==1
+                data=data.replace(end,end+b"""
+    if(gl_FragCoord.x<1. && gl_FragCoord.y<1.){
+        vec2 mid=vec2(.5);
+        float d=surfaceDistance(mid);
+        float source=textureLod(DepthSampler,mid,0.).r>.000001?1.:0.;
+        fragColor=vec4(clamp(d/255.,0.,1.),source,0.8,1.);
+    }""")
             if control and f.endswith('/thermal.fsh'):
                 # Identical flash, but remove occlusion in this temporary jar.
                 call=b'float sunPass=flashShadow(pos+normal*.19,dir);'
@@ -181,6 +196,16 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 view='tp @a 0 175 -835 0 -4' if os.getenv('ASH_REMOTE') else 'tp @a 0 127 0 0 -15'
                 if os.getenv('ASH_WIDE'):view='tp @a 0 205 -410 0 -5'
                 if os.getenv('ASH_CLOSE'):view='tp @a 0 94 5 0 -13'
+                if ridge:
+                    view='tp @a 0 108 0 0 -3'
+                    for cmd in ['gamemode spectator @a',view,'forceload add -80 192 80 260']:
+                        print(cmd,file=server.stdin,flush=True)
+                    time.sleep(6)
+                    (lab/'ridge.now').touch()
+                    waitfor('RIDGE ready',45)
+                    print('tp @a 0 180 230',file=server.stdin,flush=True)
+                    time.sleep(8)
+                    print('forceload remove -80 192 80 260',file=server.stdin,flush=True)
                 if backlog:view='tp @a -257 250 365 0 90'
                 if forest:view='tp @a 211 70 371 90 -7'
                 if outside:view='tp @a 5890 130 371 90 9'
@@ -196,7 +221,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 time.sleep(int(os.getenv('ASH_WARMUP','32')))
                 match_forest=os.getenv('ASH_CLOSE') or os.getenv('ASH_WIDE')
                 commands=['time set 11800' if match_forest else 'time set 12600','gamemode creative @a']
-                if backlog:commands[0]='time set 6000'
+                if backlog or ridge:commands[0]='time set 6000'
                 if forest:commands[0]='time set 18000' if night else 'time set 6000'
                 height=106 if forest else 90 if match_forest else 94
                 z=371 if forest else 365

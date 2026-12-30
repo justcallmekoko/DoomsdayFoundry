@@ -21,7 +21,7 @@ public final class Thermal {
     static final int LIMIT=3;
     static final boolean REDUCED=Boolean.getBoolean("ashfall.reduced");
     static final int SAMPLES=Boolean.getBoolean("ashfall.low")?36:72;
-    static final ByteBuffer bytes=ByteBuffer.allocateDirect(272).order(ByteOrder.nativeOrder());
+    static final ByteBuffer bytes=ByteBuffer.allocateDirect(352).order(ByteOrder.nativeOrder());
     static final Matrix4f vp=new Matrix4f(),inv=new Matrix4f();
     static final class Terrain {
         long seen=-100,updated=-1;
@@ -103,9 +103,11 @@ public final class Thermal {
             return true;
         }
         if(p.xDist()>=0||live.isEmpty())return false;
-        if(p.particle().getType()==ParticleTypes.FLASH)return p.xDist()==-.1f&&(REDUCED||confirmed||Minecraft.getInstance().gameRenderer.gameRenderState().optionsRenderState.screenEffectScale==0);
-        // Keep the opening particles until the GPU has successfully rendered its first pass.
-        if(!confirmed||p.yDist()!=p.zDist()||Math.abs(p.xDist()+p.yDist())>.0011)return false;
+        // Vanilla fallback particles bypass DH depth, so even the opening
+        // particle packet would otherwise draw in front of a distant ridge.
+        boolean composite=confirmed||Horizon.view()!=null;
+        if(p.particle().getType()==ParticleTypes.FLASH)return p.xDist()==-.1f&&(REDUCED||composite||Minecraft.getInstance().gameRenderer.gameRenderState().optionsRenderState.screenEffectScale==0);
+        if(!composite||p.yDist()!=p.zDist()||Math.abs(p.xDist()+p.yDist())>.0011)return false;
         double nearest=820*820;
         for(Burst b:live)nearest=Math.min(nearest,b.pos.distanceToSqr(p.x(),p.y(),p.z()));
         for(Burst b:overflow)if(b.pos.distanceToSqr(p.x(),p.y(),p.z())<nearest)return false;
@@ -173,6 +175,7 @@ public final class Thermal {
             bytes.putFloat(cover);
             for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).terrain.advance(now):2048);
             bytes.putFloat(0);
+            Horizon.write(bytes);
             bytes.flip();
             process(chain,renderer,pool);
             if(!confirmed&&Boolean.getBoolean("ashfall.test"))System.out.println("FX PASS samples="+SAMPLES+" reduced="+REDUCED);

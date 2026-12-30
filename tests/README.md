@@ -75,3 +75,9 @@ This is a staged Survival test on Peaceful. The fixture exposes registered veins
 Set `ASH_SCENE=backlog`, `ASH_U235_KG=200` and `ASH_FULL=20`, then run `python ashfall/client/playtest.py`. Only the temporary server copy pauses the terrain queue after 360 chunks through tick 3699. The camera looks down on the ground 257 blocks west of the impact. The test compares the wave crossing, client cue, server completion radius and sampled grass color on both sides of cloud expiry. Results are under `build/ashfall/backlog-*`.
 
 For a saved capture run `python ashfall/client/check_backlog.py <capture-directory>` to repeat the checks and export a short comparison clip with FFmpeg. The clip contains an intense flash.
+
+### Distant ridge
+
+Run `python ashfall/client/playtest.py` with `ASH_SCENE=ridge`, `ASH_FULL=8`, `ASH_DH=1`, `ASH_LOD=256`, `ASH_U235_KG=200` and `ASH_WARMUP=40`. The camera flies toward a stone ridge and rises above it. The temporary test shader records the centre ray distance and terrain source in the bottom left pixel. The test checks the slope, the switch to local terrain, cover and the view above the crest.
+
+Run `python ashfall/client/ridge_film.py <before-directory> <after-directory> <output.mp4>` with FFmpeg, Segoe UI and Consolas installed to compare two captures. The video contains an intense flash.

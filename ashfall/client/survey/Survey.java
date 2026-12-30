@@ -269,9 +269,27 @@ public class Survey implements ModInitializer,CarpetExtension {
             view(p,v.x+d,v.y+1.6-u*27,v.z+d*.68,124,Math.toDegrees(Math.atan2(5-u*27,d*1.21)));
         }
     }
+    boolean ridgeReady;
+    void ridge(ServerLevel w,ServerPlayer p){
+        if(!ridgeReady){
+            for(int x=-75;x<=75;x++)for(int z=194;z<=258;z++){
+                int height=151-Math.abs(z-226)*2-x*x/95;
+                for(int y=58;y<=height;y++)w.setBlock(new BlockPos(x,y,z),STONE.defaultBlockState(),2);
+            }
+            ridgeReady=true;
+            System.out.println("RIDGE ready");
+        }
+        if(state.zones.isEmpty())return;
+        long age=w.getGameTime()-state.zones.getFirst().born();
+        double u=Math.clamp((age-120)/560.,0.,1.);
+        u=u*u*(3-2*u);
+        if(age>=120&&age<=680)view(p,.5,108+97*u,.5+172*u,0,-3+36*u);
+        if(age%40==0)System.out.println("RIDGE age="+age+" z="+p.getZ()+" y="+p.getY());
+    }
     public void onTick(MinecraftServer s){
         var w=s.overworld();
         if(w.players().isEmpty()||state==null)return;
+        if(Files.exists(Path.of("ridge.now")))ridge(w,w.players().getFirst());
         if(Files.exists(Path.of("workshop.now"))){workshop(w,w.players().getFirst());return;}
         if(Files.exists(Path.of("catalog.now")))catalog(w);
         if(!staged&&Files.exists(Path.of("gallery.now"))){

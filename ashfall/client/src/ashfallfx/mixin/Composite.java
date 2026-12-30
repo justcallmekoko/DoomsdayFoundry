@@ -13,6 +13,9 @@ abstract class Composite {
     @Shadow @Final private CrossFrameResourcePool resourcePool;
     @Unique private final Matrix4f ashfallProjection=new Matrix4f();
 
+    @Inject(method="renderLevel",at=@At("HEAD"))
+    private void ashfallReset(CallbackInfo ci){ashfallfx.Horizon.reset();}
+
     @ModifyArg(method="renderLevel",at=@At(value="INVOKE",target="Lnet/minecraft/client/renderer/ProjectionMatrixBuffer;getBuffer(Lorg/joml/Matrix4f;)Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;"),index=0)
     private Matrix4f capture(Matrix4f projection){
         ashfallProjection.set(projection);
