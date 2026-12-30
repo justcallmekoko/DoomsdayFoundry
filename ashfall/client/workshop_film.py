@@ -62,7 +62,7 @@ def panel(row):
     pen.rectangle((30,30,x+max(285,pen.textlength(name,font=title))+30,130),fill=dark)
     pen.rectangle((30,30,35,130),fill=gold)
     if key:
-        src={'uranium':'block/uranium','centrifuge':'block/control','pad':'block/pad_top'}.get(key,'item/'+key)
+        src={'uranium':'block/uranium' if t==0 else 'item/uranium','centrifuge':'block/control','pad':'block/pad_top'}.get(key,'item/'+key)
         icon=Image.open(io.BytesIO(art.read('assets/ashfall/textures/'+src+'.png'))).convert('RGBA')
         im.alpha_composite(icon.resize((72,72),Image.Resampling.NEAREST),(53,44))
     pen.text((x,45),'DOOMSDAYFOUNDRY  /  '+section,font=label,fill=gold)

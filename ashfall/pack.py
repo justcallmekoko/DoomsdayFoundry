@@ -64,7 +64,7 @@ def vanilla(base):
     return model(f'minecraft:{kind}/{base}')
 
 
-carriers=dict(uranium='deepslate_emerald_ore',crystal='emerald',tainted='rotten_flesh',
+carriers=dict(vein='deepslate_emerald_ore',uranium='deepslate_emerald_ore',crystal='emerald',tainted='rotten_flesh',
     counter='clock',receiver='compass',hood='leather_helmet',coat='leather_chestplate',
     pants='leather_leggings',boots='leather_boots',centrifuge='blast_furnace',pad='lodestone',
     engine='fire_charge',guidance='ender_eye',frame='iron_bars',warhead='nether_star',
@@ -99,7 +99,7 @@ def assets(write):
         if base not in roots:roots[base]=vanilla(base)
         kind='item' if key in items else 'block'
         roots[base]=dict(type='minecraft:condition',property='minecraft:component',predicate='minecraft:custom_data',
-                         value={'ashfall':key},on_true=model(f'ashfall:{kind}/{key}'),on_false=roots[base])
+                         value={'ashfall':key},on_true=model('ashfall:block/uranium' if key=='vein' else f'ashfall:{kind}/{key}'),on_false=roots[base])
     for key,base in [('collar','quartz_block'),('nozzle','polished_blackstone')]:
         roots[base]=dict(type='minecraft:condition',property='minecraft:component',predicate='minecraft:custom_data',
                          value={'ashfall':key},on_true=model('ashfall:block/'+key),on_false=roots[base])

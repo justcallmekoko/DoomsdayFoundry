@@ -101,7 +101,7 @@ final class OreViews {
             for(var q:List.of(v,v.east())){
                 if(!q.closerToCenterThan(p.position(),40))continue;
                 var light=exposed(w,q);
-                if(light!=null)next.put(q,new Surface("uranium",light,0));
+                if(light!=null)next.put(q,new Surface("vein",light,0));
             }
         }
         current.entrySet().removeIf(entry->{

@@ -41,6 +41,25 @@ class Tile:
 
 def goods():
     art={}
+    # Fractured yellow-green ore with a dark stone rind.
+    t=art['uranium']=Tile()
+    for y,row in enumerate((
+        "      4443",
+        "    45wwvv32",
+        "   4wwvvvut32",
+        "  35vvuut34ut",
+        "  4vut324wwvu2",
+        " 32ut154vvvut1",
+        " 34432wvuut32",
+        " 2wvv3uut142ut",
+        "4wvvut3214vvu2",
+        "3vuut24wvvvut1",
+        "2ut214vvvutt1",
+        " 21t3vuut232",
+        "   12tt211",
+        "     110"
+    ),1):
+        for x,c in enumerate(row,1):t.dot(x,y,c)
     t=art['counter']=Tile()
     t.line(2,7,2,12,'4').line(2,12,6,14,'3').bevel(1,3,3,8,'652')
     t.bevel(5,2,13,13,'mkf').box(8,1,11,1,'4').box(6,4,12,8,'1').box(7,5,11,7,'7')

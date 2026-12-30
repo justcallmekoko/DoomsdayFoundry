@@ -303,7 +303,9 @@ public class Trials implements ModInitializer,CarpetExtension {
         block(ore.above(),Blocks.AIR);
         OreViews.refresh(w,p);
         var shell=OreViews.viewers.get(p).get(ore);
-        check(shell!=null,"exposed uranium appears");
+        check(shell!=null&&shell.part().equals("vein"),"exposed uranium uses the vein model");
+        check(Workshop.id(shell.display().getSlot(0).get()).equals("vein")
+                &&Workshop.id(make("uranium")).equals("uranium"),"ore shell and raw item use distinct tags");
         var altered=new net.minecraft.util.Brightness(shell.light().block()==0?15:0,0);
         var relit=shell.relight(p,altered);
         check(relit.id()==shell.id()&&relit.light().equals(altered),"torch updates existing display");

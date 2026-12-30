@@ -20,6 +20,9 @@ def difference(a,b,x,y,w,h):
 packed,vanilla=map(Path,sys.argv[1:3])
 items=capture(packed,90)
 plain=capture(vanilla,90)
+# The raw lump has large exposed mineral faces instead of a few flecks in stone.
+r,g,b=items[170:450,235:505].transpose(2,0,1)
+assert ((g>b+45)&(r>b+32)).mean()>.16, "Raw uranium sprite missing"
 for x in (200,730):
     assert difference(items,plain,x,120,340,340)>.10
     assert difference(capture(packed,142),capture(vanilla,142),x,120,340,340)<.01
