@@ -1,38 +1,46 @@
-"""Regenerate the four original mono gameplay cues with NumPy, SciPy and FFmpeg."""
+"""Build heartbeat cues and optionally extract clicks from the CC0 Eberline recording."""
 from pathlib import Path
+import sys
 import numpy as np
-from scipy.signal import butter,sosfilt
 import subprocess
 
-rate=44100
-rng=np.random.default_rng(42)
+rate=48000
 out=Path(__file__).with_name('sounds')
 out.mkdir(exist_ok=True)
-
-def noise(t,lo,hi):
-    filt=butter(3,[lo,hi],fs=rate,btype='bandpass',output='sos')
-    return sosfilt(filt,rng.normal(size=len(t)))
 
 def save(name,x):
     samples=(x*(.82/max(abs(x)))).astype('<f4')
     subprocess.run(['ffmpeg','-loglevel','error','-y','-f','f32le','-ar',str(rate),'-ac','1','-i','-',
-                    '-c:a','libvorbis','-q:a','5',out/(name+'.ogg')],input=samples.tobytes(),check=True)
+                    '-c:a','libvorbis','-q:a','6',out/(name+'.ogg')],input=samples.tobytes(),check=True)
 
+# A soft low thump and quieter second beat. Keep a small harmonic for laptop speakers.
 t=np.arange(rate)/rate
 for name,beats in [('pulse',[.04]),('pulse_fast',[.04,.54])]:
     wave=np.zeros_like(t)
     for beat in beats:
-        for dt,vol,f in [(0,1,78),(.155,.66,105)]:
+        for dt,vol,f in [(0,1,58),(.155,.54,72)]:
             u=np.maximum(0,t-beat-dt)
-            wave+=vol*np.exp(-27*u)*(1-np.exp(-280*u))*(np.sin(6.283*u*(f-95*u))+.22*np.sin(12.56*u*f))
+            phase=2*np.pi*(f*u-46*u*u)
+            wave+=vol*np.exp(-22*u)*(1-np.exp(-130*u))*(np.sin(phase)+.12*np.sin(2*phase))
     save(name,wave)
-t=np.arange(2*rate)/rate
-save('breath',noise(t,450,2000)*np.exp(-((t-.36)/.19)**2)+
-     noise(t,170,1120)*np.exp(-((t-1.19)/.35)**2)*1.1+noise(t,290,390)*np.exp(-((t-1.3)/.28)**2)*.9)
-wave=noise(t,650,1900)*np.exp(-((t-.16)/.09)**2)*.25
-for delay,vol in [(.32,1),(.68,.63)]:
-    u=np.maximum(0,t-delay)
-    voice=np.sin(6.283*(172*u-80*u*u+.045*np.sin(116*u)))
-    wave+=vol*(1-np.exp(-290*u))*np.exp(-10*u)*(noise(t,330,2650)*(1+.55*voice)+
-          .68*noise(t,430,750)+.35*np.tanh(3*voice)+.2*noise(t,2000,5800))
-save('cough',wave[:rate*5//4])
+
+if len(sys.argv)>1:
+    # cookies+policy, Geiger counter clicks (MED), CC0
+    # https://freesound.org/people/cookies%2Bpolicy/sounds/555923/
+    raw=subprocess.check_output(['ffmpeg','-v','error','-i',sys.argv[1],'-ac','1','-ar',str(rate),'-f','f32le','-'])
+    x=np.frombuffer(raw,dtype='<f4')
+    peaks=np.abs(x[:len(x)//48*48].reshape(-1,48)).max(axis=1)
+    chosen=[]
+    for ms in np.flatnonzero(peaks>.25*peaks.max()):
+        if ms<60 or ms+80>=len(peaks) or (chosen and ms-chosen[-1]<300):continue
+        if max(peaks[ms-35:ms-3])>.07*peaks[ms] or max(peaks[ms+15:ms+60])>.1*peaks[ms]:continue
+        chosen.append(ms)
+        if len(chosen)==6:break
+    assert len(chosen)==6,chosen
+    for i,ms in enumerate(chosen):
+        clip=x[(ms-2)*48:(ms+35)*48].copy()
+        clip[:48]*=np.linspace(0,1,48)
+        clip[-480:]*=np.linspace(1,0,480)
+        # Offset the transients within a game tick for sub-tick variation.
+        save('geiger_'+str(i),np.pad(clip,(i*384,0)))
+    print('Click offsets in milliseconds',chosen)
