@@ -1,6 +1,7 @@
 package ashfall.mixin;
 
 import ashfall.Ashfall;
+import ashfall.Sites;
 import net.minecraft.server.MinecraftServer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
@@ -14,7 +15,8 @@ abstract class WorldSave {
         Ashfall.closed();
     }
     @Inject(method="saveAllChunks",at=@At("HEAD"))
-    private void flushOre(CallbackInfoReturnable<Boolean> ci){
+    private void flushWorld(CallbackInfoReturnable<Boolean> ci){
         Ashfall.drain();
+        Sites.refresh(((MinecraftServer)(Object)this).overworld());
     }
 }

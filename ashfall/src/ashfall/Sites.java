@@ -36,6 +36,32 @@ public final class Sites {
         for(int i=1;i<=4;i++)if(w.getBlockState(p.above(i)).getBlock()!=missile(i))return false;
         return true;
     }
+    static void observe(BlockGetter blocks,BlockPos q){
+        var silent=Ashfall.state.silentSites;
+        boolean intact=pad(blocks,q)&&loaded(blocks,q);
+        if(intact?silent.remove(q.asLong()):silent.add(q.asLong()))Ashfall.save();
+    }
+    // Keep positions only, never chunk references or tickets. A save can happen
+    // before a damaged silo unloads, even if no one scans it again.
+    static final java.util.Set<BlockPos> openSites=new java.util.HashSet<>();
+    public static void refresh(net.minecraft.server.level.ServerLevel w){
+        if(Ashfall.state==null||w==null)return;
+        for(var q:openSites){
+            var chunk=w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4);
+            if(chunk!=null)observe(chunk,q);
+        }
+    }
+    // Check only the candidate chunk, without reading or loading its neighbours.
+    public static void observeChunk(net.minecraft.world.level.chunk.LevelChunk chunk,boolean loaded){
+        if(!(chunk.getLevel() instanceof net.minecraft.server.level.ServerLevel w)
+                ||w.dimension()!=Level.OVERWORLD||!w.getServer().isSameThread())return;
+        var pos=chunk.getPos();
+        var q=vault(w.getSeed(),pos.x()>>5,pos.z()>>5);
+        if(!pos.contains(q))return;
+        if(loaded)openSites.add(q);
+        else openSites.remove(q);
+        if(Ashfall.state!=null)observe(chunk,q);
+    }
     public static void generate(WorldGenLevel w,ChunkPos c){
         var v=vein(w.getSeed(),c);
         if(v!=null)for(var q:new BlockPos[]{v,v.east()})

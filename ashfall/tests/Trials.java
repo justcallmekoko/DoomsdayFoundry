@@ -144,6 +144,8 @@ public class Trials implements ModInitializer,CarpetExtension {
         w=s.overworld();
         restart=System.getenv("ASH_PHASE").equals("restart");
         if(restart){
+            check(state.silentSites.contains(Sites.vault(w.getSeed(),18,0).asLong()),"unscanned damage persisted before unload");
+            verifySignals("restart");
             returnRemote(s);
             check(state.waves.stream().anyMatch(a->a.livingRadius==494&&a.hit.contains(pilot)&&a.active(w.getGameTime())),"active wave and player hit restored");
             check(state.flights.size()==2&&state.flights.getFirst().targets().size()==3,"pending MIRV restored");
@@ -344,13 +346,29 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(p.gameMode.destroyBlock(ore)&&!state.deposits.contains(ore.asLong()),"ordinary ore stays ordinary");
         check(make("tainted").getItem()!=Items.ECHO_SHARD,"no echo shard conversion");
         for(int i=0;i<2;i++){
-            var q=Sites.vault(w.getSeed(),i,0);
+            var q=Sites.vault(w.getSeed(),6+i,0);
             check(Sites.pad(w,q)&&Sites.loaded(w,q),"generated silo "+i);
             move(q.east(2).above());
+            check(q.equals(nearestSignal(w,q,true)),"intact silo signal "+i);
+            check(run(p,"launch site "+(q.getX()+9000)+" 230 0")==0
+                &&!state.silentSites.contains(q.asLong()),"failed launch keeps signal "+i);
             check(run(p,i==0?"salvage":"launch site "+q.getX()+" 230 0")==1&&!Sites.loaded(w,q),"consume silo "+i);
+            check(state.silentSites.contains(q.asLong()),"signal cleared on use "+i);
+            check(!q.equals(nearestSignal(w,q,true)),"spent site skipped while loaded "+i);
             check(run(p,"salvage")==0,"spent site "+i);
         }
         check(has(p,"guidance")&&has(p,"frame"),"salvaged parts");
+        var damaged=Sites.vault(w.getSeed(),-6,0);
+        block(damaged.east(),Blocks.AIR);
+        check(!damaged.equals(nearestSignal(w,damaged,true))&&state.silentSites.contains(damaged.asLong()),
+            "broken pad silences intact missile");
+        block(damaged.east(),Blocks.POLISHED_BLACKSTONE);
+        check(damaged.equals(nearestSignal(w,damaged,true))&&!state.silentSites.contains(damaged.asLong()),
+            "repair restores signal");
+        block(damaged.above(4),Blocks.AIR);
+        check(!damaged.equals(nearestSignal(w,damaged,true)),"incomplete missile skipped");
+        var unseen=Sites.vault(w.getSeed(),-12,0);
+        block(unseen.above(),Blocks.AIR); // No receiver scan before unload.
         state.flights.removeLast();
         state.flights.add(new Flight(new Point(home),List.of(new Point(4900,120,2000)),w.getGameTime(),301));
         move(home);
@@ -520,6 +538,21 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(shielded.getHealth()==sheltered,"legacy wave does not replay old hit");
         for(int i=2;i<15;i++)block(origin.pos().south(i),Blocks.AIR);
     }
+    void verifySignals(String phase){
+        for(int i:new int[]{6,7,-6,-12}){
+            var q=Sites.vault(w.getSeed(),i,0);
+            var pos=ChunkPos.containing(q);
+            check(w.getChunkSource().getChunkNow(pos.x(),pos.z())==null,phase+" silo unloaded "+i);
+            check(state.silentSites.contains(q.asLong()),phase+" remembered inactive silo "+i);
+            var next=nearestSignal(w,q,true);
+            check(next!=null&&!next.equals(q)&&!state.silentSites.contains(next.asLong()),
+                phase+" selects another silo "+i);
+            check(w.getChunkSource().getChunkNow(pos.x(),pos.z())==null,phase+" scan leaves silo unloaded "+i);
+        }
+        var remote=Sites.vault(w.getSeed(),-40,40);
+        check(remote.equals(nearestSignal(w,remote,true)),"unvisited prediction "+phase);
+        check(w.getChunkSource().getChunkNow(remote.getX()>>4,remote.getZ()>>4)==null,"prediction loads no terrain "+phase);
+    }
     static final BlockPos remote=new BlockPos(12004,240,12004);
     static final Point epicentre=new Point(remote.west(44));
     void buildRemote(){
@@ -542,7 +575,9 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(w.getChunkSource().getChunkNow(750,750)==null,"test structure unloaded");
         var old=gson.toJsonTree(state).getAsJsonObject();
         old.remove("deferred");
+        old.remove("silentSites");
         var restored=new Store(List.of(old.toString())).contents;
+        check(restored.silentSites.isEmpty(),"legacy save starts with unknown silo signals");
         check(restored.deferred.isEmpty()&&restored.ready.isEmpty()&&restored.waves.size()==state.waves.size()
             &&restored.flights.size()==state.flights.size(),"pre-queue save retains active waves and flights");
         var wave=new Shockwave(epicentre,64,w.getGameTime()-24,64);
@@ -618,8 +653,14 @@ public class Trials implements ModInitializer,CarpetExtension {
                 distant.affect(w,w.getGameTime(),List.of(p));
                 check(p.getHealth()<before&&p.getDeltaMovement().x>vx,"distant survival player hit and pushed "+before+" -> "+p.getHealth()+" velocity "+vx+" -> "+p.getDeltaMovement().x);
                 state.waves.add(distant);
+                verifySignals("unload");
                 leaveRemote();
+                var atSave=Sites.vault(w.getSeed(),18,0);
+                block(atSave.above(),Blocks.AIR);
+                check(Sites.openSites.contains(atSave)&&!state.silentSites.contains(atSave.asLong()),
+                    "damaged silo still loaded before save");
                 s.saveAllChunks(true,false,false);
+                check(state.silentSites.contains(atSave.asLong()),"save observes loaded silo without scan");
                 check(state.deposits.contains(new BlockPos(-990,1,-990).asLong()),"save hook drains generation queue");
                 Sites.deposits.add(new BlockPos(-991,1,-991).asLong());
             }else{

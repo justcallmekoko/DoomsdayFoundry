@@ -39,6 +39,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
     record Zone(Point at,long born,long crystals){Zone(Point at,long born){this(at,born,0);}}
     static class State {
         Set<Long> deposits=new HashSet<>(),pads=new HashSet<>(),machines=new HashSet<>();
+        Set<Long> silentSites=new HashSet<>();
         Map<Long,Long> lights=new HashMap<>(),batches=new HashMap<>();
         List<Flight> flights=new ArrayList<>();
         List<Zone> zones=new ArrayList<>();
@@ -70,6 +71,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
     public void onServerLoadedWorlds(MinecraftServer server){
         data=server.overworld().getDataStorage().computeIfAbsent(DATA);
         state=data.contents;
+        Sites.refresh(server.overworld());
         state.ready.addAll(state.deferred.keySet()); // Check chunks loaded before the save was attached.
         drain();
     }
@@ -96,8 +98,8 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         for(var f:state.flights)pending+=3*f.targets().size();
         return state.flights.size()>=8||pending>72;
     }
-    public void onServerClosed(MinecraftServer server){drain();}
-    public static void closed(){OreViews.viewers.clear();OreViews.retiring.clear();Model.active.clear();state=null;data=null;Sites.deposits.clear();}
+    public void onServerClosed(MinecraftServer server){drain();Sites.refresh(server.overworld());}
+    public static void closed(){OreViews.viewers.clear();OreViews.retiring.clear();Model.active.clear();state=null;data=null;Sites.deposits.clear();Sites.openSites.clear();}
     public void onTick(MinecraftServer server){
         if(state==null)return;
         var w=server.overworld();
@@ -278,25 +280,34 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         drain();
         boolean site=id.equals("site");
         if(!has(p,site?"receiver":"counter"))return reply(p,"Carry a "+(site?"receiver":"counter"),false);
-        var w=p.level();
         var a=p.blockPosition();
+        var best=nearestSignal(p.level(),a,site);
+        if(best==null)return reply(p,"No local signal.",false);
+        if(!site)return reply(p,"Uranium at "+best.toShortString(),true);
+        if(best.distSqr(a)<96*96&&p.level().getChunkSource().getChunkNow(best.getX()>>4,best.getZ()>>4)!=null)
+            return reply(p,"Silo signal at "+best.toShortString(),true);
+        return reply(p,"Possible silo near "+(best.getX()>>5)*32+", "+(best.getZ()>>5)*32+" • rescan within 96 blocks",true);
+    }
+    static BlockPos nearestSignal(ServerLevel w,BlockPos a,boolean site){
         int s=site?512:16;
         BlockPos best=null;
         for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){
             int x=Math.floorDiv(a.getX(),s)+i,z=Math.floorDiv(a.getZ(),s)+j;
             var q=site?Sites.vault(w.getSeed(),x,z):Sites.vein(w.getSeed(),new net.minecraft.world.level.ChunkPos(x,z));
             if(q==null||!w.getWorldBorder().isWithinBounds(q))continue;
-            if(w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4)!=null){
-                if(site&&!Sites.loaded(w,q))continue;
-                if(!site&&(!state.deposits.contains(q.asLong())||w.getBlockState(q).getBlock()!=DEEPSLATE_EMERALD_ORE))q=q.east();
-                if(!site&&(w.getBlockState(q).getBlock()!=DEEPSLATE_EMERALD_ORE||!state.deposits.contains(q.asLong())))continue;
-            }else if(!site)continue;
+            var chunk=w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4);
+            if(site){
+                // Never generate terrain for a scan. A loaded site supersedes the last observation.
+                if(chunk!=null)Sites.observe(chunk,q);
+                if(state.silentSites.contains(q.asLong()))continue;
+            }else{
+                if(chunk==null)continue;
+                if(!state.deposits.contains(q.asLong())||w.getBlockState(q).getBlock()!=DEEPSLATE_EMERALD_ORE)q=q.east();
+                if(w.getBlockState(q).getBlock()!=DEEPSLATE_EMERALD_ORE||!state.deposits.contains(q.asLong()))continue;
+            }
             if(best==null||q.distSqr(a)<best.distSqr(a))best=q;
         }
-        if(best==null)return reply(p,"No local signal.",false);
-        if(!site)return reply(p,"Uranium at "+best.toShortString(),true);
-        if(best.distSqr(a)<96*96)return reply(p,"Silo signal at "+best.toShortString(),true);
-        return reply(p,"Possible silo near "+(best.getX()>>5)*32+", "+(best.getZ()>>5)*32+" • rescan within 96 blocks",true);
+        return best;
     }
     static int launch(ServerPlayer p,String[] a){
         var w=p.level();
@@ -333,6 +344,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         if(found){
             for(int i=1;i<=4;i++)if(!w.mayInteract(p,q.above(i)))return reply(p,"Protected silo.",false);
             for(int i=1;i<=4;i++)w.setBlockAndUpdate(q.above(i),AIR.defaultBlockState());
+            state.silentSites.add(q.asLong());
         }else if(!pay(p,Map.of(kind,1)))return reply(p,"Missing "+kind,false);
         if(salvage){
             for(String part:List.of("frame","engine","guidance","crystal"))give(p,part);
