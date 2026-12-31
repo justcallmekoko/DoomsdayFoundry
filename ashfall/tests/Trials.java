@@ -225,6 +225,13 @@ public class Trials implements ModInitializer,CarpetExtension {
         long now=w.getGameTime();
         int radius=Charge.of(3).fallout;
         var safe=p.position();
+        for(var hand:List.of(EquipmentSlot.MAINHAND,EquipmentSlot.OFFHAND)){
+            var held=p.getItemBySlot(hand);
+            p.setItemSlot(hand,make("counter"));
+            check(Effects.holdingCounter(p),"counter active in "+hand);
+            p.setItemSlot(hand,held);
+        }
+        check(!Effects.holdingCounter(p),"no radiation readout without a held counter");
         var edge=safe.add(1,0,0);
         var inside=edge.add(.5,0,0);
         var source=new Point(home.east(radius+1));

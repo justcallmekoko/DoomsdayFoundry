@@ -187,6 +187,9 @@ final class Effects {
             +(id(p.getItemBySlot(EquipmentSlot.FEET)).equals("boots")?1:0);
     }
     static double uptake(double r,int pieces,boolean water){return r*(1-.2*pieces)*(water?1.8:1);}
+    static boolean holdingCounter(ServerPlayer p){
+        return id(p.getMainHandItem()).equals("counter")||id(p.getOffhandItem()).equals("counter");
+    }
     static int interval(double r){return Math.max(2,20-(int)(r*18));}
     // The FX shader rises on t = age / (20 * slow). Wait for a developed cap,
     // then ease in over two cloud seconds. Each zone keeps its own clock.
@@ -232,7 +235,7 @@ final class Effects {
                     p.getX(),p.getY()+12,p.getZ(),-.125f,flakes,.125f,0,0));
                 if(flakes>0&&w.canSeeSky(p.blockPosition().above()))w.sendParticles(p,WHITE_ASH,false,false,p.getX(),p.getY()+6,p.getZ(),flakes,6,3,6,.025);
             }
-            if(id(p.getMainHandItem()).equals("counter")||id(p.getOffhandItem()).equals("counter")){
+            if(holdingCounter(p)){
                 if(t%interval(r)==0)w.playSound(null,p.blockPosition(),SoundEvents.STONE_BUTTON_CLICK_ON,SoundSource.PLAYERS,.45f,1.9f);
                 if(t%20==5)p.sendOverlayMessage(Component.literal("§a☢ "+Math.round(100*r)+"%"+(r>0&&p.isInWater()?" §cWater contaminated":"")));
             }

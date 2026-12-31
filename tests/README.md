@@ -8,7 +8,7 @@ The receiver checks launch from one silo and salvage another. They verify signal
 
 The terrain cover test uses the same 40 kg payload and target columns for open ground, a seven-block hill and a 36-block ridge. It checks ground and tree damage, snow-covered trees, a higher burst, missing chunks and saved terrain profiles. The field log reports the number of block changes at each target. The 256-chunk survey compares two 5×5 plots on the rim and floor of a ravine. All 25 rim columns should change and all 25 sheltered columns should survive.
 
-The radiation boundary tests exercise the server movement handler, minecart entry, absolute and relative teleports, partial and full suits, residual dose, emergency exits, overlapping zones and decay.
+The radiation boundary tests exercise the server movement handler, minecart entry, Geiger counter activation in either hand, absolute and relative teleports, partial and full suits, residual dose, emergency exits, overlapping zones and decay.
 
 ## Visual tests
 
