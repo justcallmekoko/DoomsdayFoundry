@@ -18,7 +18,9 @@ Use `ASH_SCENE=sickness` and `ASH_FULL=10` with `python ashfall/client/playtest.
 
 Run `python ashfall/client/recovery.py <report-directory>` to verify stage changes, health caps, empty bottles, sound playback and recovery, then render the annotated video.
 
-The pack includes two heartbeat cues and six isolated clicks. Run `python ashfall/symptom_sounds.py` with NumPy and FFmpeg to rebuild the heartbeat. To extract the clicks, supply the [CC0 Eberline E-120 recording by cookies+policy](https://freesound.org/people/cookies%2Bpolicy/sounds/555923/) as the input argument. The checked-in clips use the 48 kHz high-quality MP3 preview.
+Use `ASH_SCENE=meter` with the same commands for a 56-second comparison of seven field strengths. The test holds each level for seven seconds and returns to background. The captions give long-run game averages. The audio comes directly from the game.
+
+The pack includes two heartbeat cues and 48 variations of one to eight Geiger clicks. Run `python ashfall/symptom_sounds.py` with NumPy and FFmpeg to rebuild the heartbeat. To extract and shape the clicks, supply the [CC0 Eberline E-120 recording by cookies+policy](https://freesound.org/people/cookies%2Bpolicy/sounds/555923/) as the input argument. The checked-in clips use the 48 kHz high-quality MP3 preview.
 
 ## Visual tests
 

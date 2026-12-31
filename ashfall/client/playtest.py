@@ -12,7 +12,8 @@ if backlog:assert charge==200 and os.getenv('ASH_FULL','20')=='20'
 flags={"movie":["-Dfx.movie=true"],"low":["-Dashfall.low=true","-Dashfall.reduced=true"]}.get(scene,[])
 offset={'hurt':54,'clear':112}.get(scene,0)
 mobs=scene in ('mobs','side') or offset>0
-sickness=scene=='sickness'
+meter=scene=='meter'
+sickness=scene=='sickness' or meter
 if sickness:flags+=['-Dfx.movie=true','-Dfx.survey=true','-Dfx.sickness=true']
 workshop=scene=='workshop'
 if workshop:flags+=['-Dfx.movie=true','-Dfx.survey=true']
@@ -162,6 +163,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                             'place feature minecraft:mega_spruce -8 115 22','place feature minecraft:mega_pine 8 115 25',
                             'place feature minecraft:spruce 2 115 20','place feature minecraft:pine -2 115 17']:
                     print(cmd,file=server.stdin,flush=True)
+                if meter:(lab/'meter.now').touch()
                 (lab/'sickness.now').touch()
                 waitfor('CLINIC ready',20)
                 time.sleep(4)
@@ -311,6 +313,10 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
         host.shutdown()
         host.server_close()
         assert host.downloaded and (report/'frames/take-00000000.png').exists()
+        if meter:
+            assert 'CLINIC end meter' in (report/'server.log').read_text(errors='replace')
+            print('Meter comparison',report)
+            sys.exit(0)
         assert 'CLINIC end dose=0.0 max=20.0 bottles=3' in (report/'server.log').read_text(errors='replace')
         print('Recovery verified',report)
         sys.exit(0)

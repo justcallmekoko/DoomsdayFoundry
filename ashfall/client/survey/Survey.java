@@ -288,6 +288,8 @@ public class Survey implements ModInitializer,CarpetExtension {
     }
     // A disposable observation shelter. Only the field is staged. The client
     // holds Use for each drink and Survival applies normal dose and damage.
+    private static final double[] RATES={0,.1,1,10,50,150,300,0};
+    private boolean compareMeter;
     void clinic(ServerLevel w,ServerPlayer p){
         if(reel<0){
             for(int x=-6;x<=6;x++)for(int z=-4;z<=8;z++){
@@ -305,16 +307,32 @@ public class Survey implements ModInitializer,CarpetExtension {
                 w.setBlock(new BlockPos(side*2,121,5),LANTERN.defaultBlockState(),3);
                 w.setBlock(new BlockPos(side*3,121,5),(side<0?BREWING_STAND:FLOWER_POT).defaultBlockState(),3);
             }
-            view(p,.5,120,.5,0,7);
+            compareMeter=Files.exists(Path.of("meter.now"));
+            if(compareMeter)w.setBlock(new BlockPos(0,120,0),STONE_SLAB.defaultBlockState(),3);
+            view(p,.5,compareMeter?120.5:120,.5,0,7);
             p.setGameMode(GameType.SURVIVAL);
             p.getInventory().clearContent();
             p.setItemSlot(EquipmentSlot.OFFHAND,Workshop.make("counter"));
-            p.getInventory().setItem(1,Workshop.make("antirad").copyWithCount(3));
+            if(!compareMeter)p.getInventory().setItem(1,Workshop.make("antirad").copyWithCount(3));
             reel=0;
             System.out.println("CLINIC ready");
         }
         if(!Files.exists(Path.of("start.now")))return;
         int age=reel++;
+        if(compareMeter){
+            // Keep the field constant between samples. The slab puts the
+            // observer precisely at the centre of the test zone.
+            int index=Math.min(RATES.length-1,age/140);
+            double rate=RATES[index];
+            state.zones.clear();
+            if(rate>0){
+                long decay=Math.round(Effects.LIFE*(1-rate/360));
+                state.zones.add(new Zone(new Point(p.blockPosition()),w.getGameTime()+1-decay,3));
+            }
+            if(age%140==0)System.out.println("METER "+age+" target="+rate);
+            if(age==140*RATES.length+10)System.out.println("CLINIC end meter");
+            return;
+        }
         if(age==80)state.zones.add(new Zone(new Point(p.blockPosition()),w.getGameTime()-1600,3));
         if(age==1520){state.zones.clear();hold(p,"antirad");}
         var dose=state.dose.getOrDefault(p.getUUID(),0.);

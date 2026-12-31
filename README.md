@@ -20,11 +20,11 @@ For the optional client, launch Minecraft 26.4.1 once and set `MINECRAFT_HOME` t
 
 ### Workshop textures, Geiger clicks and heartbeat
 
-Use server mod 0.4.20 or newer for the new sounds. Add these lines to `server.properties`, restart and accept the pack when joining. No client mod is needed. If you already serve a pack, merge the assets and use your own ZIP URL and SHA-1.
+Use server mod 0.4.21 or newer for the new sounds. Add these lines to `server.properties`, restart and accept the pack when joining. No client mod is needed. If you already serve a pack, merge the assets and use your own ZIP URL and SHA-1.
 
 ```properties
-resource-pack=https://raw.githubusercontent.com/justcallmekoko/DoomsdayFoundry/f6ddf609ba349c976192426ff424d94c51e7d5cd/packs/foundry.zip
-resource-pack-sha1=05a9248ce699a426403547aef6af8e2fb7c1dbe7
+resource-pack=https://raw.githubusercontent.com/justcallmekoko/DoomsdayFoundry/1f2cc62d3192bad729828e1a838ef2e5d8530e67/packs/foundry.zip
+resource-pack-sha1=ac3c96c6abcba819642fd7d52462814d161301d3
 ```
 
 Add `require-resource-pack=true` to enable the worn hazmat suit. This requires everyone to accept the pack to join. With an optional pack, the suit has custom inventory icons and looks like leather when worn.

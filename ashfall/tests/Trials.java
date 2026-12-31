@@ -699,9 +699,22 @@ public class Trials implements ModInitializer,CarpetExtension {
         block(home.east(2),Blocks.WATER);
         check(run(p,"scan water")==1,"water sample");
         block(home.east(2),Blocks.AIR);
-        check(Effects.clickChance(0)==.01,"rare background clicks");
-        check(Effects.clickChance(.9)>Effects.clickChance(.1),"counter tempo rises with radiation");
-        check(Effects.clickChance(1)==.65,"peak rate still allows gaps");
+        var meterRandom=net.minecraft.util.RandomSource.create(421);
+        double previous=-1;
+        for(double rate:new double[]{0,.1,1,10,50,150,300,360}){
+            int sum=0,lowest=8,highest=0;
+            for(int i=0;i<20000;i++){
+                int n=Effects.clicks(rate/360,meterRandom);
+                lowest=Math.min(lowest,n);
+                highest=Math.max(highest,n);
+                sum+=n;
+            }
+            double cps=sum/1000.;
+            check(lowest==0&&highest<=8&&cps>previous,"variable clicks at "+rate+" Sv/h: "+cps);
+            if(rate==0)check(cps<.4,"sparse background");
+            if(rate==300)check(cps>80&&cps<95,"dense Geiger crackle");
+            previous=cps;
+        }
         for(int i=0;i<5;i++){
             double dose=Effects.uptake(1,i,false);
             check(dose>0&&dose>=(i==0?1:.19)&&Effects.uptake(1,i,true)>dose,"water and suit "+i);

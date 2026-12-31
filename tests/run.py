@@ -25,6 +25,10 @@ before = set(reports.glob("visual-*"))
 run("ashfall/client/playtest.py", ASH_SCENE="sickness", ASH_FULL="10")
 [clinic] = set(reports.glob("visual-*")) - before
 run("ashfall/client/recovery.py", clinic)
+before = set(reports.glob("visual-*"))
+run("ashfall/client/playtest.py", ASH_SCENE="meter", ASH_FULL="10")
+[meter] = set(reports.glob("visual-*")) - before
+run("ashfall/client/recovery.py", meter)
 for scene in ("single", "low"):
     run("ashfall/client/playtest.py", ASH_SCENE=scene, ASH_FULL="20")
 run("ashfall/client/playtest.py", ASH_SCENE="ridge", ASH_FULL="8",

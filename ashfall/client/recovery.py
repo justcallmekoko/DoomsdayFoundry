@@ -16,15 +16,19 @@ stages=[]
 for t,s,h in timeline:
     assert h==(12 if s==5 else 16 if s==4 else 20),(t,s,h)
     if not stages or stages[-1]!=s:stages.append(s)
-assert stages==[0,1,2,3,4,5,4,0],stages
-assert 'CLINIC end dose=0.0 max=20.0 bottles=3' in server
+meter="CLINIC end meter" in server
+duration=56 if meter else 103
+if not meter:
+    assert stages==[0,1,2,3,4,5,4,0],stages
+    assert 'CLINIC end dose=0.0 max=20.0 bottles=3' in server
 assert 'Unknown sound event: ashfall' not in client
 frames={int(p.stem.split('-')[1]):p for p in (d/'frames').glob('take-*.png')}
 keys=sorted(frames)
-assert keys[0]==0 and keys[-1]>=2040 and max(b-a for a,b in zip(keys,keys[1:]))<=10
+assert keys[0]==0 and keys[-1]>=duration*20-1 and max(b-a for a,b in zip(keys,keys[1:]))<=10
 # Check the visible icon independently of the synchronized health attribute.
 
-for stage,rgb in [(1,[255,219,64]),(4,[255,146,42]),(5,[255,83,66])]:
+icons=[] if meter else [(1,[255,219,64]),(4,[255,146,42]),(5,[255,83,66])]
+for stage,rgb in icons:
     sample=next(t for t,s,h in timeline if s==stage)+10
     with Image.open(frames[keys[bisect.bisect_left(keys,sample)]]) as im:
         row=np.asarray(im.convert('RGB'))[81:153,940:].astype(int)
@@ -35,7 +39,9 @@ def audio(path):
     return np.frombuffer(raw,dtype='<f4')
 
 recording=audio(d/'game.wav')
-for cue in ['pulse','pulse_fast',*('geiger_'+str(i) for i in range(6))]:
+clicks=['geiger_'+str(i) for i in range(6)]
+cues=clicks if meter else ['pulse','pulse_fast',*clicks]
+for cue in cues:
     sound=audio(Path(__file__).resolve().parents[1]/'sounds'/(cue+'.ogg'))
     peak=correlate(recording,sound,'valid').max()/np.dot(sound,sound)
     assert peak>.045, ('Missing sound',cue,peak)
@@ -55,6 +61,23 @@ notes=[
     (84,91,'Treatment   /   2 of 3','The sickness icon clears below 800 mSv.'),
     (92,97,'Treatment   /   3 of 3','The last drink clears the remaining dose.'),
     (98,103,'Recovery','Ten hearts available. Three empty bottles.')]
+if meter:
+    from scipy.signal import butter, sosfilt, find_peaks
+    rates=[0,.1,1,10,50,150,300,0]
+    assert [float(v) for v in re.findall(r'METER [0-9]+ target=([0-9.]+)',server)][:8]==rates
+    offset=int((d/'audio-start.txt').read_text())//32
+    band=sosfilt(butter(3,1900,btype='highpass',fs=12000,output='sos'),recording[offset:])
+    counts=[]
+    notes=[]
+    for i,(r,avg) in enumerate(zip(rates,[.2,1.8,5.3,16,36,62,86,.2])):
+        a=i*7
+        part=band[(a+1)*12000:(a+6)*12000]
+        peaks=find_peaks(abs(part),height=.035,distance=50)[0]
+        counts.append(len(peaks)/5)
+        label='Background' if not r else '100 mSv/h' if r<1 else f'{r} Sv/h'
+        notes.append((a,a+7,label,f'Geiger counter   /   {avg:g} clicks per second on average'))
+    print('Detected transients per second',counts)
+    assert counts[6]>4*counts[2] and counts[6]>45 and counts[7]<3
 ass="""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1280
@@ -72,11 +95,11 @@ for a,b,title,body in notes:
 (d/'clinic.ass').write_text(ass)
 # The wave writer stores two 32-bit floats per sample at 48 kHz.
 offset=int((d/'audio-start.txt').read_text())/(48000*8)
-output=d.parent/'DoomsdayFoundry-0.4.20-Recovery.mp4'
+output=d.parent/('DoomsdayFoundry-0.4.21-Geiger.mp4' if meter else 'DoomsdayFoundry-0.4.21-Recovery.mp4')
 proc=subprocess.Popen(['ffmpeg','-v','error','-y','-f','image2pipe','-framerate','20','-vcodec','png','-i','-',
-    '-ss',str(offset),'-i','game.wav','-t','103','-vf','ass=clinic.ass','-c:v','libx264','-preset','fast',
+    '-ss',str(offset),'-i','game.wav','-t',str(duration),'-vf','ass=clinic.ass','-c:v','libx264','-preset','fast',
     '-crf','17','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart',output],stdin=subprocess.PIPE,cwd=d)
-for i in range(2060):
+for i in range(duration*20):
     proc.stdin.write(frames[keys[bisect.bisect_right(keys,i)-1]].read_bytes())
 proc.stdin.close()
 assert proc.wait()==0
