@@ -218,7 +218,11 @@ def check_ridge(report,log):
             ground=ImageStat.Stat(gray.crop((600,587,680,667))).mean[0]
             return sky,rock,gray.crop((400,80,880,330)).getextrema()[1],ground
     day=exposure_sample(-20)
-    flash=exposure_sample(1)
+    # Tick zero can still be the frame before the packet. If tick one was
+    # dropped, compare the first captured post-impact frame within 200 ms.
+    first=min(k for k in frames if k>0)
+    assert first<=4, ('Missing opening frames',first)
+    flash=exposure_sample(first)
     closed=exposure_sample(50)
     recovered=exposure_sample(450)
     assert flash[0]>day[0]+35, ('Missing opening flash',flash)
