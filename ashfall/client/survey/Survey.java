@@ -343,9 +343,65 @@ public class Survey implements ModInitializer,CarpetExtension {
         if(age%20==0)System.out.println("CLINIC "+age+" dose="+dose+" max="+p.getMaxHealth()+" health="+p.getHealth());
         if(age==2070)System.out.println("CLINIC end dose="+dose+" max="+p.getMaxHealth()+" bottles="+p.getInventory().countItem(Items.GLASS_BOTTLE));
     }
+    Scour testSweep;
+    int take,frame;
+    void buildings(ServerLevel w){
+        if(Files.exists(Path.of("reset"+take))){
+            // Restore the full area visited by the previous nearby sweep.
+            for(int x=-96;x<=96;x++)for(int z=-96;z<=48;z++){
+                for(int y=57;y<=71;y++){
+                    var b=y<64?DIRT:y==64?GRASS_BLOCK:AIR;
+                    if(y==64&&(Math.abs(x)%12==6||z==7||z==-7))b=GRAVEL;
+                    var pos=new BlockPos(x,y,z);
+                    if(!w.getBlockState(pos).is(b))w.setBlock(pos,b.defaultBlockState(),2);
+                }
+            }
+            for(int i=0;i<3;i++){
+                var wall=List.of(OAK_PLANKS,STONE_BRICKS,IRON_BLOCK).get(i);
+                for(int x=-4;x<=4;x++)for(int z=-4;z<=4;z++)for(int y=1;y<=6;y++){
+                    int r=Math.max(Math.abs(x),Math.abs(z));
+                    var b=AIR;
+                    if(y==6)b=wall;
+                    else if(r==3){
+                        b=wall;
+                        if(y==2||y==3){
+                            if(Math.abs(z)==3&&Math.abs(x)==2||Math.abs(x)==3&&Math.abs(z)<2)b=GLASS;
+                        }
+                        if(z==3&&x==0&&y<4)b=AIR;
+                    }
+                    if(b!=AIR)w.setBlock(new BlockPos(12-i*12+x,64+y,z),b.defaultBlockState(),2);
+                }
+            }
+            System.out.println("BUILT "+take);
+            take++;
+            frame=0;
+            testSweep=null;
+        }
+        if(take==0||!Files.exists(Path.of("wave"+take)))return;
+        int distance=take==3?40:80;
+        var at=new Point(0,70,-distance);
+        if(frame==0){
+            if(take==4)new Blast(at,60).strike(w);
+            else testSweep=Scour.terrain(at,Charge.of(60),w.getGameTime());
+        }
+        // Rehearse just the surface front at 1/12 speed for the close-ups.
+        if(testSweep!=null&&frame<240)testSweep.nearby(w,distance-18+frame/6.,System.nanoTime()+16000000L);
+        if(frame%20==0&&frame<=300){
+            var counts=new ArrayList<Integer>();
+            for(int x:new int[]{12,0,-12}){
+                int n=0;
+                for(var q:BlockPos.betweenClosed(x-4,65,-4,x+4,70,4))
+                    if(!w.getBlockState(q).isAir()&&!w.getBlockState(q).is(FIRE))n++;
+                counts.add(n);
+            }
+            System.out.println("WALLS "+take+" "+frame+" "+counts);
+        }
+        frame++;
+    }
     public void onTick(MinecraftServer s){
         var w=s.overworld();
         if(w.players().isEmpty()||state==null)return;
+        if(Files.exists(Path.of("structures.now"))){buildings(w);return;}
         if(Files.exists(Path.of("sickness.now"))){clinic(w,w.players().getFirst());return;}
         if(Files.exists(Path.of("ridge.now")))ridge(w,w.players().getFirst());
         if(Files.exists(Path.of("workshop.now"))){workshop(w,w.players().getFirst());return;}

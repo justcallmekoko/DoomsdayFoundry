@@ -40,7 +40,8 @@ if wind:
     assert charge==200
     flags+=['-Dfx.movie=true']
     os.environ['ASH_WIDE']='1'
-survey=scene=='survey'
+structures=scene=='structures'
+survey=scene=='survey' or structures
 if survey: flags+=['-Dfx.movie=true','-Dfx.survey=true']
 flags.append(f'-Dfx.length={880 if ridge else life+1050 if backlog else 230 if control else life+245 if outside else 980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
 report=out/time.strftime(('ridge-' if ridge else 'backlog-' if backlog else 'visual-')+'%Y%m%d-%H%M%S')
@@ -92,6 +93,10 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
         port=sock.getsockname()[1]
     (lab/'server.properties').write_text(f'server-ip=127.0.0.1\nserver-port={port}\nlevel-seed=24680\nonline-mode=false\nwhite-list=false\nview-distance={full}\nsimulation-distance=3\nspawn-protection=0\ngamemode=creative\ndifficulty=peaceful\n')
     (client/'options.txt').write_text(f'tutorialStep:none\nonboardAccessibility:false\njoinedFirstServer:true\npauseOnLostFocus:false\nrenderClouds:false\nrenderDistance:{full}\nmaxFps:60\nenableVsync:false\nsoundCategory_master:0.0\n')
+    if structures:
+        layers=[dict(block='minecraft:'+b,height=h) for b,h in [('bedrock',1),('stone',112),('dirt',15),('grass_block',1)]]
+        with (lab/'server.properties').open('a') as f:
+            f.write('level-type=minecraft:flat\ngenerator-settings='+json.dumps(dict(layers=layers,biome='minecraft:plains',structure_overrides=[]))+'\n')
     if packed:
         from pack_server import offer
         if catalog or sickness:
@@ -101,7 +106,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
         # Minimum vanilla field of view, 30 degrees.
         with (client/'options.txt').open('a') as f:f.write('fov:-1.0\n')
     audio_env=dict(ALSOFT_DRIVERS='null')
-    if sickness:
+    if sickness or structures:
         with (client/'options.txt').open('a') as f:
             f.write('guiScale:3\nsoundCategory_master:0.85\nsoundCategory_music:0.0\nchatVisibility:2\n')
         config=client/'audio.ini'
@@ -219,6 +224,9 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 x,y,z=map(int,re.search(r'CAVE (-?\d+) (-?\d+) (-?\d+)',(report/'server.log').read_text(errors='replace')).groups())
                 send(f'tp @a {x-.5} {y-1} {z-2.25} 0 2')
                 if game.wait(timeout=60):raise RuntimeError('gallery failed')
+            elif structures:
+                from buildings import capture
+                capture(lab,client,report,server,game,waitfor)
             elif survey:
                 from survey_run import film
                 film(lab,client,report,server,game,waitfor,charge,life)
@@ -309,6 +317,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                     shutil.copy(config,report/('client.toml' if side==client else 'server.toml'))
             if (client/'screenshots').exists():shutil.copytree(client/'screenshots',report/'frames')
             if (client/'logs/latest.log').exists():shutil.copy(client/'logs/latest.log',report/'latest.log')
+    if structures:sys.exit(0)
     if sickness:
         host.shutdown()
         host.server_close()
