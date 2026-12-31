@@ -241,6 +241,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         p.setHealth(hp);
         state.dose.put(pilot,120.);
         Sickness.sync(p,120);
+        check(Sickness.reading(p).equals("Dose 12.000 Sv"),"legacy maximum dose in sieverts");
         new ItemStack(Items.HONEY_BOTTLE).finishUsingItem(w,p);
         check(state.dose.get(pilot)==120,"ordinary honey cannot treat exposure");
         var cooldowns=p.getCooldowns();
@@ -259,6 +260,7 @@ public class Trials implements ModInitializer,CarpetExtension {
             }
             check(p.getMaxHealth()==hp-(i==1?8:i==2?4:0),"health cap after dose "+i);
             check(p.getHealth()==hp-8,"treatment never damages or heals current hearts "+i);
+            if(i==1)check(Sickness.reading(p).equals("Dose 9.000 Sv"),"medicine reduces displayed dose by 3 Sv");
             check(bottle.getCount()==4-i,"one drink consumed");
             check(state.dose.getOrDefault(pilot,0.)==120-30*i,"severe exposure after dose "+i);
             for(int t=0;t<99;t++)cooldowns.tick();
@@ -279,12 +281,25 @@ public class Trials implements ModInitializer,CarpetExtension {
     void testBoundary(){
         long now=w.getGameTime();
         int radius=Charge.of(3).fallout;
+        check(Sickness.rate(0).equals("0 µSv/h"),"clean field reading");
+        check(Sickness.rate(1).equals("360.000 Sv/h"),"peak unshielded rate");
+        check(Sickness.rate(.5).equals("180.000 Sv/h"),"half strength rate");
+        check(Sickness.rate(1./360000).equals("1.00 mSv/h"),"millisievert rate");
+        check(Sickness.rate(1./360000000).equals("1.00 µSv/h"),"microsievert rate");
+        check(Sickness.rate(.999999/360000).equals("1.00 mSv/h"),"round up to millisieverts");
+        check(Sickness.rate(999.999/360000).equals("1.000 Sv/h"),"round up to sieverts");
+        check(Sickness.rate(1e-14).equals("<0.01 µSv/h"),"positive field below precision");
+        state.dose.put(pilot,Effects.uptake(.5,0,false));
+        check(Sickness.reading(p).equals("Dose 50.00 mSv"),"one second at 180 Sv/h");
+        state.dose.put(pilot,Effects.uptake(.5,4,false));
+        check(Sickness.reading(p).equals("Dose 10.00 mSv"),"suit reduces personal reading");
+        state.dose.remove(pilot);
         var safe=p.position();
         for(var hand:List.of(EquipmentSlot.MAINHAND,EquipmentSlot.OFFHAND)){
             var held=p.getItemBySlot(hand);
             p.setItemSlot(hand,make("counter"));
             check(Effects.holdingCounter(p),"counter active in "+hand);
-            check(has(p,"counter")&&Sickness.reading(p).equals("Dose 0.0 / 120"),"shared counter and dose meter in "+hand);
+            check(has(p,"counter")&&Sickness.reading(p).equals("Dose 0 µSv"),"shared counter and dose meter in "+hand);
             p.setItemSlot(hand,held);
         }
         check(!Effects.holdingCounter(p),"no automatic radiation readings");

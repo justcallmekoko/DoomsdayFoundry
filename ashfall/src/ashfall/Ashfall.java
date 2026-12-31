@@ -254,7 +254,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
                 if(id.equals("water")){
                     if(!has(p,"counter"))return reply(p,"Carry a counter.",false);
                     var water=near(p,WATER);
-                    return reply(p,water==null?"No water nearby.":"Water • "+Math.round(100*Effects.field(Vec3.atCenterOf(water),w.getGameTime()))+"% contamination",water!=null);
+                    return reply(p,water==null?"No water nearby.":"Dose rate at water • "+Sickness.rate(Effects.field(Vec3.atCenterOf(water),w.getGameTime())),water!=null);
                 }
                 return scan(p,id);
             case "salvage":case "launch":return launch(p,a);

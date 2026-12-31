@@ -52,7 +52,7 @@ notes=[
     (72,76,'Critical exposure','Six hearts remain. The heartbeat speeds up.'),
     (76,81,'Treatment   /   1 of 3','The test field is off. Local radiation drops to zero.'),
     (81,84,'Eight hearts','Medicine restores capacity. Health regenerates separately.'),
-    (84,91,'Treatment   /   2 of 3','The sickness icon clears below eight points.'),
+    (84,91,'Treatment   /   2 of 3','The sickness icon clears below 800 mSv.'),
     (92,97,'Treatment   /   3 of 3','The last drink clears the remaining dose.'),
     (98,103,'Recovery','Ten hearts available. Three empty bottles.')]
 ass="""[Script Info]
@@ -72,7 +72,7 @@ for a,b,title,body in notes:
 (d/'clinic.ass').write_text(ass)
 # The wave writer stores two 32-bit floats per sample at 48 kHz.
 offset=int((d/'audio-start.txt').read_text())/(48000*8)
-output=d.parent/'DoomsdayFoundry-0.4.18-Recovery.mp4'
+output=d.parent/'DoomsdayFoundry-0.4.19-Recovery.mp4'
 proc=subprocess.Popen(['ffmpeg','-v','error','-y','-f','image2pipe','-framerate','20','-vcodec','png','-i','-',
     '-ss',str(offset),'-i','game.wav','-t','103','-vf','ass=clinic.ass','-c:v','libx264','-preset','fast',
     '-crf','17','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart',output],stdin=subprocess.PIPE,cwd=d)

@@ -239,7 +239,7 @@ final class Effects {
                 if(t%interval(r)==0)w.playSound(null,p.blockPosition(),SoundEvents.STONE_BUTTON_CLICK_ON,SoundSource.PLAYERS,.45f,1.9f);
                 if(t%20==5){
                     String water=r>0&&p.isInWater()?" §cWater contaminated":"";
-                    p.sendOverlayMessage(Component.literal("§a☢ Local "+Math.round(100*r)+"%   §e"+Sickness.reading(p)+water));
+                    p.sendOverlayMessage(Component.literal("§a☢ Local "+Sickness.rate(r)+"   §e"+Sickness.reading(p)+water));
                 }
             }
             if(t%20==0)Sickness.update(p,r,t);

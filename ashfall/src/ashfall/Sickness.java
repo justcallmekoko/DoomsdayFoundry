@@ -16,8 +16,24 @@ final class Sickness {
         for(int i=1;i<markers.length;i++)markers[i]=Identifier.fromNamespaceAndPath("ashfall","sickness_"+i);
     }
     static int stage(double d){return d>65?5:d>=35?4:d>=24?3:d>=16?2:d>=8?1:0;}
+    // Keep the original save scale. At 20 TPS each unprotected, dry field
+    // sample adds one second of the local rate to the player's dose.
+    static final double MSV_PER_POINT=100;
+    private static String format(double mSv){
+        if(mSv<=0)return "0 µSv";
+        if(mSv<.00001)return "<0.01 µSv";
+        // Promote a rounded 1000 to the next prefix, even just below a boundary.
+        long microHundredths=Math.round(mSv*100_000);
+        if(microHundredths<100_000)return String.format(java.util.Locale.ROOT,"%.2f µSv",microHundredths/100.);
+        long milliHundredths=Math.round(mSv*100);
+        if(milliHundredths<100_000)return String.format(java.util.Locale.ROOT,"%.2f mSv",milliHundredths/100.);
+        return String.format(java.util.Locale.ROOT,"%.3f Sv",mSv/1000);
+    }
+    static String rate(double field){
+        return format(field*MSV_PER_POINT*3600)+"/h";
+    }
     static String reading(ServerPlayer p){
-        return "Dose "+Math.round(state.dose.getOrDefault(p.getUUID(),0.)*10)/10.+" / 120";
+        return "Dose "+format(state.dose.getOrDefault(p.getUUID(),0.)*MSV_PER_POINT);
     }
     static void sync(ServerPlayer p,double dose){
         int level=p.isCreative()||p.isSpectator()?0:stage(dose);
