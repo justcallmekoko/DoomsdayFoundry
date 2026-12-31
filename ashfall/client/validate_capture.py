@@ -215,14 +215,23 @@ def check_ridge(report,log):
             gray=f.convert("L")
             sky=ImageStat.Stat(gray.crop((8,8,140,85))).mean[0]
             rock=ImageStat.Stat(gray.crop((590,340,690,415))).mean[0]
-            return sky,rock,gray.crop((400,80,880,330)).getextrema()[1]
+            ground=ImageStat.Stat(gray.crop((600,587,680,667))).mean[0]
+            return sky,rock,gray.crop((400,80,880,330)).getextrema()[1],ground
     day=exposure_sample(-20)
     flash=exposure_sample(1)
     closed=exposure_sample(50)
     recovered=exposure_sample(450)
     assert flash[0]>day[0]+35, ('Missing opening flash',flash)
-    assert closed[1]<day[1]*.55 and closed[0]<day[0]*.7, ('Missing silhouettes',closed)
-    assert closed[2]>240 and recovered[0]>day[0]*.9, ('Lost highlights or recovery',closed,recovered)
-    print('Exposure (sky, rock, peak)',day,flash,closed,recovered)
+    assert closed[1]<day[1]*.55 and closed[3]<day[3]*.55, ('Missing silhouettes',closed)
+    assert closed[2]>240 and recovered[0]>day[0]*.9 and recovered[3]>closed[3]*1.8, ('Lost highlights or recovery',closed,recovered)
+    # A single white pixel misses loss of brightness across the halo.
+    # Sample an open patch beside the ridge while the foreground is dark.
+    for age in (50,90,125):
+        k=min(frames,key=lambda t:abs(t-age))
+        assert abs(k-age)<=4
+        with Image.open(frames[k]) as f:
+            glow=ImageStat.Stat(f.crop((830,325,870,365)).convert('L')).mean[0]
+        assert glow>243, ('Dim halo',k,glow)
+    print('Exposure (sky, rock, peak, ground)',day,flash,closed,recovered)
     print('Ridge',len(rays),'samples, median error',round(statistics.median(errors),2),
           'max',round(max(errors),2),'first transition',swaps[0])

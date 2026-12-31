@@ -25,7 +25,7 @@ class Capture:
             return frame.convert('RGB').resize((960, 540), Image.Resampling.BILINEAR)
 
 
-def main(before, after, output, exposure=False):
+def main(before, after, output, exposure=False, halo=False):
     captures = [Capture(before), Capture(after)]
     title = ImageFont.truetype('segoeuib.ttf', 27)
     mono = ImageFont.truetype('consolab.ttf', 22)
@@ -36,6 +36,8 @@ def main(before, after, output, exposure=False):
     draw = ImageDraw.Draw(header)
     labels = [('0.4.9', 'Fixed exposure'), ('0.4.10', 'Automatic exposure')] if exposure else [
         ('0.4.8', 'Estimated ground'), ('0.4.9', 'Distant Horizons depth')]
+    if halo:
+        labels = [('0.4.9', 'Original light'), ('0.4.11', 'Original light + darker surroundings')]
     for x, (version, label), color in zip((0, 960), labels, ('#ffc68a', mint)):
         draw.text((x+28, 30), version, color, mono, anchor='lm')
         draw.text((x+124, 29), label, white, title, anchor='lm')
@@ -68,5 +70,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('before', 'after', 'output'):
         parser.add_argument(name, type=Path)
-    parser.add_argument('--exposure', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--exposure', action='store_true')
+    mode.add_argument('--halo', action='store_true')
     main(**vars(parser.parse_args()))

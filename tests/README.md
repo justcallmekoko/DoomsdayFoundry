@@ -82,4 +82,4 @@ Run `python ashfall/client/playtest.py` with `ASH_SCENE=ridge`, `ASH_FULL=8`, `A
 
 Run `python ashfall/client/ridge_film.py <before-directory> <after-directory> <output.mp4>` with FFmpeg, Segoe UI and Consolas installed to compare two captures. The video contains an intense flash.
 
-Add `--exposure` to the ridge film command for the 0.4.9 and 0.4.10 comparison. Run `python ashfall/client/build.py --test` to check flash timing, viewing angle, recovery and frame rate independence.
+Add `--exposure` to the ridge film command for the 0.4.9 and 0.4.10 comparison. Use `--halo` for the original 0.4.9 lighting against 0.4.11. Run `python ashfall/client/build.py --test` to check flash timing, viewing angle, recovery and frame rate independence.

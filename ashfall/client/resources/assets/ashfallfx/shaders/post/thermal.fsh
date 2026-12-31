@@ -233,6 +233,10 @@ void main(){
     }
     if(visibility.w<.5){fragColor=vec4(sqrt(groundColor),1.);return;}
     vec3 rgb=groundColor;
+    // Only the surroundings adapt. Carry the original emission and glare
+    // through the pass independently of surface shading.
+    vec3 emission=vec3(0);
+    float halo=0.;
     float glare=0.;
     for(int i=0;i<3;i++){
         if(float(i)>=visibility.w)break;
@@ -340,7 +344,8 @@ void main(){
                 strength*=mix(haze,smoothstep(-4.,0.,depthGap),localDepth);
                 vec2 refractUV=clamp(uv+delta*strength*.046*settings.x,vec2(0.),vec2(1.));
                 vec3 displaced=textureLod(SceneSampler,refractUV,0.).rgb;
-                rgb+=displaced*displaced-scene*scene+strength*vec3(.08,.064,.052);
+                vec3 shift=displaced*displaced-scene*scene;
+                rgb+=shift+strength*vec3(.08,.064,.052);
             }
             float aim=exp(-3.6*dot(delta,delta));
             float v=length(uv-.5);
@@ -350,11 +355,20 @@ void main(){
             glare=max(glare,exposure*(.52+.97*radial)*(1.-.88*v));
             float openRay=mix(haze,smoothstep(-26.,0.,depthGap),localDepth);
             if(horizon.x>0.&&hit)openRay=smoothstep(-4.,0.,depthGap);
-            rgb+=settings.x*pulse*radial*vec3(2.,1.5,.8)*reach*mix(.06,1.,openRay);
+            vec3 flashLight=settings.x*pulse*radial*vec3(2.,1.5,.8)*reach*mix(.06,1.,openRay);
+            rgb+=flashLight;
+            emission+=flashLight;
+            // Use angular distance rather than surface brightness. Sparks
+            // and bright terrain should never change the outline of the glow.
+            float radius=.13+22.*scale/dist;
+            halo=max(halo,visibility[i]*openRay*smoothstep(.01,.42,facing)
+                *(1.-smoothstep(radius*.82,radius*1.6,angle))*(1.-smoothstep(3.,10.,t)));
         }
         if(t>=45.)continue;
         vec4 cloud=volume(rd,center/scale,t,limit/scale,j,altitude[i]/scale,phase[i],hit?1.:0.);
-        rgb=rgb*(1.-cloud.a)+mix(min(cloud.rgb,vec3(.68)),cloud.rgb,settings.x);
+        vec3 cloudLight=mix(min(cloud.rgb,vec3(.68)),cloud.rgb,settings.x);
+        emission=emission*(1.-cloud.a)+cloudLight;
+        rgb=rgb*(1.-cloud.a)+cloudLight;
         // Project a low horizontal veil, a broad rising column and a white-hot core.
         // Preserve near silhouettes and the contrast of the rolling outer cap.
         if(facing>.01&&t<15.){
@@ -371,18 +385,15 @@ void main(){
                 smoothstep(-4.,0.,depthGap):mix(.06,1.,clear));
             float spill=heatBase*reach*direct*settings.x*smoothstep(.01,.42,facing);
             vec3 tint=mix(vec3(1.,.29,.065),vec3(1.,.81,.52),exp(-t*.95));
-            rgb+=spill*tint*(3.2*skirt+1.65*shaft)*(1.-.52*cloud.a);
-            rgb+=spill*vec3(1.,.68,.32)*core*6.;
-            rgb+=settings.x*direct*reach*heatBase*vec3(.26,.105,.025)*exp(-length(cross(rd,center/dist))*2.);
+            vec3 glow=spill*tint*(3.2*skirt+1.65*shaft)*(1.-.52*cloud.a);
+            glow+=spill*vec3(1.,.68,.32)*core*6.;
+            glow+=settings.x*direct*reach*heatBase*vec3(.26,.105,.025)*exp(-length(cross(rd,center/dist))*2.);
+            emission+=glow;
+            rgb+=glow;
         }
     }
-    // Close the aperture after the first flash. Preserve the white-hot core
-    // above the display range while sky, terrain and scattered glare dim.
-    rgb=max(vec3(0),rgb);
-    float transmissionEV=exp2(-terrain.w*settings.x);
-    float hot=smoothstep(1.,5.,max(rgb.r,max(rgb.g,rgb.b)));
-    rgb*=mix(transmissionEV,1.,hot);
-    glare*=sqrt(transmissionEV);
+    float loss=(1.-exp2(-terrain.w*settings.x))*(1.-halo);
+    rgb=max(vec3(0),rgb-loss*max(rgb-emission,vec3(0)));
     vec3 bright=max(rgb-.58,vec3(0));
     vec3 outColor=sqrt(min(rgb,vec3(.58))+.42*(1.-exp(-bright*2.38)));
     outColor=mix(outColor,vec3(1.,.985,.91),settings.x*(1.-exp(-2.3*glare)));
