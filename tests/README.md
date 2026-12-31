@@ -114,4 +114,4 @@ The server suite compares four-block columns on dirt inside a 100-block test swe
 | 60 | 2 / 1 / 0 | 1 / 0 / 0 |
 | 92 | 0 / 0 / 0 | Outside sweep |
 
-The suite also checks that a gap under an iron wall allows collapse without damaging the obsidian below. A stone brick span survives over a room on a stone foundation above a cave. Cutting the span brings it down and leaves bedrock intact.
+The suite also checks that a gap under an iron wall allows collapse without damaging the obsidian below. A stone brick span survives over a room on a stone foundation above a cave. Cutting the span brings it down and leaves bedrock intact. At a chunk edge, the test checks that missing support data preserves the roof and leaves the neighboring chunk unloaded.
