@@ -1,0 +1,57 @@
+package ashfall;
+
+import net.minecraft.core.Holder;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.*;
+import net.minecraft.world.effect.*;
+import net.minecraft.world.entity.ai.attributes.*;
+import static ashfall.Ashfall.*;
+
+final class Sickness {
+    // Early symptoms sync with zero penalty through the vanilla attribute protocol.
+    private static final Identifier[] markers=new Identifier[6];
+    static {
+        for(int i=1;i<markers.length;i++)markers[i]=Identifier.fromNamespaceAndPath("ashfall","sickness_"+i);
+    }
+    static int stage(double d){return d>65?5:d>=35?4:d>=24?3:d>=16?2:d>=8?1:0;}
+    static String reading(ServerPlayer p){
+        return "Dose "+Math.round(state.dose.getOrDefault(p.getUUID(),0.)*10)/10.+" / 120";
+    }
+    static void sync(ServerPlayer p,double dose){
+        int level=p.isCreative()||p.isSpectator()?0:stage(dose);
+        var hp=p.getAttribute(Attributes.MAX_HEALTH);
+        // Remove the old penalty before applying the new one. Even a temporary
+        // overlap can clamp current health during recovery.
+        for(int i=1;i<markers.length;i++)if(i!=level)hp.removeModifier(markers[i]);
+        if(level!=0&&!hp.hasModifier(markers[level])){
+            hp.addTransientModifier(new AttributeModifier(markers[level],level==5?-8:level==4?-4:0,AttributeModifier.Operation.ADD_VALUE));
+            if(p.getHealth()>p.getMaxHealth())p.setHealth(p.getMaxHealth());
+        }
+    }
+    private static void sound(ServerPlayer p,String name,float volume){
+        var effect=SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("ashfall",name));
+        p.connection.send(new ClientboundSoundPacket(Holder.direct(effect),SoundSource.PLAYERS,
+            p.getX(),p.getY(),p.getZ(),volume,1,p.getRandom().nextLong()));
+    }
+    static void update(ServerPlayer p,double r,long t){
+        if(!p.isAlive()||p.isCreative()||p.isSpectator()){sync(p,0);return;}
+        var key=p.getUUID();
+        double before=state.dose.getOrDefault(key,0.);
+        double d=Math.clamp(before+(r>0?Effects.uptake(r,Effects.suit(p),p.isInWater()):-.35),0,120);
+        if(d==0)state.dose.remove(key);else state.dose.put(key,d);
+        if(d!=before)save();
+        sync(p,d);
+        int level=stage(d);
+        if(level==0)return;
+        p.addEffect(new MobEffectInstance(MobEffects.HUNGER,60,1));
+        if(level>=2)p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,60,0));
+        if(level>=3)p.addEffect(new MobEffectInstance(MobEffects.NAUSEA,140,0));
+        long second=t/20;
+        if(second%(level>=4?7:12)==1)sound(p,"cough",.65f);
+        if(level>=2&&second%(level>=4?2:3)==0)sound(p,"breath",.32f+.08f*level);
+        if(level>=3)sound(p,level>=4?"pulse_fast":"pulse",.22f+.1f*level);
+        if(level>=4&&t%60==0)p.hurtServer(p.level(),p.damageSources().magic(),level==5?4:1);
+    }
+}

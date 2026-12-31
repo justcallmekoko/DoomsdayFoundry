@@ -87,9 +87,11 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         if(dose==null)return;
         if(dose<=30)state.dose.remove(key);
         else state.dose.put(key,dose-30);
+        Sickness.sync(p,state.dose.getOrDefault(key,0.));
         save();
     }
     public static void died(ServerPlayer p){
+        Sickness.sync(p,0);
         if(state!=null&&state.dose.remove(p.getUUID())!=null)save();
     }
     public static void drain(){
@@ -148,6 +150,8 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         }
         if(t%20==0)changed|=state.zones.removeIf(z->t-z.born()>=Effects.LIFE);
         Effects.exposure(w,t);
+        if(t%20==0)for(var player:server.getPlayerList().getPlayers())
+            if(player.level()!=w)Sickness.update(player,0,t);
         if(changed||!state.blasts.isEmpty()||!state.zones.isEmpty()||!state.dose.isEmpty()||!state.lights.isEmpty())save();
     }
     public static boolean mine(ServerLevel w,ServerPlayer p,BlockPos q){
@@ -264,7 +268,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
                 save();
                 return reply(p,"Warhead armed here. Ten seconds!",true);
             }
-            case "status":return reply(p,"Dose "+Math.round(state.dose.getOrDefault(p.getUUID(),0.0))+" • suit pieces "+Effects.suit(p)+"/4",true);
+            case "status":return reply(p,(has(p,"counter")?Sickness.reading(p):"Carry a Geiger counter to check dose")+" • suit pieces "+Effects.suit(p)+"/4",true);
             default:return Guide.open(p);
         }
     }

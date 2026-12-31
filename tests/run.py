@@ -21,6 +21,10 @@ for scene, pack in (("gallery","1"), ("gallery","0"), ("catalog","1")):
     [report] = set(reports.glob("visual-*")) - before
     galleries.append(report)
 run("ashfall/client/check_gallery.py", *galleries)
+before = set(reports.glob("visual-*"))
+run("ashfall/client/playtest.py", ASH_SCENE="sickness", ASH_FULL="10")
+[clinic] = set(reports.glob("visual-*")) - before
+run("ashfall/client/recovery.py", clinic)
 for scene in ("single", "low"):
     run("ashfall/client/playtest.py", ASH_SCENE=scene, ASH_FULL="20")
 run("ashfall/client/playtest.py", ASH_SCENE="ridge", ASH_FULL="8",

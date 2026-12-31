@@ -46,7 +46,7 @@ final class Workshop {
         return switch(id){
             case "uranium"->"Raw uranium";
             case "antirad"->"Anti-radiation medicine";
-            case "counter"->"Geiger counter";
+            case "counter"->"Geiger counter + dosimeter";
             case "receiver"->"Early warning receiver";
             case "crystal"->"Uranium-235 • 1 kg";
             case "pad"->"Launch pad";
@@ -101,6 +101,8 @@ final class Workshop {
             if(name==null)continue;
             String old=name.getString();
             if(!old.startsWith("§bDoomsdayFoundry "))continue;
+            if(key.equals("counter")&&old.endsWith("Geiger counter"))
+                stack.set(DataComponents.CUSTOM_NAME,make(key).get(DataComponents.CUSTOM_NAME));
             if(key.equals("crystal")&&old.endsWith("Refined uranium crystal"))
                 stack.set(DataComponents.CUSTOM_NAME,make(key).get(DataComponents.CUSTOM_NAME));
             if(old.endsWith(" crystals")&&Set.of("warhead","missile","icbm","mirv").contains(key)){

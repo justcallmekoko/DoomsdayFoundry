@@ -12,6 +12,12 @@ Medicine checks cover crafting, interrupted use, bottle returns, cooldowns, heal
 
 The radiation boundary tests exercise the server movement handler, minecart entry, Geiger counter activation in either hand, absolute and relative teleports, partial and full suits, residual dose, emergency exits, overlapping zones and decay.
 
+## Sickness recording
+
+Use `ASH_SCENE=sickness` and `ASH_FULL=10` with `python ashfall/client/playtest.py`. The disposable Survival world uses Peaceful difficulty. The test adds a field around the player and removes it after 72 seconds of exposure. The client holds Use for three drinks with the combined meter in the offhand. OpenAL Soft records only game sound to the report directory with music disabled.
+
+Run `python ashfall/client/recovery.py <report-directory>` to verify stage changes, health caps, empty bottles and recovery, then render the annotated video. The pack includes the original sound files. Regenerate them with `python ashfall/symptom_sounds.py` using NumPy, SciPy and FFmpeg.
+
 ## Visual tests
 
 Use Windows x64 with a GPU and a local Minecraft install. Install Pillow, NumPy and SciPy for survey analysis and FFmpeg with libass for video. Run from the repository root. Use `python tests/run.py` to run the gameplay, normal, reduced effects and terrain survey checks together once the dependencies below are installed. The capture uses a temporary profile and a loopback server.

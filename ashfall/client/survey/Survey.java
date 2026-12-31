@@ -286,9 +286,45 @@ public class Survey implements ModInitializer,CarpetExtension {
         if(age>=120&&age<=680)view(p,.5,108+97*u,.5+172*u,0,-3+36*u);
         if(age%40==0)System.out.println("RIDGE age="+age+" z="+p.getZ()+" y="+p.getY());
     }
+    // A disposable observation shelter. Only the field is staged. The client
+    // holds Use for each drink and Survival applies normal dose and damage.
+    void clinic(ServerLevel w,ServerPlayer p){
+        if(reel<0){
+            for(int x=-6;x<=6;x++)for(int z=-4;z<=8;z++){
+                var q=new BlockPos(x,119,z);
+                w.setBlock(q,(Math.abs(x)==6||z==8?POLISHED_ANDESITE:DEEPSLATE_TILES).defaultBlockState(),2);
+                if(Math.abs(x)==6||z==8)w.setBlock(q.above(),IRON_BARS.defaultBlockState(),3);
+                if(Math.abs(x)==5&&z<=6){
+                    for(int y=1;y<=5;y++)w.setBlock(q.above(y),(z%3==0?STRIPPED_SPRUCE_LOG:TINTED_GLASS).defaultBlockState(),2);
+                }
+                if(z<=6)w.setBlock(q.above(6),SPRUCE_PLANKS.defaultBlockState(),2);
+            }
+            for(int side:new int[]{-1,1}){
+                for(int i=1;i<=5;i++)w.setBlock(new BlockPos(side*4,119+i,6),POLISHED_DEEPSLATE.defaultBlockState(),2);
+                for(int i=2;i<=4;i++)w.setBlock(new BlockPos(side*i,120,5),(i==2?BARREL:i==3?CRAFTING_TABLE:BLAST_FURNACE).defaultBlockState(),3);
+                w.setBlock(new BlockPos(side*2,121,5),LANTERN.defaultBlockState(),3);
+                w.setBlock(new BlockPos(side*3,121,5),(side<0?BREWING_STAND:FLOWER_POT).defaultBlockState(),3);
+            }
+            view(p,.5,120,.5,0,7);
+            p.setGameMode(GameType.SURVIVAL);
+            p.getInventory().clearContent();
+            p.setItemSlot(EquipmentSlot.OFFHAND,Workshop.make("counter"));
+            p.getInventory().setItem(1,Workshop.make("antirad").copyWithCount(3));
+            reel=0;
+            System.out.println("CLINIC ready");
+        }
+        if(!Files.exists(Path.of("start.now")))return;
+        int age=reel++;
+        if(age==80)state.zones.add(new Zone(new Point(p.blockPosition()),w.getGameTime()-1600,3));
+        if(age==1520){state.zones.clear();hold(p,"antirad");}
+        var dose=state.dose.getOrDefault(p.getUUID(),0.);
+        if(age%20==0)System.out.println("CLINIC "+age+" dose="+dose+" max="+p.getMaxHealth()+" health="+p.getHealth());
+        if(age==2070)System.out.println("CLINIC end dose="+dose+" max="+p.getMaxHealth()+" bottles="+p.getInventory().countItem(Items.GLASS_BOTTLE));
+    }
     public void onTick(MinecraftServer s){
         var w=s.overworld();
         if(w.players().isEmpty()||state==null)return;
+        if(Files.exists(Path.of("sickness.now"))){clinic(w,w.players().getFirst());return;}
         if(Files.exists(Path.of("ridge.now")))ridge(w,w.players().getFirst());
         if(Files.exists(Path.of("workshop.now"))){workshop(w,w.players().getFirst());return;}
         if(Files.exists(Path.of("catalog.now")))catalog(w);

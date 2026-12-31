@@ -237,17 +237,12 @@ final class Effects {
             }
             if(holdingCounter(p)){
                 if(t%interval(r)==0)w.playSound(null,p.blockPosition(),SoundEvents.STONE_BUTTON_CLICK_ON,SoundSource.PLAYERS,.45f,1.9f);
-                if(t%20==5)p.sendOverlayMessage(Component.literal("§a☢ "+Math.round(100*r)+"%"+(r>0&&p.isInWater()?" §cWater contaminated":"")));
+                if(t%20==5){
+                    String water=r>0&&p.isInWater()?" §cWater contaminated":"";
+                    p.sendOverlayMessage(Component.literal("§a☢ Local "+Math.round(100*r)+"%   §e"+Sickness.reading(p)+water));
+                }
             }
-            if(t%20!=0||!p.isAlive()||p.isCreative()||p.isSpectator())continue;
-            var key=p.getUUID();
-            double dose=Math.clamp(state.dose.getOrDefault(key,0.0)+(r>0?uptake(r,suit(p),p.isInWater()):-.35),0,120);
-            if(dose==0){state.dose.remove(key);continue;}
-            state.dose.put(key,dose);
-            if(dose>=8)p.addEffect(new MobEffectInstance(MobEffects.HUNGER,60,1));
-            if(dose>=16)p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,60,0));
-            if(dose>=24)p.addEffect(new MobEffectInstance(MobEffects.NAUSEA,140,0));
-            if(dose>=35&&t%60==0)p.hurtServer(w,w.damageSources().magic(),dose>65?4:1);
+            if(t%20==0)Sickness.update(p,r,t);
         }
     }
 }

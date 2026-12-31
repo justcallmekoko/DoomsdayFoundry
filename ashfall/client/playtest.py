@@ -12,11 +12,13 @@ if backlog:assert charge==200 and os.getenv('ASH_FULL','20')=='20'
 flags={"movie":["-Dfx.movie=true"],"low":["-Dashfall.low=true","-Dashfall.reduced=true"]}.get(scene,[])
 offset={'hurt':54,'clear':112}.get(scene,0)
 mobs=scene in ('mobs','side') or offset>0
+sickness=scene=='sickness'
+if sickness:flags+=['-Dfx.movie=true','-Dfx.survey=true','-Dfx.sickness=true']
 workshop=scene=='workshop'
 if workshop:flags+=['-Dfx.movie=true','-Dfx.survey=true']
 catalog=scene=='catalog' or workshop
 gallery=scene=='gallery' or catalog
-packed=workshop or (gallery and os.getenv('ASH_PACK')=='1')
+packed=sickness or workshop or (gallery and os.getenv('ASH_PACK')=='1')
 telephoto=scene=='telephoto'
 control=scene=='shadow_control'
 outside=scene=='outside' or telephoto or control
@@ -53,7 +55,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     if (base/'.fabric/server').is_dir():shutil.copytree(base/'.fabric/server',lab/'.fabric/server')
     for f in ('server.jar','launcher.jar','mods/carpet.jar','eula.txt'):shutil.copy(base/f,lab/f)
     shutil.copy(out/'ashfall.jar',lab/'mods')
-    if survey or forest or gallery or backlog or ridge:
+    if sickness or survey or forest or gallery or backlog or ridge:
         probe=lab/'survey'
         libs=[*jars,out/'ashfall.jar',base/'mods/carpet.jar']
         subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',os.pathsep.join(map(str,libs)),'-d',probe,here/'survey/Survey.java'],check=True)
@@ -91,15 +93,22 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     (client/'options.txt').write_text(f'tutorialStep:none\nonboardAccessibility:false\njoinedFirstServer:true\npauseOnLostFocus:false\nrenderClouds:false\nrenderDistance:{full}\nmaxFps:60\nenableVsync:false\nsoundCategory_master:0.0\n')
     if packed:
         from pack_server import offer
-        if catalog:
+        if catalog or sickness:
             with (lab/'server.properties').open('a') as f:f.write('require-resource-pack=true\n')
         host=offer(lab,client,port,out/'DoomsdayFoundry-resources.zip')
     if telephoto:
         # Minimum vanilla field of view, 30 degrees.
         with (client/'options.txt').open('a') as f:f.write('fov:-1.0\n')
+    audio_env=dict(ALSOFT_DRIVERS='null')
+    if sickness:
+        with (client/'options.txt').open('a') as f:
+            f.write('guiScale:3\nsoundCategory_master:0.85\nsoundCategory_music:0.0\nchatVisibility:2\n')
+        config=client/'audio.ini'
+        config.write_text('[general]\nfrequency=48000\nchannels=stereo\n[wave]\nfile='+str((report/'game.wav').as_posix())+'\n')
+        audio_env=dict(ALSOFT_DRIVERS='wave',ALSOFT_CONF=str(config))
     cp=os.pathsep.join(str(p) for p in jars if 'natives-' not in p.name or 'natives-windows.jar' in p.name)
     classes=lab/'classes'
-    subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',cp,'-d',classes,*(here/'tests').glob('*.java')],check=True)
+    subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',cp+os.pathsep+str(out/'ashfallfx.jar'),'-d',classes,*(here/'tests').glob('*.java')],check=True)
     with zipfile.ZipFile(out/'ashfallfx.jar') as source,zipfile.ZipFile(client/'mods/test.jar','w') as z:
         for f in source.namelist():
             if gallery and f not in ('fabric.mod.json','ashfallfx.mixins.json'):continue
@@ -140,10 +149,29 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 raise RuntimeError(msg)
             waitfor('Done (',60)
             args=['--version','26.4.1','--gameDir',client,'--assetsDir',mc/'assets','--assetIndex',manifest['assetIndex']['id'],'--username','FXObserver','--accessToken','0','--graphicsBackend',os.getenv('ASH_BACKEND','opengl'),'--width','1280','--height','720','--quickPlayMultiplayer',f'127.0.0.1:{port}']
-            game=subprocess.Popen([jdk/'java',*flags,'-Xmx7G','-Dashfall.test=true','-XX:StackShadowPages=32','--enable-native-access=ALL-UNNAMED','--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED','-Dorg.lwjgl.util.Debug=false','-Dorg.lwjgl.system.allocator=system',f'-XX:ErrorFile={report}/hs_err_pid%p.log','-cp',cp,'net.fabricmc.loader.impl.launch.knot.KnotClient',*args],cwd=client,env=dict(os.environ,ALSOFT_DRIVERS="null"),stdout=clog,stderr=subprocess.STDOUT)
+            game=subprocess.Popen([jdk/'java',*flags,'-Xmx7G','-Dashfall.test=true','-XX:StackShadowPages=32','--enable-native-access=ALL-UNNAMED','--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED','-Dorg.lwjgl.util.Debug=false','-Dorg.lwjgl.system.allocator=system',f'-XX:ErrorFile={report}/hs_err_pid%p.log','-cp',cp,'net.fabricmc.loader.impl.launch.knot.KnotClient',*args],cwd=client,env=dict(os.environ,**audio_env),stdout=clog,stderr=subprocess.STDOUT)
             waitfor('joined the game',75)
             time.sleep(.7)
-            if workshop:
+            if sickness:
+                for cmd in ['time set 10700','weather clear','tp @a 0 120 0']:
+                    print(cmd,file=server.stdin,flush=True)
+                time.sleep(3)
+                # Grow a treeline beyond the clinic windows.
+                for cmd in ['fill -20 114 10 20 114 31 grass_block',
+                            'place feature minecraft:spruce -4 115 12','place feature minecraft:pine 5 115 14',
+                            'place feature minecraft:mega_spruce -8 115 22','place feature minecraft:mega_pine 8 115 25',
+                            'place feature minecraft:spruce 2 115 20','place feature minecraft:pine -2 115 17']:
+                    print(cmd,file=server.stdin,flush=True)
+                (lab/'sickness.now').touch()
+                waitfor('CLINIC ready',20)
+                time.sleep(4)
+                (report/'audio-start.txt').write_text(str((report/'game.wav').stat().st_size))
+                for signal in ['record.now','capture.now']:(client/signal).touch()
+                (lab/'start.now').touch()
+                waitfor('CLINIC end',155)
+                (client/'finish.now').touch()
+                if game.wait(timeout=30):raise RuntimeError('sickness recording failed')
+            elif workshop:
                 for cmd in ['time set 1800','weather clear','tp @a 0 125 0']:
                     print(cmd,file=server.stdin,flush=True)
                 time.sleep(3)
@@ -279,6 +307,13 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                     shutil.copy(config,report/('client.toml' if side==client else 'server.toml'))
             if (client/'screenshots').exists():shutil.copytree(client/'screenshots',report/'frames')
             if (client/'logs/latest.log').exists():shutil.copy(client/'logs/latest.log',report/'latest.log')
+    if sickness:
+        host.shutdown()
+        host.server_close()
+        assert host.downloaded and (report/'frames/take-00000000.png').exists()
+        assert 'CLINIC end dose=0.0 max=20.0 bottles=3' in (report/'server.log').read_text(errors='replace')
+        print('Recovery verified',report)
+        sys.exit(0)
     if gallery:
         if packed:
             host.shutdown()

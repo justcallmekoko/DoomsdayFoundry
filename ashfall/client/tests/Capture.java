@@ -11,6 +11,13 @@ abstract class Capture {
     @Unique private long start;
     @Inject(method="renderLevel",at=@At("RETURN"))
     private void capture(CallbackInfo ci){
+        if(!Boolean.getBoolean("fx.sickness"))recordFrame();
+    }
+    @Inject(method="render",at=@At("RETURN"))
+    private void afterHud(CallbackInfo ci){
+        if(Boolean.getBoolean("fx.sickness"))recordFrame();
+    }
+    @Unique private void recordFrame(){
         var mc=Minecraft.getInstance();
         if(mc.level==null||mc.player==null)return;
         if(Boolean.getBoolean("fx.survey")){
@@ -23,6 +30,10 @@ abstract class Capture {
             System.out.println("FX DISTANCE "+mc.options.getEffectiveRenderDistance()+" tick="+start);
         }
         long age=mc.level.getGameTime()-start;
+        if(Boolean.getBoolean("fx.sickness")){
+            mc.options.keyUse.setDown(age>=1540&&age<1880&&(age-1540)%150<43);
+            if(age%20==0&&age>=captures)System.out.println("SYMPTOM "+age+" stage="+ashfallfx.Symptoms.level(mc.player)+" max="+mc.player.getMaxHealth());
+        }
         if(Boolean.getBoolean("fx.movie")){
             if(Boolean.getBoolean("fx.survey")){
                 if(age>=captures){
