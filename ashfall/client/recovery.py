@@ -103,7 +103,7 @@ for a,b,title,body in notes:
 (d/'clinic.ass').write_text(ass)
 # The wave writer stores two 32-bit floats per sample at 48 kHz.
 offset=int((d/'audio-start.txt').read_text())/(48000*8)
-output=d.parent/('DoomsdayFoundry-0.4.22-Geiger.mp4' if meter else 'DoomsdayFoundry-0.4.22-Recovery.mp4')
+output=d.parent/('DoomsdayFoundry-0.4.23-Geiger.mp4' if meter else 'DoomsdayFoundry-0.4.23-Recovery.mp4')
 proc=subprocess.Popen(['ffmpeg','-v','error','-y','-f','image2pipe','-framerate','20','-vcodec','png','-i','-',
     '-ss',str(offset),'-i','game.wav','-t',str(duration),'-vf','ass=clinic.ass','-c:v','libx264','-preset','fast',
     '-crf','17','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart',output],stdin=subprocess.PIPE,cwd=d)

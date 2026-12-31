@@ -1,6 +1,8 @@
 package ashfall;
 import java.util.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
@@ -223,6 +225,46 @@ final class Scour {
         }
         return top.getY();
     }
+    // Stop at the foundation. Caves farther down do not undermine the wall.
+    static int gapBelow(ServerLevel w,BlockPos at){
+        var q=at.mutable();
+        for(int i=1;i<=32&&at.getY()-i>=w.getMinY();i++){
+            var s=w.getBlockState(q.setY(at.getY()-i));
+            if(s.getCollisionShape(w,q).isEmpty())return q.getY();
+            if(terrain(s)||s.getBlock().getExplosionResistance()>=100)break;
+        }
+        return Integer.MIN_VALUE;
+    }
+    static double cost(ServerLevel w,BlockPos q,BlockState s){
+        return Math.max(1,s.getBlock().getExplosionResistance())+Math.max(0,s.getDestroySpeed(w,q)-2);
+    }
+    // A short continuous span can transfer support from a surviving wall.
+    // Never request a neighbouring chunk to decide a roof's fate.
+    boolean braced(ServerLevel w,BlockPos at,int inner){
+        for(var dir:Direction.Plane.HORIZONTAL){
+            for(int i=1;i<=4;i++){
+                var q=at.relative(dir,i);
+                if(!w.getWorldBorder().isWithinBounds(q))break;
+                var c=w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4);
+                // Unknown support must not cause an irreversible collapse.
+                if(c==null)return true;
+                var s=c.getBlockState(q);
+                if(s.isAir()||canopy(s)||s.getCollisionShape(w,q).isEmpty())break;
+                double pressure=1+16*(1-Math.sqrt(origin.pos().distSqr(q))/inner);
+                if(pressure>=cost(w,q,s))break;
+                if(gapBelow(w,q)==Integer.MIN_VALUE)return true;
+            }
+        }
+        return false;
+    }
+    static boolean terrain(BlockState s){
+        var b=s.getBlock();
+        if(s.is(BlockTags.BASE_STONE_OVERWORLD)||s.is(BlockTags.DIRT)||s.is(BlockTags.TERRACOTTA)
+            ||b==Blocks.CLAY||b==Blocks.CALCITE||b==Blocks.ICE||b==Blocks.PACKED_ICE)return true;
+        return b==Blocks.STONE||b==Blocks.GRASS_BLOCK||b==Blocks.DIRT||b==Blocks.SAND||b==Blocks.GRAVEL||
+            b==Blocks.DEEPSLATE||b==Blocks.RED_SAND||b==Blocks.TERRACOTTA||b==Blocks.SANDSTONE||
+            b==Blocks.COARSE_DIRT||b==Blocks.PODZOL||b==Blocks.ROOTED_DIRT;
+    }
     int strip(ServerLevel w,int x,int z){
         int top=w.getHeight(Heightmap.Types.WORLD_SURFACE,x,z)-1;
         var q=new BlockPos(x,top,z);
@@ -240,6 +282,8 @@ final class Scour {
         int n=0;
         Block soil=null;
         int logs=0;
+        int gap=Integer.MAX_VALUE;
+        double force=1+16*(1-d/inner);
         for(int i=0;i<128&&depth>0;i++,q=q.below()){
             if(!w.isInWorldBounds(q))break;
             var s=w.getBlockState(q);
@@ -247,9 +291,16 @@ final class Scour {
             if(s.isAir()||b==Blocks.LIGHT)continue;
             if(!s.getFluidState().isEmpty()||s.getDestroySpeed(w,q)<0||b.getExplosionResistance()>=100)break;
             if(s.is(BlockTags.LOGS))logs++;
-            if(b==Blocks.STONE||b==Blocks.GRASS_BLOCK||b==Blocks.DIRT||b==Blocks.SAND||b==Blocks.GRAVEL||
-                b==Blocks.DEEPSLATE||b==Blocks.RED_SAND||b==Blocks.TERRACOTTA||b==Blocks.SANDSTONE||
-                b==Blocks.COARSE_DIRT||b==Blocks.PODZOL||b==Blocks.ROOTED_DIRT||i>=56){
+            if(!terrain(s)){
+                if(!canopy(s)&&!WindDamage.grass(s)&&!s.getCollisionShape(w,q).isEmpty()){
+                    double cost=cost(w,q,s);
+                    if(force<cost&&q.getY()<=gap){
+                        gap=gapBelow(w,q);
+                        if(gap==Integer.MIN_VALUE||braced(w,q,inner))break;
+                    }
+                    force=Math.max(0,force-cost);
+                }
+            }else{
                 if(soil==null)soil=b;
                 depth--;
             }

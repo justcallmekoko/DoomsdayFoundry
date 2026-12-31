@@ -41,6 +41,48 @@ public class Trials implements ModInitializer,CarpetExtension {
     static int columnIndex(BlockPos q){
         return ((q.getZ()&15)<<4)|(q.getX()&15);
     }
+    void testBuildings(){
+        var at=new BlockPos(-2464,220,2016);
+        for(int x=0;x<=112;x+=16)w.getChunk((at.getX()+x)>>4,at.getZ()>>4);
+        var materials=List.of(Blocks.OAK_PLANKS,Blocks.STONE_BRICKS,Blocks.IRON_BLOCK);
+        int[][] expected={{4,2,1},{2,1,0},{0,0,0},{2,1,0},{1,0,0},{0,0,0}};
+        int row=0;
+        for(int height:new int[]{0,56})for(int distance:new int[]{20,60,92}){
+            var scan=new Scour(new Point(at.above(height)),100,0);
+            for(int m=0;m<3;m++){
+                var top=at.east(distance).south(m);
+                var material=materials.get(m);
+                for(int i=0;i<4;i++)block(top.below(i),material);
+                for(int i=4;i<=11;i++)block(top.below(i),Blocks.DIRT);
+                int edits=scan.strip(w,top.getX(),top.getZ());
+                int lost=expected[row][m];
+                boolean intact=edits>=lost;
+                for(int i=0;i<4;i++)intact&=w.getBlockState(top.below(i)).is(i<lost?Blocks.AIR:material);
+                check(intact&&(lost==4||w.getBlockState(top.below(4)).is(Blocks.DIRT)),
+                    material+" distance "+distance+" height "+height+" lost "+lost+" edits "+edits);
+            }
+            row++;
+        }
+        var scan=new Scour(new Point(at),100,0);
+        var top=at.east(92).south(5);
+        for(int i=0;i<4;i++)block(top.below(i),Blocks.IRON_BLOCK);
+        block(top.below(5),Blocks.OBSIDIAN);
+        block(top.below(6),Blocks.DIRT);
+        check(scan.strip(w,top.getX(),top.getZ())==4&&w.getBlockState(top).isAir()
+            &&w.getBlockState(top.below(3)).isAir()&&w.getBlockState(top.below(5)).is(Blocks.OBSIDIAN)
+            &&w.getBlockState(top.below(6)).is(Blocks.DIRT),"unsupported wall falls above protected foundation");
+        var roof=at.east(88).south(10);
+        for(int i=0;i<=4;i++)block(roof.east(i),Blocks.STONE_BRICKS);
+        for(int i=1;i<=3;i++)block(roof.east(4).below(i),Blocks.STONE_BRICKS);
+        block(roof.east(4).below(4),Blocks.STONE);
+        check(scan.strip(w,roof.getX(),roof.getZ())==0&&w.getBlockState(roof).is(Blocks.STONE_BRICKS),
+            "four-block roof span reaches wall on stone over a cave");
+        check(scan.strip(w,roof.getX()+4,roof.getZ())==0,"stone footing shields wall from gap below ground");
+        block(roof.east(2),Blocks.AIR);
+        block(roof.below(4),Blocks.BEDROCK);
+        check(scan.strip(w,roof.getX(),roof.getZ())==1&&w.getBlockState(roof).isAir()
+            &&w.getBlockState(roof.below(4)).is(Blocks.BEDROCK),"broken span loses support and bedrock survives");
+    }
     void testTerrainCover(){
         var at=new BlockPos(-2464,220,2048);
         var charge=Charge.of(40);
@@ -98,6 +140,8 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(delayed.strip(w,target.getX(),target.getZ())<0&&w.getBlockState(target).is(Blocks.GRASS_BLOCK),
             "unloaded terrain defers the column");
         var gap=delayed.missing;
+        var edge=new BlockPos(gap.getMinBlockX()-1,220,gap.getMinBlockZ()+8);
+        check(delayed.braced(w,edge,100),"unknown support across chunk edge preserves roof");
         check(w.getChunkSource().getChunkNow(gap.x(),gap.z())==null,"cover never synchronously loads a missing chunk");
     }
     void testVegetation(){
@@ -754,6 +798,7 @@ public class Trials implements ModInitializer,CarpetExtension {
             state.zones.removeFirst();
             check(Effects.ashCount(c,start+300)==0,"new burst still waiting "+count);
         }
+        testBuildings();
         testTerrainCover();
         testVegetation();
         state.zones=original;

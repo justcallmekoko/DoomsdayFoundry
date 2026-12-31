@@ -103,3 +103,15 @@ Run `python ashfall/client/playtest.py` with `ASH_SCENE=ridge`, `ASH_FULL=8`, `A
 Run `python ashfall/client/ridge_film.py <before-directory> <after-directory> <output.mp4>` with FFmpeg, Segoe UI and Consolas installed to compare two captures. The video contains an intense flash.
 
 Add `--exposure` to the ridge film command for the 0.4.9 and 0.4.10 comparison. Use `--halo` for the original 0.4.9 lighting against 0.4.11. Run `python ashfall/client/build.py --test` to check flash timing, viewing angle, recovery and frame rate independence.
+
+### Structural damage
+
+The server suite compares four-block columns on dirt inside a 100-block test sweep. Each cell shows blocks removed from oak planks, stone bricks and iron blocks, in that order. Heights are relative to the wall top.
+
+| Horizontal distance | Level burst | 56 blocks above |
+|---|---|---|
+| 20 | 4 / 2 / 1 | 2 / 1 / 0 |
+| 60 | 2 / 1 / 0 | 1 / 0 / 0 |
+| 92 | 0 / 0 / 0 | Outside sweep |
+
+The suite also checks that a gap under an iron wall allows collapse without damaging the obsidian below. A stone brick span survives over a room on a stone foundation above a cave. Cutting the span brings it down and leaves bedrock intact.
