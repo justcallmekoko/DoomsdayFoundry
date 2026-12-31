@@ -1,0 +1,48 @@
+{
+  "assumed_difficulty": "normal",
+  "assumed_keep_inventory": false,
+  "assumed_minutes_per_unit": {
+    "amethyst_shard": 0.16,
+    "blackstone": 0.08,
+    "cobblestone": 0.05,
+    "diamond": 2.7,
+    "gold_ingot": 0.52,
+    "iron_ingot": 0.26,
+    "netherite_scrap": 5.8,
+    "obsidian": 0.24,
+    "planks": 0.04,
+    "quartz": 0.15,
+    "redstone": 0.08,
+    "stone": 0.09
+  },
+  "assumed_profiles": {
+    "experienced": {
+      "fatality": 0.046,
+      "pace": 1.0
+    },
+    "new": {
+      "fatality": 0.105,
+      "pace": 1.52
+    }
+  },
+  "clock_tps": 20,
+  "count_per_group": 1000,
+  "cutoff_minutes": 5760,
+  "hashes": {
+    "benchmark.py": "b7a064ac141f482e9fd00db8b91c93e3b648361192d19e40f5cffa95e801caba",
+    "model.py": "d15e52c030dbb602f3339117b1b7a9aae6691352ef0827f5bd5c213c751d2899",
+    "recipes.py": "2879c80d5bef2ae7a416b313885a710bf5a69572fcd49f4dd2b703512e5473e3"
+  },
+  "hostile_encounters": true,
+  "hunger": true,
+  "initial_inventory": [],
+  "kg_per_head": 3,
+  "looting_level": 0,
+  "master": 811240,
+  "minecraft": "26.4.1",
+  "mod": "0.4.24",
+  "mode": "uncalibrated solo survival model",
+  "python": "3.14.8",
+  "seed_access": false,
+  "sessions": "10 minutes off per 120 online, no overnight gaps"
+}

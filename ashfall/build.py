@@ -60,6 +60,10 @@ if '--test' in sys.argv:
             if result.returncode or not rows or 'PROBE COMPLETE '+phase not in data or 'ERROR]' in data or 'ASH FAIL' in data:
                 print(data[-2800:])
                 sys.exit(1)
+        field=(report/'field.log').read_text(encoding='utf8')
+        inputs=json.loads(field.split('SURVIVAL_INPUTS ',1)[1].splitlines()[0])
+        inputs['mod']=json.loads(Path('ashfall/resources/fabric.mod.json').read_text())['version']
+        inputs['minecraft']=json.loads(Path('ashfall/resources/fabric.mod.json').read_text())['depends']['minecraft']
         # A final boot uses only the release build and an optional compatibility jar.
         (lab/'mods/probe.jar').unlink()
         shutil.copy(out/'ashfall.jar',lab/'mods')
@@ -72,4 +76,5 @@ if '--test' in sys.argv:
         assert 'ERROR]' not in log and 'PROBE COMPLETE' not in log and '/ash' in log and 'Stopping server' in log, release
         summary={'passed':sum(totals.values()),'checks':totals,'release_boot':True,'with_companion':companion.is_file()}
         (report/'results.json').write_text(json.dumps(summary,indent=2))
+        (out/'survival-inputs.json').write_text(json.dumps(inputs,indent=2,sort_keys=True)+'\n')
         print(summary)

@@ -639,6 +639,16 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(leather.equals(hood.get(equip)),"hazmat fallback");
         supply("crystal");
         check(run(p,"craft u235")==1&&run(p,"craft crystal")==0,"spin lock");
+        var costs=new TreeMap<String,Map<String,Integer>>();
+        recipes.forEach((id,inputs)->{
+            var items=new TreeMap<String,Integer>();
+            inputs.forEach((item,n)->items.put(item instanceof Item v
+                ?net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(v).getPath():item.toString(),n));
+            costs.put(id,items);
+        });
+        var delay=state.batches.get(near(p,Blocks.BLAST_FURNACE).asLong())-w.getGameTime();
+        check(delay==1200,"live centrifuge delay");
+        System.out.println("SURVIVAL_INPUTS "+gson.toJson(Map.of("recipes",costs,"batch_ticks",delay)));
         state.batches.replaceAll((k,v)->w.getGameTime());
         check(run(p,"craft u-235")==1&&has(p,"crystal"),"collect U-235");
         supply("crystal");
@@ -781,7 +791,7 @@ public class Trials implements ModInitializer,CarpetExtension {
             check(!q.equals(nearestSignal(w,q,true)),"spent site skipped while loaded "+i);
             check(run(p,"salvage")==0,"spent site "+i);
         }
-        check(has(p,"guidance")&&has(p,"frame"),"salvaged parts");
+        check(has(p,"guidance")&&has(p,"frame")&&has(p,"engine")&&has(p,"crystal"),"salvaged parts");
         var damaged=Sites.vault(w.getSeed(),-6,0);
         block(damaged.east(),Blocks.AIR);
         check(!damaged.equals(nearestSignal(w,damaged,true))&&state.silentSites.contains(damaged.asLong()),

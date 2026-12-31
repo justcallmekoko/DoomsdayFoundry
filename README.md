@@ -12,6 +12,8 @@ python bootstrap.py --accept-eula --test
 
 For the optional client, launch Minecraft 26.4.1 once and set `MINECRAFT_HOME` to the game directory if outside the standard Windows location. Run `python bootstrap.py --client`. Both jars, `DoomsdayFoundry-resources.zip` and its SHA-1 land in `build/ashfall/`.
 
+For a dedicated Survival timing build, run `python tests/survival/timer.py` after the server tests. Install `build/ashfall/solo-timing.jar` in place of `ashfall.jar` only on a disposable benchmark server.
+
 ## Install
 
 1. Back up the world and stop the dedicated server. Blasts permanently damage builds and produce intense flashes.

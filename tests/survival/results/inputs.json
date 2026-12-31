@@ -1,0 +1,186 @@
+{
+  "batch_ticks": 1200,
+  "drops": {
+    "blaze_rod": 0.5,
+    "ender_pearl": 0.5,
+    "skull": 0.025
+  },
+  "minecraft": "26.4.1",
+  "mod": "0.4.24",
+  "recipes": {
+    "antirad": {
+      "glass_bottle": 1,
+      "glowstone_dust": 2,
+      "golden_carrot": 1,
+      "nether_wart": 2
+    },
+    "boots": {
+      "honeycomb": 3,
+      "iron_ingot": 2,
+      "leather": 4
+    },
+    "centrifuge": {
+      "diamond": 4,
+      "iron_block": 8,
+      "piston": 4,
+      "redstone_block": 4
+    },
+    "coat": {
+      "honeycomb": 6,
+      "iron_ingot": 4,
+      "leather": 8
+    },
+    "counter": {
+      "iron_ingot": 4,
+      "quartz": 2,
+      "redstone": 4
+    },
+    "crystal": {
+      "amethyst_shard": 8,
+      "blaze_powder": 4,
+      "uranium": 4
+    },
+    "engine": {
+      "blaze_rod": 12,
+      "ender_pearl": 8,
+      "iron_block": 4
+    },
+    "frame": {
+      "gold_ingot": 8,
+      "iron_block": 8,
+      "obsidian": 8
+    },
+    "guidance": {
+      "diamond": 4,
+      "ender_eye": 4,
+      "redstone_block": 4
+    },
+    "hood": {
+      "glass": 2,
+      "honeycomb": 4,
+      "leather": 5
+    },
+    "icbm": {
+      "engine": 2,
+      "missile": 1,
+      "netherite_ingot": 1
+    },
+    "mirv": {
+      "guidance": 2,
+      "icbm": 1,
+      "netherite_ingot": 1,
+      "warhead": 2
+    },
+    "missile": {
+      "rocket": 1,
+      "warhead": 1
+    },
+    "pad": {
+      "guidance": 1,
+      "iron_block": 8,
+      "lodestone": 1,
+      "polished_blackstone": 8
+    },
+    "pants": {
+      "honeycomb": 5,
+      "iron_ingot": 3,
+      "leather": 7
+    },
+    "receiver": {
+      "compass": 1,
+      "ender_eye": 2,
+      "redstone_block": 2
+    },
+    "rocket": {
+      "engine": 1,
+      "frame": 1,
+      "guidance": 1
+    },
+    "warhead": {
+      "crystal": 3,
+      "nether_star": 1,
+      "obsidian": 16
+    }
+  },
+  "vanilla": {
+    "blaze_powder": [
+      2,
+      {
+        "blaze_rod": 1
+      }
+    ],
+    "chiseled_stone_bricks": [
+      1,
+      {
+        "stone_brick_slab": 2
+      }
+    ],
+    "compass": [
+      1,
+      {
+        "iron_ingot": 4,
+        "redstone": 1
+      }
+    ],
+    "ender_eye": [
+      1,
+      {
+        "blaze_powder": 1,
+        "ender_pearl": 1
+      }
+    ],
+    "iron_block": [
+      1,
+      {
+        "iron_ingot": 9
+      }
+    ],
+    "lodestone": [
+      1,
+      {
+        "chiseled_stone_bricks": 8,
+        "iron_ingot": 1
+      }
+    ],
+    "netherite_ingot": [
+      1,
+      {
+        "gold_ingot": 4,
+        "netherite_scrap": 4
+      }
+    ],
+    "piston": [
+      1,
+      {
+        "cobblestone": 4,
+        "iron_ingot": 1,
+        "planks": 3,
+        "redstone": 1
+      }
+    ],
+    "polished_blackstone": [
+      4,
+      {
+        "blackstone": 4
+      }
+    ],
+    "redstone_block": [
+      1,
+      {
+        "redstone": 9
+      }
+    ],
+    "stone_brick_slab": [
+      6,
+      {
+        "stone_bricks": 3
+      }
+    ],
+    "stone_bricks": [
+      4,
+      {
+        "stone": 4
+      }
+    ]
+  }
+}
