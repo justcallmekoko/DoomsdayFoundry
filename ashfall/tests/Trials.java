@@ -37,6 +37,68 @@ public class Trials implements ModInitializer,CarpetExtension {
         p.teleportTo(w,q.getX()+.5,q.getY(),q.getZ()+.5,Set.of(),0,0,true);
     }
     void block(BlockPos q,net.minecraft.world.level.block.Block b){w.setBlockAndUpdate(q,b.defaultBlockState());}
+    static int columnIndex(BlockPos q){
+        return ((q.getZ()&15)<<4)|(q.getX()&15);
+    }
+    void testTerrainCover(){
+        var at=new BlockPos(-2464,220,2048);
+        var charge=Charge.of(40);
+        var soil=at.east(64);
+        var tree=at.east(charge.devastation()+1);
+        for(int x=0;x<=112;x+=16)w.getChunk((at.getX()+x)>>4,at.getZ()>>4);
+        var ridge=BlockPos.betweenClosed(at.offset(20,-8,0),at.offset(43,36,7));
+        for(int height:new int[]{0,7,36}){
+            for(var q:ridge)block(q,q.getY()<=at.getY()+height?Blocks.STONE:Blocks.AIR);
+            var scan=Scour.terrain(new Point(at),charge,w.getGameTime());
+            for(int i=0;i<8;i++)block(soil.below(i),Blocks.DIRT);
+            block(soil,Blocks.GRASS_BLOCK);
+            block(tree,Blocks.GRASS_BLOCK);
+            for(int i=1;i<=5;i++)block(tree.above(i),Blocks.OAK_LOG);
+            block(tree.above(6),Blocks.OAK_LEAVES);
+            int edits=scan.strip(w,soil.getX(),soil.getZ());
+            int wind=scan.strip(w,tree.getX(),tree.getZ());
+            boolean shield=height==36;
+            check(edits>=0&&(edits==0)==shield&&w.getBlockState(soil).is(Blocks.GRASS_BLOCK)==shield,
+                "same payload surface behind height "+height+" edits "+edits);
+            check(wind>=0&&(wind==0)==shield&&w.getBlockState(tree.above(6)).is(Blocks.OAK_LEAVES)==shield,
+                "same payload tree behind height "+height+" edits "+wind);
+            if(shield){
+                var high=Scour.terrain(new Point(at.above(60)),charge,w.getGameTime());
+                check(high.cover(w,soil.getX(),soil.getY(),soil.getZ())==0,"high path clears mountain");
+                for(var q:ridge)if(q.getY()>at.getY()+16)block(q,Blocks.AIR);
+                var forest=Scour.terrain(new Point(at),charge,w.getGameTime());
+                for(int n=1;n<24;n++)block(soil.above(n),Blocks.OAK_LOG);
+                block(soil.above(24),Blocks.OAK_LEAVES);
+                check(forest.cover(w,soil.getX(),soil.getY()+24,soil.getZ())==0
+                    &&forest.strip(w,soil.getX(),soil.getZ())==0&&w.getBlockState(soil).is(Blocks.GRASS_BLOCK),
+                    "tree canopy cannot raise the target ground above cover");
+                block(soil.above(25),Blocks.SNOW);
+                check(forest.ground(w,soil.above(25))==soil.getY(),"snow on leaves does not raise the target");
+                block(soil.east(),Blocks.GRASS_BLOCK);
+                check(forest.strip(w,soil.getX()+1,soil.getZ())==0&&w.getBlockState(soil.east()).is(Blocks.GRASS_BLOCK),
+                    "adjacent column shares ridge protection");
+                for(int n=1;n<=25;n++)block(soil.above(n),Blocks.AIR);
+                var saved=gson.fromJson(gson.toJson(scan),Scour.class);
+                for(var q:ridge)block(q,Blocks.AIR);
+                int targetChunk=saved.order().indexOf(ChunkPos.containing(soil));
+                saved.chunk=targetChunk;
+                saved.column=columnIndex(soil);
+                saved.born=w.getGameTime()-500;
+                saved.step(w);
+                check(saved.chunk>targetChunk||saved.column>columnIndex(soil),"sweep visited sheltered target");
+                check(w.getBlockState(soil).is(Blocks.GRASS_BLOCK),
+                    "original mountain profile survives excavation and restart");
+            }
+        }
+        var missing=at.north(1024);
+        var target=missing.east(96);
+        block(target,Blocks.GRASS_BLOCK);
+        var delayed=Scour.terrain(new Point(missing),charge,w.getGameTime());
+        check(delayed.strip(w,target.getX(),target.getZ())<0&&w.getBlockState(target).is(Blocks.GRASS_BLOCK),
+            "unloaded terrain defers the column");
+        var gap=delayed.missing;
+        check(w.getChunkSource().getChunkNow(gap.x(),gap.z())==null,"cover never synchronously loads a missing chunk");
+    }
     void testVegetation(){
         var charge=Charge.of(200);
         var scan=Scour.terrain(impact,charge,w.getGameTime());
@@ -56,6 +118,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         }
         check(safe&&restored.completedRadius()==restored.radius,"safe increasing terrain release radius");
         restored.chunk=0;
+        for(int cx=2;cx<=29;cx++)for(int cz=0;cz<=2;cz++)w.getChunk(cx,cz);
         int lost=0;
         for(int z=0;z<48;z++){
             var patch=impact.pos().offset(424,0,z);
@@ -134,10 +197,17 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(saved.local.equals(scan.local),"local column mask persists");
         block(watch.above(),Blocks.OAK_LOG);
         saved.chunk=saved.order().indexOf(ChunkPos.containing(watch));
-        saved.column=watch.getX()&15;
+        saved.column=columnIndex(watch);
         saved.born=w.getGameTime()-500;
         saved.step(w);
         check(w.getBlockState(watch.above()).is(Blocks.OAK_LOG),"main sweep skips local edits");
+        var mountain=BlockPos.betweenClosed(240,228,0,263,262,5);
+        for(var q:mountain)block(q,Blocks.STONE);
+        var behind=Scour.terrain(impact,charge,w.getGameTime());
+        behind.nearby(w,362,Long.MAX_VALUE);
+        int index=behind.order().indexOf(ChunkPos.containing(watch));
+        check(behind.local.get(index).get(columnIndex(watch))&&w.getBlockState(watch.above()).is(Blocks.OAK_LOG),
+            "nearby sweep leaves sheltered tree intact");
         move(home);
     }
     void setup(MinecraftServer s){
@@ -273,6 +343,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         var far=home.east(710);
         block(far,Blocks.STONE);
         block(far.above(),Blocks.OAK_LOG);
+        for(int cx=0;cx<=44;cx++)w.getChunk(cx,0);
         check(scar.strip(w,710,0)>0&&w.getBlockState(far.above()).isAir(),"far surface removed");
         check(scar.strip(w,900,0)==0,"outside footprint untouched");
         block(far,Blocks.AIR);
@@ -429,6 +500,7 @@ public class Trials implements ModInitializer,CarpetExtension {
             state.zones.removeFirst();
             check(Effects.ashCount(c,start+300)==0,"new burst still waiting "+count);
         }
+        testTerrainCover();
         testVegetation();
         state.zones=original;
         block(home.east(2),Blocks.WATER);

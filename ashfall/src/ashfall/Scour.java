@@ -62,8 +62,7 @@ final class Scour {
                     int y=w.getHeight(Heightmap.Types.WORLD_SURFACE,x,z)-1;
                     double h=y-origin.y();
                     if(a*a+b*b+h*h>front*front)continue;
-                    strip(w,x,z);
-                    done.set(n);
+                    if(strip(w,x,z)>=0)done.set(n);
                     if(System.nanoTime()>=until)return;
                 }
             }
@@ -96,10 +95,19 @@ final class Scour {
                 source.addTicketWithRadius(Effects.LOAD,c,0);
                 return false;
             }
+            // Even protected terrain and peaks above the sweep can shelter later chunks.
+            profile(w,c.x(),c.z());
             var done=local==null?null:local.get(chunk);
             while(column<256){
                 int x=c.getBlockX(column&15),z=c.getBlockZ(column>>4);
-                if(done==null||!done.get(column))changes+=strip(w,x,z);
+                if(done==null||!done.get(column)){
+                    int edits=strip(w,x,z);
+                    if(edits<0){
+                        source.addTicketWithRadius(Effects.LOAD,missing,0);
+                        return false;
+                    }
+                    changes+=edits;
+                }
                 column++;
                 if(changes>=5200||System.nanoTime()>until)return false;
             }
@@ -127,12 +135,103 @@ final class Scour {
         if(heat>.31)return patch%3==0?Blocks.TUFF:Blocks.STONE;
         return patch%4==0?Blocks.GRAVEL:heat>.14?Blocks.COARSE_DIRT:Blocks.ROOTED_DIRT;
     }
+    // Snapshot sixteen ground heights per chunk before the first surface edit.
+    // Later columns and resumed jobs see the ridge even after its crest burns.
+    short[][] heights;
+    transient ChunkPos missing;
+    transient int[][] shelter;
+    int index(int cx,int cz){
+        int x0=(origin.x()-radius)>>4,z0=(origin.z()-radius)>>4;
+        int width=((origin.x()+radius)>>4)-x0+1;
+        if(heights==null)heights=new short[width*(((origin.z()+radius)>>4)-z0+1)][];
+        return (cz-z0)*width+cx-x0;
+    }
+    short[] profile(ServerLevel w,int cx,int cz){
+        int index=index(cx,cz);
+        if(heights[index]!=null)return heights[index];
+        var terrain=w.getChunkSource().getChunkNow(cx,cz);
+        if(terrain==null){
+            missing=new ChunkPos(cx,cz);
+            return null;
+        }
+        short[] samples=new short[16];
+        var cursor=new BlockPos.MutableBlockPos();
+        for(int n=0;n<16;n++){
+            int x=(cx<<4)+(n&3)*4+2,z=(cz<<4)+(n>>2)*4+2;
+            int top=terrain.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,x,z);
+            samples[n]=Short.MIN_VALUE;
+            // Skip treetops, water and thin roofs. Only substantial ground counts.
+            for(int y=top;y>=Math.max(w.getMinY()+8,top-32);y--){
+                var b=terrain.getBlockState(cursor.set(x,y,z));
+                if(!b.isSolidRender()||canopy(b))continue;
+                if(!terrain.getBlockState(cursor.set(x,y-4,z)).isSolidRender()
+                    ||!terrain.getBlockState(cursor.set(x,y-8,z)).isSolidRender())continue;
+                samples[n]=(short)y;
+                break;
+            }
+        }
+        return heights[index]=samples;
+    }
+    // Cache the highest protected elevation per four-block cell. A ridge
+    // must clear the path by 12 blocks at three consecutive sample points.
+    // Store only the source heights in saves. Rebuild these limits on demand.
+    int cover(ServerLevel w,int x,int y,int z){
+        int index=index(x>>4,z>>4);
+        if(shelter==null)shelter=new int[heights.length][];
+        if(shelter[index]==null)shelter[index]=new int[16];
+        int cell=((z&15)>>2)*4+((x&15)>>2);
+        int limit=shelter[index][cell];
+        if(limit==0){
+            int dx=(x&~3)+2-origin.x(),dz=(z&~3)+2-origin.z();
+            int span=Math.max(Math.abs(dx),Math.abs(dz));
+            int a=Integer.MIN_VALUE,b=a;
+            int highest=w.getMinY()-1;
+            // A world border can shrink after launch. Ignore the part of
+            // the path outside it without requesting or caching empty terrain.
+            boolean clipped=!w.getWorldBorder().isWithinBounds(origin.pos());
+            for(int i=8;i<=span-4;i+=4){
+                int sx=origin.x()+Math.floorDiv(dx*i,span);
+                int sz=origin.z()+Math.floorDiv(dz*i,span);
+                if(clipped&&!w.getWorldBorder().isWithinBounds(new ChunkPos(sx>>4,sz>>4)))continue;
+                var h=profile(w,sx>>4,sz>>4);
+                if(h==null)return -1;
+                int crest=h[((sz&15)>>2)*4+((sx&15)>>2)];
+                // Project this crest onto the target column. The lowest
+                // of three adjacent projections bounds their shared shadow.
+                int c=origin.y()+Math.floorDiv((crest-origin.y()-12)*span,i);
+                highest=Math.max(highest,Math.min(a,Math.min(b,c)));
+                a=b;
+                b=c;
+            }
+            limit=highest-w.getMinY()+2; // zero denotes an uncached cell
+            if(!clipped)shelter[index][cell]=limit;
+        }
+        return y-w.getMinY()+2<=limit?1:0;
+    }
+    // Measure shelter at the soil, even under a snow-covered tree.
+    static boolean canopy(net.minecraft.world.level.block.state.BlockState s){
+        return s.is(BlockTags.LEAVES)||s.is(BlockTags.LOGS)||s.is(Blocks.SNOW)
+            ||s.is(Blocks.BEE_NEST)||s.is(Blocks.COCOA)||s.is(Blocks.VINE)
+            ||s.is(Blocks.MUSHROOM_STEM)||s.is(Blocks.RED_MUSHROOM_BLOCK)||s.is(Blocks.BROWN_MUSHROOM_BLOCK);
+    }
+    int ground(ServerLevel w,BlockPos top){
+        if(!canopy(w.getBlockState(top)))return top.getY();
+        var cursor=top.mutable();
+        for(int y=top.getY()-1;y>=Math.max(w.getMinY(),top.getY()-48);y--){
+            var s=w.getBlockState(cursor.setY(y));
+            if(!s.isAir()&&!canopy(s))return y;
+        }
+        return top.getY();
+    }
     int strip(ServerLevel w,int x,int z){
         int top=w.getHeight(Heightmap.Types.WORLD_SURFACE,x,z)-1;
         var q=new BlockPos(x,top,z);
         if(!w.isInWorldBounds(q)||!w.getWorldBorder().isWithinBounds(q)||protectedAt(w,q,0))return 0;
         double d=Math.sqrt(origin.pos().distSqr(q));
         if(d>radius||top-origin.y()>120)return 0;
+        if(profile(w,x>>4,z>>4)==null)return -1;
+        int shield=cover(w,x,ground(w,q),z);
+        if(shield!=0)return shield<0?-1:0;
         int inner=scorch==null?radius:scorch;
         if(d>inner||inner==0)return WindDamage.apply(w,q,origin,(radius-d)/(radius-inner));
         int grain=speckle(x,z),patch=speckle(x>>2,z>>2);

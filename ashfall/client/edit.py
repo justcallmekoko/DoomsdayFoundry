@@ -65,7 +65,16 @@ else:
     takes=json.loads((wide/'takes.json').read_text())
     survey=json.loads((wide/'measurement.json').read_text())
     forest=next(p for p in survey['patches'] if p['biome']=='forest')
-    assert forest['matched']==forest['dry']==forest['changed'] and survey['total']['columns']==481**2
+    assert survey['total']['columns']==481**2 and forest['matched']==forest['dry']
+    # The forest contains a deep ravine. Check both sides of its rim instead
+    # of assuming every dry column has a clear path to the burst.
+    assert forest['changed']>=.98*forest['dry'], 'Unexpected loss of forest damage'
+    if 'sheltered' in survey:
+        exposed,sheltered=survey['exposed'],survey['sheltered']
+        assert exposed['matched']==sheltered['matched']==25
+        assert exposed['changed']==25 and sheltered['changed']==0, 'Ravine cover regression'
+    else:
+        assert forest['changed']==forest['dry'], 'Re-run measure.py to check terrain cover'
     card('DOOMSDAYFOUNDRY     /     200 kg U-235','Forest before impact',4.5)
     seq+=sequence('before')
     card('DISTANT HORIZONS     /     256 CHUNKS','775 blocks from the blast',4)

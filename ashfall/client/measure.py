@@ -35,6 +35,12 @@ data=dict(total=stats(a),patches=results)
 if b:
     assert len(a)==481**2 and a.keys()==b.keys(), "Incomplete survey"
     assert data['total']['changed']>0, "No surface changes"
+    # Paired, dry 5x5 plots in the standard survey world. The exposed plot
+    # sits on the rim and the second is below it on the ravine floor.
+    def plot(left):
+        return stats([(x,z) for x in range(left,left+5) for z in range(354,359)])
+    data['exposed']=plot(64)
+    data['sheltered']=plot(96)
 print({k:v for k,v in data['total'].items() if k!='surfaces'})
 for d in results[:10]:print({k:v for k,v in d.items() if k!="surfaces"})
 (report/'measurement.json').write_text(json.dumps(data,indent=2))
