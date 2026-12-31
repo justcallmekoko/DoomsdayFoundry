@@ -99,7 +99,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         return state.flights.size()>=8||pending>72;
     }
     public void onServerClosed(MinecraftServer server){drain();Sites.refresh(server.overworld());}
-    public static void closed(){OreViews.viewers.clear();OreViews.retiring.clear();Model.active.clear();state=null;data=null;Sites.deposits.clear();Sites.openSites.clear();}
+    public static void closed(){RadiationBoundary.clear();OreViews.viewers.clear();OreViews.retiring.clear();Model.active.clear();state=null;data=null;Sites.deposits.clear();Sites.openSites.clear();}
     public void onTick(MinecraftServer server){
         if(state==null)return;
         var w=server.overworld();

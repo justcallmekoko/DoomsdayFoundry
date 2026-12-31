@@ -11,6 +11,7 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.item.*;
@@ -210,6 +211,117 @@ public class Trials implements ModInitializer,CarpetExtension {
             "nearby sweep leaves sheltered tree intact");
         move(home);
     }
+    // Exercise the vanilla movement handler without a network client's teleport acknowledgements.
+    void walk(Vec3 to){
+        try{
+            var method=ServerGamePacketListenerImpl.class.getDeclaredMethod("handlePlayerPositionChange",
+                double.class,double.class,double.class,float.class,float.class,boolean.class,boolean.class);
+            method.setAccessible(true);
+            p.connection.resetPosition();
+            method.invoke(p.connection,to.x,to.y,to.z,p.getYRot(),p.getXRot(),true,false);
+        }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+    }
+    void testBoundary(){
+        long now=w.getGameTime();
+        int radius=Charge.of(3).fallout;
+        var safe=p.position();
+        var edge=safe.add(1,0,0);
+        var inside=edge.add(.5,0,0);
+        var source=new Point(home.east(radius+1));
+        var field=new Zone(source,now);
+        state.zones.add(field);
+        walk(edge);
+        check(p.position().equals(edge),"can walk to radiation boundary");
+        RadiationBoundary.check(p,now);
+        walk(inside);
+        check(p.position().equals(edge),"unsuited walking blocked");
+        p.snapTo(inside,0,0);
+        RadiationBoundary.check(p,now);
+        check(p.position().equals(edge),"server-driven movement corrected");
+        var cart=EntityTypes.MINECART.create(w,EntitySpawnReason.COMMAND);
+        cart.snapTo(edge,0,0);
+        w.addFreshEntity(cart);
+        check(p.startRiding(cart),"mounted minecart at boundary");
+        cart.snapTo(inside.add(1,0,0),0,0);
+        cart.positionRider(p);
+        check(Effects.field(p.position(),now)>0,"minecart carried passenger inside");
+        RadiationBoundary.check(p,now);
+        check(!p.isPassenger()&&p.position().equals(edge),"unsuited rider returned to safe position");
+        cart.discard();
+        // Carpet's fake player returns itself even on cancellation. Check the actual destination.
+        p.teleportTo(w,inside.x,inside.y,inside.z,Set.of(),0,0,true);
+        check(p.position().equals(edge),"unsuited teleport rejected");
+        p.teleportTo(inside.x,inside.y,inside.z);
+        p.teleportRelative(.5,0,0);
+        check(p.position().equals(edge),"absolute and relative teleports blocked");
+        p.teleportTo(w,.5,0,0,Set.of(Relative.X,Relative.Y,Relative.Z),0,0,true);
+        check(p.position().equals(edge),"relative transition blocked");
+        for(String name:List.of("hood","coat","pants","boots")){
+            var item=make(name);
+            p.setItemSlot(p.getEquipmentSlotForItem(item),item);
+            if(!name.equals("boots")){
+                walk(inside);
+                check(p.position().equals(edge),"partial suit blocked after "+name);
+            }
+        }
+        walk(inside);
+        check(p.position().equals(inside),"complete suit allows walking");
+        p.teleportTo(w,inside.x+1,inside.y,inside.z,Set.of(),0,0,true);
+        check(p.position().equals(inside.add(1,0,0)),"complete suit allows teleport");
+        long sample=now+20-now%20;
+        Effects.exposure(w,sample);
+        check(Math.abs(state.dose.get(pilot)-.2*Effects.field(p.position(),sample))<1e-8,"full suit retains 20 percent dose");
+        p.setItemSlot(EquipmentSlot.FEET,ItemStack.EMPTY);
+        p.teleportRelative(0,1,0);
+        check(p.position().equals(inside.add(1,0,0)),"broken suit blocks equal-dose teleport");
+        p.teleportRelative(1,0,0);
+        check(p.position().equals(inside.add(1,0,0)),"broken suit blocks teleport deeper");
+        p.teleportRelative(-.25,0,0);
+        check(p.position().equals(inside.add(.75,0,0)),"broken suit permits teleport toward safety");
+        state.zones.add(new Zone(new Point(home.east(radius+2)),now));
+        walk(inside);
+        RadiationBoundary.check(p,now);
+        check(p.position().equals(inside),"broken boots allow escape through overlapping fields");
+        walk(edge);
+        check(p.position().equals(edge),"can walk out with damaged suit");
+        walk(inside);
+        check(p.position().equals(edge),"damaged suit cannot reenter");
+        state.zones.clear();
+        state.zones.add(new Zone(new Point(home),now));
+        RadiationBoundary.check(p,now);
+        walk(safe);
+        check(p.position().equals(safe),"blast around player permits movement inside");
+        var separate=home.east(radius*3);
+        state.zones.add(new Zone(new Point(separate),now));
+        var landing=separate.east(radius-2);
+        move(landing);
+        check(p.position().equals(safe),"weaker disconnected destination blocked");
+        state.zones.add(new Zone(new Point(home.east(radius*3/2)),now));
+        move(landing);
+        check(p.blockPosition().equals(landing),"weaker overlapping escape destination allowed");
+        p.teleportTo(landing.getX()+.5,landing.getY(),landing.getZ()+.5);
+        p.teleportTo(landing.getX()+1.5,landing.getY(),landing.getZ()+.5);
+        check(p.blockPosition().equals(landing.east()),"absolute teleport to weaker field");
+        move(home.west(radius+2));
+        check(Effects.field(p.position(),now)==0,"unsuited teleport out");
+        p.setGameMode(GameType.CREATIVE);
+        move(home);
+        check(p.blockPosition().equals(home),"creative bypass");
+        p.setGameMode(GameType.SURVIVAL);
+        state.zones.clear();
+        state.zones.add(new Zone(source,now-Effects.LIFE));
+        state.zones.add(new Zone(source,now));
+        move(home.east(2));
+        check(p.blockPosition().equals(home),"remaining active zone blocks entry");
+        state.zones.removeLast();
+        move(home.east(2));
+        check(p.blockPosition().equals(home.east(2)),"decayed field permits entry");
+        state.zones.clear();
+        state.dose.remove(pilot);
+        p.getInventory().clearContent();
+        move(home);
+        RadiationBoundary.check(p,now);
+    }
     void setup(MinecraftServer s){
         w=s.overworld();
         restart=System.getenv("ASH_PHASE").equals("restart");
@@ -227,11 +339,12 @@ public class Trials implements ModInitializer,CarpetExtension {
             check(state.deposits.contains(new BlockPos(-990,1,-990).asLong()),"last-tick ore flushed");
             var profile=new GameProfile(pilot,"AshPilot");
             var observer=EntityPlayerMPFake.respawnFake(s,w,profile,ClientInformation.createDefault());
-            observer.fixStartingPosition=()->observer.snapTo(Vec3.atBottomCenterOf(home),-90,0);
+            var start=impact.pos().west(8);
+            observer.fixStartingPosition=()->observer.snapTo(Vec3.atBottomCenterOf(start),-90,0);
             s.getPlayerList().placeNewPlayer(new FakeClientConnection(PacketFlow.SERVERBOUND),observer,CommonListenerCookie.createInitial(profile,false));
             p=observer;
             for(var q:BlockPos.betweenClosed(19,229,-5,29,229,5))block(q,Blocks.STONE);
-            move(impact.pos().west(8));
+            check(p.blockPosition().equals(start),"observer starts inside existing field");
             p.setGameMode(GameType.SURVIVAL);
             p.setItemSlot(EquipmentSlot.MAINHAND,make("counter"));
             give(p,"receiver");
@@ -249,6 +362,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         p=fake;
         move(home);
         p.setGameMode(GameType.SURVIVAL);
+        testBoundary();
         block(home.west(),Blocks.CRAFTING_TABLE);
         supply("counter");
         s.getCommands().performPrefixedCommand(p.createCommandSourceStack(),"ash craft counter");

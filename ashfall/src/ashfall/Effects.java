@@ -181,10 +181,10 @@ final class Effects {
         return peak;
     }
     static int suit(ServerPlayer p){
-        int n=0;
-        for(var slot:List.of(EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET))
-            if(Set.of("hood","coat","pants","boots").contains(id(p.getItemBySlot(slot))))n++;
-        return n;
+        return (id(p.getItemBySlot(EquipmentSlot.HEAD)).equals("hood")?1:0)
+            +(id(p.getItemBySlot(EquipmentSlot.CHEST)).equals("coat")?1:0)
+            +(id(p.getItemBySlot(EquipmentSlot.LEGS)).equals("pants")?1:0)
+            +(id(p.getItemBySlot(EquipmentSlot.FEET)).equals("boots")?1:0);
     }
     static double uptake(double r,int pieces,boolean water){return r*(1-.2*pieces)*(water?1.8:1);}
     static int interval(double r){return Math.max(2,20-(int)(r*18));}
@@ -223,6 +223,7 @@ final class Effects {
         });
         for(var z:state.zones)if(t-z.born()<=230*Charge.of(z.crystals()).slow)cloud(w,z.at().center(),(int)(t-z.born()),Charge.of(z.crystals()));
         for(var p:w.players()){
+            RadiationBoundary.check(p,t);
             double r=field(p.position(),t);
             if(t%4==0){
                 int flakes=ashCount(p.position(),t);
