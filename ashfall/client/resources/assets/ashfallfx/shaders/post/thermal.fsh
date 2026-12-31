@@ -261,6 +261,15 @@ void main(){
         float depression=max(0.,center.y/dist-rd.y);
         float haze=1.-.89*smoothstep(.035,.59,depression);
         float depthGap=(limit-dist*facing)/scale;
+        // The visible source and its reflection in the air have different
+        // paths. Only the source ends abruptly at a foreground depth hit.
+        float air=visibility[i]*haze*smoothstep(.01,.42,facing);
+        // A close silhouette has little illuminated air between it and
+        // the camera. Keep the short path dark during eye adaptation.
+        float column=smoothstep(70.,155.,dist/scale)*smoothstep(25.,180.,limit);
+        // Keep the direct sightline depth-tested even for distant ridges.
+        // Only off-axis glare can spill across the foreground.
+        float airPath=air*column*smoothstep(.05,.20,length(cross(rd,center/dist)));
         float diff=abs(length(pos-center)-front);
         float wave=(1.-smoothstep(.2,2.8,diff))*exp(-t*.6)*mix(.1,1.,settings.x);
         // The terrain mesh can arrive well after impact. Trace a short-lived
@@ -353,11 +362,11 @@ void main(){
             float v=length(uv-.5);
             float radial=exp(-angle/(.13+22.*scale/dist));
             float exposure=(pulse*1.18+visibility[i]*.33*exp(-t*.96))*aim*reach;
-            if(horizon.x>0.&&hit)exposure*=smoothstep(-20.,0.,depthGap);
+            if(horizon.x>0.&&hit)exposure*=max(.85*airPath,smoothstep(-20.,0.,depthGap));
             glare=max(glare,exposure*(.52+.97*radial)*(1.-.88*v));
             float openRay=mix(haze,smoothstep(-26.,0.,depthGap),localDepth);
             if(horizon.x>0.&&hit)openRay=smoothstep(-4.,0.,depthGap);
-            vec3 flashLight=settings.x*pulse*radial*vec3(2.,1.5,.8)*reach*mix(.06,1.,openRay);
+            vec3 flashLight=settings.x*pulse*radial*vec3(2.,1.5,.8)*reach*mix(.06,1.,max(openRay,airPath*.85));
             rgb+=flashLight;
             emission+=flashLight;
             // Use angular distance rather than surface brightness. Sparks
@@ -387,9 +396,19 @@ void main(){
                 smoothstep(-4.,0.,depthGap):mix(.06,1.,clear));
             float spill=heatBase*reach*direct*settings.x*smoothstep(.01,.42,facing);
             vec3 tint=mix(vec3(1.,.29,.065),vec3(1.,.81,.52),exp(-t*.95));
-            vec3 glow=spill*tint*(3.2*skirt+1.65*shaft)*(1.-.52*cloud.a);
+            // A wide layer of illuminated dust extends in front of the
+            // source. Fade it over the ray footprint instead of clipping
+            // the whole layer at the plane through the white core.
+            float span=max(4.,length(offset));
+            float veil=smoothstep(-1.25*span,.55*span,depthGap);
+            float fraction=mix(veil,1.,.65*smoothstep(20.,95.,span));
+            float dustLight=mix(spill,heatBase*reach*air*settings.x*fraction,column);
+            vec3 glow=tint*(3.2*skirt*dustLight+1.65*shaft*spill)*(1.-.52*cloud.a);
             glow+=spill*vec3(1.,.68,.32)*core*6.;
-            glow+=settings.x*direct*reach*heatBase*vec3(.26,.105,.025)*exp(-length(cross(rd,center/dist))*2.);
+            // Broad amber scatter crosses the detail boundary. Keep the
+            // white core, shaft and direct shadows tied to surface depth.
+            float scatter=mix(direct,air,column);
+            glow+=settings.x*scatter*reach*heatBase*vec3(.26,.105,.025)*exp(-length(cross(rd,center/dist))*2.);
             emission+=glow;
             rgb+=glow;
         }

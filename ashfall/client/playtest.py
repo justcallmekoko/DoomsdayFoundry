@@ -51,6 +51,12 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     lab=Path(tmp)
     if outside and os.getenv('ASH_CENSUS')=='1':(lab/'census.now').touch()
     client=lab/'client'
+    revisit=scene=='scale' and os.getenv('ASH_REVISIT')
+    if revisit:
+        saved=Path(revisit)
+        shutil.copytree(saved/'world',lab/'world')
+        cache='Distant_Horizons_server_data'
+        if (saved/'client'/cache).exists():shutil.copytree(saved/'client'/cache,client/cache)
     (client/'mods').mkdir(parents=True)
     (lab/'mods').mkdir()
     for d in ('libraries','versions'):shutil.copytree(base/d,lab/d)
@@ -88,6 +94,9 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 shutil.copy(root/'.tools'/mod,folder/'mods')
             (folder/'config').mkdir(exist_ok=True)
             (folder/'config/DistantHorizons.toml').write_text(f'[client.advanced.graphics.genericRendering]\nenableCloudRendering = false\n[client.advanced.graphics.quality]\nlodChunkRenderDistanceRadius = {horizon}\n[server]\nmaxGenerationRequestDistance = {horizon}\nrealTimeUpdateDistanceRadiusInChunks = {horizon}\nmaxSyncOnLoadRequestDistance = {horizon}\n')
+    if revisit:
+        with (client/'config/DistantHorizons.toml').open('a') as f:
+            f.write('[client.advanced.graphics.fog]\nenableDhFog = false\nenableVanillaFog = false\n')
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
         port=sock.getsockname()[1]
@@ -143,7 +152,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             z.writestr(f,data)
         for p in classes.rglob('*.class'):z.write(p,p.relative_to(classes))
     with (report/'server.log').open('w') as log,(report/'client.log').open('w') as clog:
-        server=subprocess.Popen([jdk/'java','-Xmx8G','-Dashfall.compact='+os.getenv('ASH_COMPACT','false' if scene in ('single','ash','low') else 'true'),'-jar','launcher.jar','nogui'],cwd=lab,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,text=True)
+        server=subprocess.Popen([jdk/'java','-Xmx14G' if scene=='scale' and charge>=64 else '-Xmx8G','-Dashfall.compact='+os.getenv('ASH_COMPACT','false' if scene in ('single','ash','low') else 'true'),'-jar','launcher.jar','nogui'],cwd=lab,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,text=True)
         game=None
         try:
             def waitfor(msg,timeout):
@@ -308,7 +317,12 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             if game and game.poll()==None:game.kill();game.wait()
             if server.poll()==None:
                 print('stop',file=server.stdin,flush=True)
-                server.wait(timeout=40)
+                server.wait(timeout=180 if scene=="scale" else 40)
+            if scene=='scale' and os.getenv('ASH_KEEP_WORLD')=='1' and not revisit and server.returncode==0:
+                saved=report/'saved'
+                shutil.copytree(lab/'world',saved/'world',ignore=shutil.ignore_patterns('session.lock'))
+                cache='Distant_Horizons_server_data'
+                if (client/cache).exists():shutil.copytree(client/cache,saved/'client'/cache)
             if game: print('Exit',game.returncode,flush=True)
             for p in [*client.glob("hs_err*log"),*client.glob("crash-reports/*.txt")]:shutil.copy(p,report)
             if os.getenv('ASH_DH'):

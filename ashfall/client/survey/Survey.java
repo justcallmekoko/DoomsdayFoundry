@@ -17,7 +17,7 @@ import static ashfall.Ashfall.*;
 
 // Temporary test extension. Read terrain independently of the sweep and animate the spectator.
 public class Survey implements ModInitializer,CarpetExtension {
-    boolean hit,finished;
+    boolean hit,finished,scaleReported;
     int orbit;
     int logs=-1,leaves=-1;
     final List<Mob> herd=new ArrayList<>();
@@ -436,6 +436,18 @@ public class Survey implements ModInitializer,CarpetExtension {
             if(set==2){cave(w);System.out.println("GALLERY ready");staged=true;}
         }
         if(!staged&&Files.exists(Path.of("mobs.now")))animals(w);
+        // Arm a stationary test flight without teleporting the observer
+        // and evicting the terrain that the shot has just warmed up.
+        if(!hit&&state.flights.isEmpty()&&state.zones.isEmpty()&&Files.exists(Path.of("scale.now"))){
+            var cue=Path.of("remote.now");
+            if(Files.exists(cue))try{
+                long kg=Long.parseLong(Files.readString(cue).trim());
+                Files.delete(cue);
+                var site=new Point(0,90,365);
+                state.flights.add(new Flight(site,List.of(site),w.getGameTime(),200,List.of(kg)));
+                System.out.println("SCALE payload "+kg);
+            }catch(java.io.IOException e){throw new IllegalStateException(e);}
+        }
         if(!state.zones.isEmpty())hit=true;
         if(hit&&state.zones.getFirst().at().x()==-191){
             long age=w.getGameTime()-state.zones.getFirst().born();
@@ -471,10 +483,27 @@ public class Survey implements ModInitializer,CarpetExtension {
         }
         if(hit&&Files.exists(Path.of("scale.now"))){
             var zone=state.zones.getFirst();
-            if(!finished){
+            if(!scaleReported){
                 var charge=zone.charge();
                 System.out.println("SCALE start "+zone.born()+" radius="+charge.devastation()+" edge="+charge.fringe()+" compact="+charge.compact);
-                finished=true;
+                scaleReported=true;
+            }
+            // Keep upcoming chunks available during the disposable city survey.
+            // The regular game still decides the order and performs all edits.
+            if(zone.charge().devastation()>1000&&w.getGameTime()%16==0){
+                var source=w.getChunkSource();
+                if(!state.scars.isEmpty()){
+                    var job=state.scars.getFirst();
+                    var order=job.order();
+                    for(int i=job.chunk;i<Math.min(job.chunk+160,order.size());i++)
+                        source.addTicketWithRadius(Effects.LOAD,order.get(i),0);
+                }else if(!state.deferred.isEmpty()){
+                    int n=0;
+                    for(long key:state.deferred.keySet()){
+                        source.addTicketWithRadius(Effects.LOAD,net.minecraft.world.level.ChunkPos.unpack(key),0);
+                        if(++n>=48)break;
+                    }
+                }
             }
             if(state.scars.isEmpty()&&state.blasts.isEmpty()&&state.waves.isEmpty()&&state.deferred.isEmpty()){
                 if(orbit==0){

@@ -135,3 +135,15 @@ Set `ASH_SCENE=ash` and `ASH_FULL=8` to capture the 3 kg weather test. Run `pyth
 Run `python ashfall/client/playtest.py` once per payload with `ASH_SCENE=scale`, `ASH_DH=1`, `ASH_LOD=256`, `ASH_COMPACT=false` and `ASH_U235_KG` set to 1, 10 and 20 respectively. Set `ASH_FULL` to 18, 20 and 24 for those shots. Capture at Y 90 on the same seed in a new world each time. The overhead shot waits for the crater, terrain, wave and deferred block queues to empty. The server can sprint between takes.
 
 Run `python ashfall/client/scale_film.py <first-report> <second-report> <third-report>` to validate the Distant Horizons setting, cache and completion times, then render the comparison. The video includes intense flashes. Ash tests also check repeated deposition, legacy drift cleanup and preservation of ordinary snow.
+
+### Full 64 kg capture
+
+Set `ASH_SCENE=scale`, `ASH_DH=1`, `ASH_LOD=256`, `ASH_COMPACT=false`, `ASH_U235_KG=64` and `ASH_FULL=24`. Run `python ashfall/client/playtest.py`, then `python ashfall/client/scale_film.py <report>`. With a single report the editor retains the entire cloud sequence at 20 ticks per second. The video contains bright flashes.
+
+The test queues the same stationary flight used for a loose warhead. The spectator stays 2,200 blocks away during ignition. The disposable server preloads up to 160 upcoming chunks and can sprint while the camera waits. It logs `SCALE complete` only after crater, surface, wave and deferred block work has drained. The capture includes both overhead heights, a flyover and a closer look at the center. The setting controls maximum viewing distance. It can take time for distant meshes to refresh.
+
+For a second 64 kg view, set `ASH_CLOSE_REPLAY=1` with the same settings. This records the full blast from 1,200 blocks and ends before the terrain survey. Run the same editor on that report alone to make the closer clip.
+
+Use `python ashfall/client/glow_comparison.py <old-report> <new-report>` with 20 kg scale reports from the same 750-block camera. The check samples the foreground color change and writes the two views side by side. Run the ridge test separately to verify nearby shadows and exposure recovery.
+
+To recapture the terrain with Distant Horizons fog disabled, set `ASH_KEEP_WORLD=1` on the original scale run. This saves a disposable test world in the report. For the aerial run, unset that option and set `ASH_REVISIT` to the original report's `saved` directory. Run the same 64 kg playtest again. No new detonation occurs. Keep `ASH_REVISIT` set, set `ASH_AERIAL_REPORT` to the second report and pass the original report to `scale_film.py`. The editor checks that both runs refer to the same blast before using the new overhead footage. Use dedicated test worlds only.
