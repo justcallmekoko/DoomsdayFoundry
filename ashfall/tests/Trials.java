@@ -82,6 +82,61 @@ public class Trials implements ModInitializer,CarpetExtension {
         block(roof.below(4),Blocks.BEDROCK);
         check(scan.strip(w,roof.getX(),roof.getZ())==1&&w.getBlockState(roof).isAir()
             &&w.getBlockState(roof.below(4)).is(Blocks.BEDROCK),"broken span loses support and bedrock survives");
+        var ridge=at.east(90).south(13);
+        for(int i=0;i<=3;i++)block(ridge.east(i).below(i),Blocks.STONE_BRICK_STAIRS);
+        block(ridge.east(3).below(4),Blocks.STONE_BRICKS);
+        block(ridge.east(3).below(5),Blocks.DIRT);
+        check(scan.strip(w,ridge.getX(),ridge.getZ())==0,"stair roof transfers load down to wall");
+        block(ridge.east().below(),Blocks.AIR);
+        check(!scan.braced(w,ridge,100),"missing stair interrupts roof support");
+        var clay=at.east(93).south(7);
+        block(clay,Blocks.TERRACOTTA);
+        block(clay.below(),Blocks.DIRT);
+        check(scan.strip(w,clay.getX(),clay.getZ())==0&&w.getBlockState(clay).is(Blocks.TERRACOTTA),
+            "exposed terracotta masonry resists weak front");
+        for(int j=1;j<=8;j++)block(clay.below(j),Blocks.TERRACOTTA);
+        check(!Scour.terrain(w,clay,w.getBlockState(clay)),"tall terracotta wall is masonry");
+        for(var q:BlockPos.betweenClosed(clay.offset(-1,0,-1),clay.offset(1,0,1)))block(q,Blocks.TERRACOTTA);
+        check(Scour.terrain(w,clay,w.getBlockState(clay)),"terracotta deposit remains terrain");
+        var beam=at.east(60).south(9);
+        block(beam,Blocks.STONE_BRICKS);
+        block(beam.east(),Blocks.STONE_BRICKS);
+        block(beam.east().below(),Blocks.DIRT);
+        check(!scan.braced(w,beam,100),"exposed beam breaks at medium strength");
+        block(beam.east().above(4),Blocks.OAK_PLANKS);
+        check(scan.braced(w,beam,100),"upper floor absorbs force before it reaches beam");
+        var cabin=at.east(94).south(12);
+        block(cabin,Blocks.OAK_LOG);
+        block(cabin.east(),Blocks.OAK_PLANKS);
+        block(cabin.below(),Blocks.DIRT);
+        check(scan.strip(w,cabin.getX(),cabin.getZ())==0,"log cabin wall resists weak front");
+        var giant=at.east(74).south(8);
+        for(var q:BlockPos.betweenClosed(giant,giant.offset(1,4,1)))block(q,Blocks.DARK_OAK_LOG);
+        for(var q:BlockPos.betweenClosed(giant.below(),giant.offset(1,-1,1)))block(q,Blocks.DIRT);
+        check(Scour.vegetation(w,giant,w.getBlockState(giant))&&scan.grade(w,giant.west().below(),4)==4,
+            "giant trunk is not a foundation");
+        var branch=giant.above(3).west();
+        w.setBlock(branch,Blocks.DARK_OAK_LOG.defaultBlockState().setValue(
+            net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS,Direction.Axis.X),2);
+        check(Scour.vegetation(w,branch,w.getBlockState(branch)),"sideways tree branch remains vegetation");
+        var timbers=at.east(52).south(6);
+        for(int i=0;i<3;i++)block(timbers.east(i),Blocks.OAK_LOG);
+        check(!Scour.vegetation(w,timbers,w.getBlockState(timbers)),"straight log wall carries load");
+        var rise=at.east(46).south(9);
+        block(rise.above(),Blocks.DIRT);
+        block(rise.above(2),Blocks.IRON_BLOCK);
+        check(scan.grade(w,rise.offset(2,0,1),5)==1,"off-axis uphill footing");
+        check(scan.grade(w,rise.offset(2,2,1),5)==3,"off-axis downhill footing");
+        var base=at.east(32).south(8);
+        for(int i=0;i<=5;i++)for(int j=0;j<8;j++)block(base.east(i).below(j),Blocks.DIRT);
+        for(int i=1;i<=4;i++)block(base.above(i),Blocks.IRON_BLOCK);
+        scan.strip(w,base.getX(),base.getZ());
+        for(int i=1;i<=3;i++){
+            var ground=base.east(i);
+            scan.strip(w,ground.getX(),ground.getZ());
+            check(w.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,
+                ground.getX(),ground.getZ())-1==base.getY()-i+1,"foundation slope ring "+i);
+        }
     }
     void testTerrainCover(){
         var at=new BlockPos(-2464,220,2048);

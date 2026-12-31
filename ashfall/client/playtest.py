@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             # Simulate a stalled terrain worker in the disposable server only.
             path=lab/'Scour.java'
             original=(here.parent/'src/ashfall/Scour.java').read_text()
-            marker='while(chunk<order().size()&&changes<5200){'
+            marker='while(chunk<order().size()&&changes<EDIT_LIMIT){'
             assert original.count(marker)==1
             path.write_text(original.replace(marker,marker+
                 'if(chunk>=360&&w.getGameTime()-born<3700)return false;'))

@@ -116,4 +116,6 @@ The server suite compares four-block columns on dirt inside a 100-block test swe
 
 The suite also checks that a gap under an iron wall allows collapse without damaging the obsidian below. A stone brick span survives over a room on a stone foundation above a cave. Cutting the span brings it down and leaves bedrock intact. At a chunk edge, the test checks that missing support data preserves the roof and leaves the neighboring chunk unloaded.
 
+Additional cases cover broken stair roofs, exposed terracotta, shielded beams, level and sloped foundations, log walls, giant trunks and branches.
+
 Install opencv-python alongside the visual test dependencies. Use `ASH_SCENE=structures` and `ASH_FULL=10` with `python ashfall/client/playtest.py`. Run `python ashfall/client/building_film.py <report-directory>` to render the four takes. The full blast uses the regular effects. The other takes advance only the nearby surface sweep at one twelfth speed. Each building starts with 198 blocks including glass. Counts measure occupied spaces excluding fire above the foundation after 240 ticks. Distances are horizontal offsets to the center of the row.

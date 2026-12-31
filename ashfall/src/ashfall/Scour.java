@@ -40,14 +40,24 @@ final class Scour {
         return order;
     }
     double distance(ChunkPos c){return Math.hypot(c.getMiddleBlockX()-origin.x(),c.getMiddleBlockZ()-origin.z());}
-    void nearby(ServerLevel w,double front,long until){
-        if(scorch==null||front>radius+112)return;
+    void indexChunks(){
+        if(indices!=null)return;
+        indices=new HashMap<>();
+        for(int i=0;i<order().size();i++)indices.put(order.get(i),i);
+    }
+    boolean visited(BlockPos q){
+        indexChunks();
+        int i=indices.getOrDefault(new ChunkPos(q.getX()>>4,q.getZ()>>4),-1);
+        int n=(q.getZ()&15)*16+(q.getX()&15);
+        return i>=0&&(i<chunk||i==chunk&&n<column||local!=null&&local.containsKey(i)&&local.get(i).get(n));
+    }
+    static final int EDIT_LIMIT=5200;
+    int nearby(ServerLevel w,double front,long until){
+        int edits=0;
+        if(scorch==null||front>radius+112)return 0;
         for(var p:w.players()){
             if(Math.abs(Math.hypot(p.getX()-origin.x(),p.getZ()-origin.z())-front)>124)continue;
-            if(indices==null){
-                indices=new HashMap<>();
-                for(int i=0;i<order().size();i++)indices.put(order.get(i),i);
-            }
+            indexChunks();
             if(local==null)local=new HashMap<>();
             var center=p.chunkPosition();
             for(int ring=0;ring<=5;ring++)for(int dx=-ring;dx<=ring;dx++)for(int dz=-ring;dz<=ring;dz++){
@@ -55,7 +65,7 @@ final class Scour {
                 var c=new ChunkPos(center.x()+dx,center.z()+dz);
                 int index=indices.getOrDefault(c,-1);
                 if(index<chunk||distance(c)>front+12||w.getChunkSource().getChunkNow(c.x(),c.z())==null)continue;
-                if(System.nanoTime()>=until)return;
+                if(System.nanoTime()>=until)return edits;
                 var done=local.computeIfAbsent(index,k->new BitSet(256));
                 for(int n=done.nextClearBit(index==chunk?column:0);n<256;n=done.nextClearBit(n+1)){
                     int x=c.getBlockX(n&15),z=c.getBlockZ(n>>4);
@@ -64,11 +74,13 @@ final class Scour {
                     int y=w.getHeight(Heightmap.Types.WORLD_SURFACE,x,z)-1;
                     double h=y-origin.y();
                     if(a*a+b*b+h*h>front*front)continue;
-                    if(strip(w,x,z)>=0)done.set(n);
-                    if(System.nanoTime()>=until)return;
+                    int count=strip(w,x,z);
+                    if(count>=0){done.set(n);edits+=count;}
+                    if(edits>=EDIT_LIMIT||System.nanoTime()>=until)return edits;
                 }
             }
         }
+        return edits;
     }
     // Chunks are sorted by centre. Subtract a full half-diagonal so even
     // the nearest corner of the first unfinished chunk stays covered.
@@ -78,7 +90,7 @@ final class Scour {
     boolean step(ServerLevel w){
         long until=System.nanoTime()+6000000L;
         double front=(w.getGameTime()-born)*Shockwave.SPEED;
-        nearby(w,front,until-2000000L);
+        int changes=nearby(w,front,until-2000000L);
         // Small lookahead, expiring tickets. Never load the entire radius at once.
         var source=w.getChunkSource();
         for(int i=chunk;i<Math.min(order().size(),chunk+12);i++){
@@ -87,8 +99,7 @@ final class Scour {
             if(w.getWorldBorder().isWithinBounds(ahead)&&source.getChunkNow(ahead.x(),ahead.z())==null)
                 source.addTicketWithRadius(Effects.LOAD,ahead,0);
         }
-        int changes=0;
-        while(chunk<order().size()&&changes<5200){
+        while(chunk<order().size()&&changes<EDIT_LIMIT){
             var c=order.get(chunk);
             if(distance(c)+12>front)return false;
             if(!w.getWorldBorder().isWithinBounds(c)){chunk++;column=0;continue;}
@@ -111,7 +122,7 @@ final class Scour {
                     changes+=edits;
                 }
                 column++;
-                if(changes>=5200||System.nanoTime()>until)return false;
+                if(changes>=EDIT_LIMIT||System.nanoTime()>until)return false;
             }
             if(local!=null)local.remove(chunk);
             column=0;
@@ -231,39 +242,150 @@ final class Scour {
         for(int i=1;i<=32&&at.getY()-i>=w.getMinY();i++){
             var s=w.getBlockState(q.setY(at.getY()-i));
             if(s.getCollisionShape(w,q).isEmpty())return q.getY();
-            if(terrain(s)||s.getBlock().getExplosionResistance()>=100)break;
+            if(terrain(w,q,s)||s.getBlock().getExplosionResistance()>=100)break;
         }
         return Integer.MIN_VALUE;
     }
+    // A 2x2 trunk and its horizontal branches are still vegetation. Require
+    // construction next to a log or a straight run of three upright timbers.
+    static boolean upright(BlockState s){
+        return s.is(BlockTags.LOGS)&&s.getValueOrElse(
+            net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS,
+            Direction.Axis.Y)==Direction.Axis.Y;
+    }
+    static boolean vegetation(ServerLevel w,BlockPos q,BlockState s){
+        if(!s.is(BlockTags.LOGS))return canopy(s);
+        for(var dir:Direction.values()){
+            var side=q.relative(dir);
+            var c=w.getChunkSource().getChunkNow(side.getX()>>4,side.getZ()>>4);
+            if(c==null)continue;
+            var b=c.getBlockState(side);
+            if(b.is(BlockTags.PLANKS)||b.is(BlockTags.STAIRS)||b.is(Blocks.STONE_BRICKS)
+                ||Shockwave.glass(b))return false;
+            if(!dir.getAxis().isHorizontal()||!upright(s)||!upright(b))continue;
+            for(int offset:new int[]{-1,2}){
+                var end=q.relative(dir,offset);
+                var other=w.getChunkSource().getChunkNow(end.getX()>>4,end.getZ()>>4);
+                if(other!=null&&upright(other.getBlockState(end)))return false;
+            }
+        }
+        return true;
+    }
     static double cost(ServerLevel w,BlockPos q,BlockState s){
         return Math.max(1,s.getBlock().getExplosionResistance())+Math.max(0,s.getDestroySpeed(w,q)-2);
+    }
+    // An already swept neighbour has paid for its upper floors. Otherwise
+    // estimate the force reaching the beam through up to twelve overlying blocks.
+    boolean holds(ServerLevel w,BlockPos q,BlockState s,int inner){
+        double left=1+16*(1-Math.sqrt(origin.pos().distSqr(q))/inner)-cost(w,q,s);
+        if(left<0||visited(q))return true;
+        for(int i=1;i<=12;i++){
+            var above=q.above(i);
+            if(!w.isInWorldBounds(above))break;
+            var cover=w.getBlockState(above);
+            if(cover.isAir()||vegetation(w,above,cover)||cover.getCollisionShape(w,above).isEmpty())continue;
+            left-=cost(w,above,cover);
+            if(left<0)return true;
+        }
+        return false;
     }
     // A short continuous span can transfer support from a surviving wall.
     // Never request a neighbouring chunk to decide a roof's fate.
     boolean braced(ServerLevel w,BlockPos at,int inner){
         for(var dir:Direction.Plane.HORIZONTAL){
+            var q=at;
             for(int i=1;i<=4;i++){
-                var q=at.relative(dir,i);
+                var previous=q;
+                q=q.relative(dir);
                 if(!w.getWorldBorder().isWithinBounds(q))break;
                 var c=w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4);
                 // Unknown support must not cause an irreversible collapse.
                 if(c==null)return true;
                 var s=c.getBlockState(q);
-                if(s.isAir()||canopy(s)||s.getCollisionShape(w,q).isEmpty())break;
-                double pressure=1+16*(1-Math.sqrt(origin.pos().distSqr(q))/inner);
-                if(pressure>=cost(w,q,s))break;
+                if(s.isAir()){
+                    // Follow the descending course of a stair roof.
+                    q=q.below();
+                    s=c.getBlockState(q);
+                    if(!s.is(BlockTags.STAIRS)&&!w.getBlockState(previous).is(BlockTags.STAIRS))break;
+                }
+                if(vegetation(w,q,s)||s.getCollisionShape(w,q).isEmpty()||!holds(w,q,s,inner))break;
                 if(gapBelow(w,q)==Integer.MIN_VALUE)return true;
             }
         }
         return false;
     }
-    static boolean terrain(BlockState s){
+    // Exposed terracotta in a thin wall behaves like masonry. Keep broad
+    // deposits in the terrain pass so badlands still receive a shallow scar.
+    static boolean terrain(ServerLevel w,BlockPos q,BlockState s){
+        if(s.is(BlockTags.TERRACOTTA)){
+            // Require coverage on both axes. Height alone cannot distinguish
+            // a tall cabin wall from a badlands deposit.
+            int sides=0;
+            for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++){
+                if(dx==0&&dz==0)continue;
+                var side=q.offset(dx,0,dz);
+                var c=w.getChunkSource().getChunkNow(side.getX()>>4,side.getZ()>>4);
+                if(c!=null&&c.getBlockState(side).is(BlockTags.TERRACOTTA))sides++;
+            }
+            return sides>=7;
+        }
         var b=s.getBlock();
-        if(s.is(BlockTags.BASE_STONE_OVERWORLD)||s.is(BlockTags.DIRT)||s.is(BlockTags.TERRACOTTA)
+        if(s.is(BlockTags.BASE_STONE_OVERWORLD)||s.is(BlockTags.DIRT)
             ||b==Blocks.CLAY||b==Blocks.CALCITE||b==Blocks.ICE||b==Blocks.PACKED_ICE)return true;
         return b==Blocks.STONE||b==Blocks.GRASS_BLOCK||b==Blocks.DIRT||b==Blocks.SAND||b==Blocks.GRAVEL||
-            b==Blocks.DEEPSLATE||b==Blocks.RED_SAND||b==Blocks.TERRACOTTA||b==Blocks.SANDSTONE||
+            b==Blocks.DEEPSLATE||b==Blocks.RED_SAND||b==Blocks.SANDSTONE||
             b==Blocks.COARSE_DIRT||b==Blocks.PODZOL||b==Blocks.ROOTED_DIRT;
+    }
+    // Direct-mapped scratch space for overlapping rings. Never serialize or
+    // retain chunk references. Each sample covers a one-block change in grade.
+    transient long[] footingKeys;
+    transient byte[] footingOffsets;
+    transient long footingTick;
+    int footing(ServerLevel w,BlockPos q){
+        int slot=(q.getX()&31)+32*(q.getZ()&31);
+        long key=q.asLong();
+        if(footingOffsets[slot]!=0&&footingKeys[slot]==key)return footingOffsets[slot]-2;
+        var c=w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4);
+        // An unloaded column is not evidence of a foundation. Assuming one
+        // here would carve a permanent grid into remote terrain.
+        if(c==null)return 8;
+        int offset=8;
+        if(c.getHeight(Heightmap.Types.WORLD_SURFACE,q.getX(),q.getZ())>=q.getY()){
+            for(int h=1;h>=-1;h--){
+                var pos=q.above(h+1);
+                var s=c.getBlockState(pos);
+                if(s.isAir()||!s.getFluidState().isEmpty()||terrain(w,pos,s)||vegetation(w,pos,s)
+                    ||s.getCollisionShape(w,pos).isEmpty())continue;
+                var base=pos.below();
+                if(!terrain(w,base,c.getBlockState(base)))continue;
+                // A single piece of scorched ground is not a new wall.
+                if((s.is(Blocks.BLACKSTONE)||s.is(Blocks.OBSIDIAN)||s.is(Blocks.BASALT)
+                    ||s.is(Blocks.GLASS)||s.is(Blocks.TINTED_GLASS)||s.is(Blocks.RED_SANDSTONE))
+                    &&c.getBlockState(pos.above()).isAir())continue;
+                offset=h;
+                break;
+            }
+        }
+        footingKeys[slot]=key;
+        footingOffsets[slot]=(byte)(offset+2);
+        return offset;
+    }
+    int grade(ServerLevel w,BlockPos soil,int depth){
+        if(depth<=1)return depth;
+        if(footingKeys==null||footingTick!=w.getGameTime()){
+            if(footingKeys==null){footingKeys=new long[1024];footingOffsets=new byte[1024];}
+            else Arrays.fill(footingOffsets,(byte)0);
+            footingTick=w.getGameTime();
+        }
+        var probe=soil.mutable();
+        for(int r=1;r<=depth&&depth>1;r++){
+            for(int dx=-r;dx<=r;dx++)for(int dz=-r;dz<=r;dz+=Math.abs(dx)==r?1:2*r){
+                int h=footing(w,probe.set(soil.getX()+dx,soil.getY(),soil.getZ()+dz));
+                if(h<=1)depth=Math.min(depth,Math.max(1,r-h));
+                if(depth==1)return 1;
+            }
+        }
+        return depth;
     }
     int strip(ServerLevel w,int x,int z){
         int top=w.getHeight(Heightmap.Types.WORLD_SURFACE,x,z)-1;
@@ -290,18 +412,33 @@ final class Scour {
             var b=s.getBlock();
             if(s.isAir()||b==Blocks.LIGHT)continue;
             if(!s.getFluidState().isEmpty()||s.getDestroySpeed(w,q)<0||b.getExplosionResistance()>=100)break;
-            if(s.is(BlockTags.LOGS))logs++;
-            if(!terrain(s)){
-                if(!canopy(s)&&!WindDamage.grass(s)&&!s.getCollisionShape(w,q).isEmpty()){
+            boolean plant=vegetation(w,q,s);
+            if(plant&&s.is(BlockTags.LOGS))logs++;
+            if(!terrain(w,q,s)){
+                if(!plant&&!WindDamage.grass(s)&&!s.getCollisionShape(w,q).isEmpty()){
                     double cost=cost(w,q,s);
                     if(force<cost&&q.getY()<=gap){
                         gap=gapBelow(w,q);
-                        if(gap==Integer.MIN_VALUE||braced(w,q,inner))break;
+                        if(gap==Integer.MIN_VALUE||braced(w,q,inner)){
+                            // Scorch exposed grass under eaves without excavating the footing.
+                            for(int j=1;j<=32&&q.getY()-j>=w.getMinY();j++){
+                                var foot=q.below(j);
+                                var below=w.getBlockState(foot);
+                                if(below.isAir())continue;
+                                if(below.is(Blocks.GRASS_BLOCK)&&w.setBlock(foot,
+                                    surface(Blocks.DIRT,heat,patch).defaultBlockState(),2))n++;
+                                break;
+                            }
+                            break;
+                        }
                     }
                     force=Math.max(0,force-cost);
                 }
             }else{
-                if(soil==null)soil=b;
+                if(soil==null){
+                    soil=b;
+                    depth=grade(w,q,depth);
+                }
                 depth--;
             }
             Block replacement=depth==0?surface(soil,heat,patch+grain%3):Blocks.AIR;
