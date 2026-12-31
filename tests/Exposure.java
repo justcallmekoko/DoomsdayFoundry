@@ -12,7 +12,10 @@ public class Exposure {
     public static void main(String[] args) {
         var burst=new Thermal.Burst(Vec3.ZERO,0,true,0,6,null);
         var synced=new Thermal.Burst(Vec3.ZERO,3480,true,0,3.65f,new Thermal.Terrain());
+        assert synced.life()==7628;
         Thermal.live.add(synced);
+        Thermal.expire(synced.tick()+3000);
+        assert Thermal.live.contains(synced);
         Thermal.overflow.add(synced);
         Thermal.expire(3479);
         assert Thermal.live.contains(synced)&&Thermal.overflow.contains(synced);

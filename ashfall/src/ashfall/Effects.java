@@ -130,8 +130,9 @@ final class Effects {
         float altitude=(float)Math.clamp(Math.floor(c.y)-ground,0,64);
         for(var p:w.players()){
             var v=c.subtract(p.getEyePosition());
-            if(v.lengthSqr()>8192*8192)continue;
-            boolean visible=sight(w,c,p.getEyePosition());
+            // Distant observers need only the cloud cue. No extra terrain load or flash rays.
+            if(v.lengthSqr()>32768.*32768.)continue;
+            boolean visible=v.lengthSqr()<=8192.*8192.&&sight(w,c,p.getEyePosition());
             // A single stationary spark on vanilla. FX recognizes this exact zero-speed tuple.
             p.connection.send(new ClientboundLevelParticlesPacket(ParticleTypes.END_ROD,true,true,
                 c.x,c.y,c.z,(float)charge.scale,2*charge.devastation()+(visible?1f:0f),.0625f+altitude,0f,0));
@@ -165,7 +166,15 @@ final class Effects {
                 fallback(w,CLOUD,c.add(Math.cos(a)*ticks*Shockwave.SPEED,0,Math.sin(a)*ticks*Shockwave.SPEED),5,1,.15);
             }
         }
-        if(age<12||age>230)return;
+        // Keep a sparse local smoke marker on vanilla clients while FX renders the high cap.
+        if(age>230){
+            if(ticks%20==0&&age<2700){
+                int count=(int)Math.ceil(8*Math.min(1,(2700-age)/1440.));
+                fallback(w,CAMPFIRE_SIGNAL_SMOKE,c.add(0,38*scale,0),count,4*scale,.05);
+            }
+            return;
+        }
+        if(age<12)return;
         double h=scale*Math.min(62,(age-12)*.58),r=Math.min(24*scale,h*.42);
         for(int j=0;j<5;j++)fallback(w,LARGE_SMOKE,c.add(0,h*j/5,0),16,scale*(1+j*.58),.04);
         for(int j=0;j<12;j++){
@@ -245,7 +254,7 @@ final class Effects {
             if(w.getBlockState(q).getBlock()==Blocks.LIGHT)w.setBlock(q,Blocks.AIR.defaultBlockState(),2);
             return true;
         });
-        for(var z:state.zones.weather(t))if(t-z.born()<=230*z.charge().slow)cloud(w,z.at().center(),(int)(t-z.born()),z.charge());
+        for(var z:state.zones.weather(t))if(t-z.born()<=2700*z.charge().slow)cloud(w,z.at().center(),(int)(t-z.born()),z.charge());
         for(var p:w.players()){
             RadiationBoundary.check(p,t);
             double r=field(p.position(),t);

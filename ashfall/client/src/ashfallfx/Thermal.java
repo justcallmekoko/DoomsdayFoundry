@@ -40,7 +40,7 @@ public final class Thermal {
         }
     }
     record Burst(Vec3 pos,long tick,boolean visible,float altitude,float scale,Terrain terrain){
-        int life(){return Math.round(900*(1+.5f*scale));}
+        int life(){return Math.round(2700*(1+.5f*scale));}
     }
     static final List<Burst> live=new ArrayList<>(LIMIT);
     static WeakReference<ClientLevel> world=new WeakReference<>(null);
@@ -145,7 +145,7 @@ public final class Thermal {
             if(Boolean.getBoolean("ashfall.test"))System.out.println("FX SCALE "+b.scale+" tick="+b.tick+" life="+b.life());
             if(live.size()==LIMIT){
                 // Retire the oldest cooling cloud before dropping a new flash.
-                live.stream().filter(old->b.tick-old.tick>=old.life()*0.4)
+                live.stream().filter(old->b.tick-old.tick>=old.life()*.4)
                     .min(Comparator.comparingLong(Burst::tick)).ifPresent(live::remove);
             }
             if(live.size()==LIMIT){

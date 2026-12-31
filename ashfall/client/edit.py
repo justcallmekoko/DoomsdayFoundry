@@ -80,8 +80,9 @@ else:
     card('DISTANT HORIZONS     /     256 CHUNKS','775 blocks from the blast',4)
     if close==wide:
         keys=take('blast')
-        assert keys[0]<=impact-100 and keys[-1]>=impact+3565
-        seq+=clip(w,impact-100,impact+3566)
+        life=int(re.search(r'FX SCALE .*?life=(\d+)',(wide/'client.log').read_text(errors='replace'))[1])
+        assert keys[0]<=impact-100 and keys[-1]>=impact+life-1
+        seq+=clip(w,impact-100,impact+life)
     else:
         seq+=clip(w,impact-104,impact+170)
         card('CLOSER VIEW     /     SECOND RUN','360 blocks from the blast',4)

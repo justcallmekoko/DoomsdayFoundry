@@ -74,7 +74,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             marker='while(chunk<order().size()&&changes<EDIT_LIMIT){'
             assert original.count(marker)==1
             path.write_text(original.replace(marker,marker+
-                'if(chunk>=360&&w.getGameTime()-born<3700)return false;'))
+                f'if(chunk>=360&&w.getGameTime()-born<{life+135})return false;'))
             subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',os.pathsep.join(map(str,libs)),'-d',probe,path],check=True)
         with zipfile.ZipFile(out/'ashfall.jar') as source,zipfile.ZipFile(lab/'mods/ashfall.jar','w') as z:
             for f in source.namelist():

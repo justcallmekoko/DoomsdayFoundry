@@ -48,14 +48,15 @@ def render(d):
     assert 'radius=2034 edge=2712 compact=false' in server
     assert re.search(r'lodChunkRenderDistanceRadius\s*=\s*256\b',r('client.toml'))
     assert ast.literal_eval(r('terrain-cache.txt'))[0][1]>0 and 'FX HORIZON' in client and 'FX PASS' in client
-    assert 'life=2543' in client and 'FX DISTANCE 24 ' in client
+    life=int(re.search(r'FX SCALE .*?life=(\d+)',client)[1])
+    assert 'FX DISTANCE 24 ' in client
     hit=int(re.search(r'FX SCALE .*?tick=(\d+)',client)[1])-int(re.search(r'FX DISTANCE .*?tick=(\d+)',client)[1])
     lo,hi=json.loads(r('takes.json'))['blast']
     frames={int(f.stem[5:])-hit:f for f in (folder/'frames').glob('take-*.png') if lo<=int(f.stem[5:])<=hi}
     keys=sorted(frames)
     samples[d]=frames
     print(d,folder.name,hit,len(keys),keys[0],keys[-1],sorted([(b-a,a,b) for a,b in zip(keys,keys[1:])],reverse=True)[:4],flush=True)
-    assert keys[0]<=-80 and keys[-1]>=2541
+    assert keys[0]<=-80 and keys[-1]>=life-2
     assert max(b-a for a,b in zip(keys,keys[1:]))<=24
     cmd=['ffmpeg','-loglevel','error','-y','-f','rawvideo','-pix_fmt','bgr24','-s','1280x776','-r','20','-i','-','-threads','5','-c:v','libx264','-preset','veryfast','-crf','15','-pix_fmt','yuv420p','-movflags','+faststart',str(file(d))]
     from functools import lru_cache
@@ -67,7 +68,7 @@ def render(d):
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
         start=np.array(intro(d))[:,:,::-1].tobytes()
         for _ in range(60):p.stdin.write(start)
-        for t in range(-80,2543):
+        for t in range(-80,life):
             i=bisect.bisect_left(keys,t)
             if t in frames:im=get(t)
             elif i==len(keys):im=get(keys[-1])

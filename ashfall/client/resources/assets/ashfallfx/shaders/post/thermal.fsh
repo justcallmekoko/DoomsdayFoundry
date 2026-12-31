@@ -143,6 +143,14 @@ float flashShadow(vec3 pos,vec3 dir){
     }
     return pass;
 }
+// Art direction: the 64 kg reference silhouette was 280 blocks at stage 17.
+// Grow out of the original ignition volume without rescaling the flash or ground wave.
+// Keep ignition and the pre-ash cap on the original clock. Then slow the rise and drift.
+float cloudStage(float t){
+    if(t<=7.)return t;
+    return t<51.?7.+(t-7.)*(10./44.):t/3.;
+}
+float cloudZoom(float stage){return mix(1.,10500./280.,smoothstep(2.,16.,stage));}
 // Local thermal field shared by direct flame and scattered light.
 float heat(float n,float head,float radius,float ball,float t){
     t-=.49*max(0.,t-1.5); // Slower cooling after the initial luminous pulse.
@@ -208,13 +216,27 @@ vec4 volume(vec3 rd,vec3 center,float t,float limit,float jitter,float ground,fl
     float radius=2.+23.*(1.-exp(-t*.58))+8.*mature;
     float drift=.56*min(t,12.)+.28*max(t-12.,0.);
     float fire=(2.+15.*(1.-exp(-t*3.)))*(1.-smoothstep(1.85,5.35,t));
+    // Work in plume units. A sky ray has no terrain far plane, even beyond DH.
+    float zoom=cloudZoom(t);
+    center/=zoom;
+    limit/=zoom;
+    ground/=zoom;
     vec3 mid=center+vec3(0,h*.5,0);
     float extent=max(fire+6.,max(radius*1.42,h*.5+max(radius*.95,min(ground+21.,45.))));
     float b=dot(rd,mid),disc=b*b-dot(mid,mid)+extent*extent;
     if(disc<=0.)return vec4(0);
     float start=max(0.,b-sqrt(disc)),end=b+sqrt(disc);
-    if(localDepth>=1. && limit<=start)return vec4(0);
+    if(localDepth>=1.)end=min(end,limit);
     if(end<=start)return vec4(0);
+    // Cull segments wholly above or below the plume before the expensive noise loop.
+    float low=-min(ground+12.,42.);
+    float high=h+radius*1.3+fire+3.;
+    if(abs(rd.y)>.00001){
+        vec2 bounds=(vec2(low,high)+center.y)/rd.y;
+        start=max(start,min(bounds.x,bounds.y));
+        end=min(end,max(bounds.x,bounds.y));
+        if(end<=start)return vec4(0);
+    }
     float stride=(end-start)/settings.y;
     jitter=mix(.5,jitter,.6);
     vec4 acc=vec4(0);
@@ -225,8 +247,12 @@ vec4 volume(vec3 rd,vec3 center,float t,float limit,float jitter,float ground,fl
         if(unblocked<=0.)break;
         vec3 q=rd*along-center;
         q.x-=drift*smoothstep(0.,40.,q.y);
+        // Keep the lower stem and dust anchored near the impact as the cap spreads.
+        float baseWeight=1.-smoothstep(0.,max(1.,h*.55),q.y);
+        float taper=mix(1.,min(zoom,2.6),baseWeight*baseWeight);
+        q.xz*=taper;
         vec4 s=medium(q,t,h,radius,fire,ground,seed);
-        float alpha=(1.-exp(-s.a*stride*unblocked))*(1.-acc.a);
+        float alpha=(1.-exp(-s.a*stride*taper*unblocked))*(1.-acc.a);
         acc+=vec4(s.rgb,1.)*alpha;
     }
     return acc*(1.-smoothstep(21.,45.,t));
@@ -408,8 +434,9 @@ void main(){
             halo=max(halo,visibility[i]*openRay*smoothstep(.01,.42,facing)
                 *(1.-smoothstep(radius*.82,radius*1.6,angle))*(1.-smoothstep(3.,10.,t)));
         }
-        if(t>=45.)continue;
-        vec4 cloud=volume(rd,center/scale,t,limit/scale,j,burstHeight/scale,phase[i],hit?1.:0.);
+        float stage=cloudStage(t);
+        if(stage>=45.)continue;
+        vec4 cloud=volume(rd,center/scale,stage,limit/scale,j,burstHeight/scale,phase[i],hit?1.:0.);
         vec3 cloudLight=mix(min(cloud.rgb,vec3(.68)),cloud.rgb,settings.x);
         emission=emission*(1.-cloud.a)+cloudLight;
         rgb=rgb*(1.-cloud.a)+cloudLight;

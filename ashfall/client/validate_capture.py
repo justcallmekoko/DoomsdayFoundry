@@ -4,7 +4,7 @@ def lifetime(charge):
     # Match Java float operations and Math.round (positive half ticks round up).
     scale=c_float(.8+8.2*charge/(120+charge)).value
     slow=c_float(1+.5*scale).value
-    return math.floor(c_float(900*slow).value+.5)
+    return math.floor(c_float(2700*slow).value+.5)
 
 def validate(report,full,charge,scene,close=False):
     life=lifetime(charge)
@@ -140,15 +140,15 @@ def check_backlog(report,log,life):
     packets=[(int(t),float(r)) for t,r in re.findall(r'FX TERRAIN age=(\d+) done=([\d.]+)',log)]
     assert packets and all(a[1]<=b[1] for a,b in zip(packets,packets[1:]))
     # Survey samples just after the tick. The cue precedes that tick's edits.
-    stalled=[(t,r) for chunk,t,r in samples if chunk==360 and 400<t<3700]
+    stalled=[(t,r) for chunk,t,r in samples if chunk==360 and 400<t<life+135]
     assert len(stalled)>25 and stalled[-1][0]>=life
     for age,radius in stalled:
         t,bound=min(packets,key=lambda a:abs(age-a[0]))
         assert abs(t-age)<15 and bound==radius and radius<257, (age,t,bound,radius)
-    assert packets[-1][1]>257 and packets[-1][0]>=3700
+    assert packets[-1][1]>257 and packets[-1][0]>=life+135
     tile=(595,320,685,400)
     grass=mean(-25,tile)
-    held=[mean(t,tile) for t in (life-60,life+25,3650)]
+    held=[mean(t,tile) for t in (life-60,life+25,life+85)]
     assert grass[1]>grass[0] and all(rgb[1]<grass[1]*.8 and rgb[0]>=rgb[1] for rgb in held), (grass,held)
     crossing=next(t for t,r in packets if r>=257)
     handoff=[mean(t,tile) for t in sorted(frames) if crossing-10<=t<=crossing+100]

@@ -94,7 +94,7 @@ This is a staged Survival test on Peaceful. The fixture exposes registered veins
 
 ### Delayed terrain
 
-Set `ASH_SCENE=backlog`, `ASH_U235_KG=200` and `ASH_FULL=20`, then run `python ashfall/client/playtest.py`. Only the temporary server copy pauses the terrain queue after 360 chunks through tick 3699. The camera looks down on the ground 257 blocks west of the impact. The test compares the wave crossing, client cue, server completion radius and sampled grass color on both sides of cloud expiry. Results are under `build/ashfall/backlog-*`.
+Set `ASH_SCENE=backlog`, `ASH_U235_KG=200` and `ASH_FULL=20`, then run `python ashfall/client/playtest.py`. Only the temporary server copy pauses the terrain queue after 360 chunks until 135 ticks after cloud expiry. The camera looks down on the ground 257 blocks west of the impact. The test compares the wave crossing, client cue, server completion radius and sampled grass color on both sides of cloud expiry. Results are under `build/ashfall/backlog-*`.
 
 For a saved capture run `python ashfall/client/check_backlog.py <capture-directory>` to repeat the checks and export a short comparison clip with FFmpeg. The clip contains an intense flash.
 
@@ -153,3 +153,7 @@ For a second 64 kg view, set `ASH_CLOSE_REPLAY=1` with the same settings. This r
 Use `python ashfall/client/glow_comparison.py <old-report> <new-report>` with 20 kg scale reports from the same 750-block camera. The check samples the foreground color change and writes the two views side by side. Run the ridge test separately to verify nearby shadows and exposure recovery.
 
 To recapture the terrain with Distant Horizons fog disabled, set `ASH_KEEP_WORLD=1` on the original scale run. This saves a disposable test world in the report. For the aerial run, unset that option and set `ASH_REVISIT` to the original report's `saved` directory. Run the same 64 kg playtest again. No new detonation occurs. Keep `ASH_REVISIT` set, set `ASH_AERIAL_REPORT` to the second report and pass the original report to `scale_film.py`. The editor checks that both runs refer to the same blast before using the new overhead footage. Use dedicated test worlds only.
+
+## Cloud profiles
+
+From the repository root, run `python tests/cloud_profiles.py` with ModernGL, NumPy, Pillow, a desktop OpenGL driver and either Segoe UI or DejaVu Sans. The test renders the post-process with synthetic vanilla and Distant Horizons depth buffers, checks occlusion and expiry, then measures the cloud silhouettes against a shared scale. It writes three side views under `build/ashfall`. Each panel uses the same growth stage, so elapsed time varies by payload.
