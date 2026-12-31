@@ -144,6 +144,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         w=s.overworld();
         restart=System.getenv("ASH_PHASE").equals("restart");
         if(restart){
+            returnRemote(s);
             check(state.waves.stream().anyMatch(a->a.livingRadius==494&&a.hit.contains(pilot)&&a.active(w.getGameTime())),"active wave and player hit restored");
             check(state.flights.size()==2&&state.flights.getFirst().targets().size()==3,"pending MIRV restored");
             check(state.flights.getFirst().charges().equals(List.of(3L,4L,5L)),"mixed payload survives restart");
@@ -167,6 +168,7 @@ public class Trials implements ModInitializer,CarpetExtension {
             check(has(p,"receiver"),"receiver in carried inventory");
             return;
         }
+        buildRemote();
         for(var q:BlockPos.betweenClosed(-6,229,-6,6,229,6))block(q,Blocks.STONE);
         var profile=new GameProfile(pilot,"AshPilot");
         var fake=EntityPlayerMPFake.respawnFake(s,w,profile,ClientInformation.createDefault());
@@ -518,6 +520,58 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(shielded.getHealth()==sheltered,"legacy wave does not replay old hit");
         for(int i=2;i<15;i++)block(origin.pos().south(i),Blocks.AIR);
     }
+    static final BlockPos remote=new BlockPos(12004,240,12004);
+    static final Point epicentre=new Point(remote.west(44));
+    void buildRemote(){
+        block(remote,Blocks.GLASS);
+        block(remote.east(32),Blocks.GLASS);
+        block(remote.east(32).south(),Blocks.GLASS);
+        block(remote.east(32).south(2),Blocks.GLASS);
+        block(remote.east(),Blocks.WOOL.white());
+        block(remote.south(8),Blocks.GLASS_PANE);
+        block(remote.east(8),Blocks.TINTED_GLASS);
+        // Shield only the pane. The wall lies in a different chunk.
+        for(int i=12;i<=26;i++)for(int z=2;z<=5;z++)
+            block(epicentre.pos().offset(i,0,z),Blocks.STONE);
+    }
+    boolean waiting(){
+        var jobs=state.deferred.get(ChunkPos.pack(remote));
+        return jobs!=null&&jobs.stream().anyMatch(d->d.origin.equals(epicentre));
+    }
+    void leaveRemote(){
+        check(w.getChunkSource().getChunkNow(750,750)==null,"test structure unloaded");
+        var old=gson.toJsonTree(state).getAsJsonObject();
+        old.remove("deferred");
+        var restored=new Store(List.of(old.toString())).contents;
+        check(restored.deferred.isEmpty()&&restored.ready.isEmpty()&&restored.waves.size()==state.waves.size()
+            &&restored.flights.size()==state.flights.size(),"pre-queue save retains active waves and flights");
+        var wave=new Shockwave(epicentre,64,w.getGameTime()-24,64);
+        wave.step(w,w.getGameTime(),Long.MAX_VALUE);
+        check(waiting()&&wave.active(w.getGameTime()),"unloaded structure queued during active wave");
+        check(w.getChunkSource().getChunkNow(750,750)==null,"wave leaves target unloaded");
+        state.waves.add(wave);
+        // Simulate a previously scanned section unloading before its exact hits.
+        var known=remote.east(32);
+        var listed=new Shockwave(new Point(known.west(10)),32,w.getGameTime()-6);
+        listed.scan.chunk=listed.scan.order().size();
+        listed.arrivals.put(6,new ArrayDeque<>(List.of(known.asLong(),known.south().asLong())));
+        listed.queued=2;
+        check(w.getChunkSource().getChunkNow(752,750)==null,"arrival target unloaded");
+        listed.step(w,w.getGameTime(),Long.MAX_VALUE);
+        var batch=state.deferred.get(ChunkPos.pack(known));
+        check(batch.stream().anyMatch(j->j.section<0&&j.blocks.size()==2),"unloaded hits grouped by chunk");
+    }
+    void returnRemote(MinecraftServer s){
+        check(waiting(),"deferred structure restored");
+        check(w.getChunkSource().getChunkNow(750,750)==null,"restart does not load skipped target");
+        w.setRespawnData(net.minecraft.world.level.storage.LevelData.RespawnData.of(
+            Level.OVERWORLD,remote.east(8),0,0));
+        ((net.minecraft.server.dedicated.DedicatedServer)s).setSpawnProtectionRadius(2);
+        w.setChunkForced(750,750,true);
+        w.setChunkForced(752,750,true);
+        check(w.getBlockState(remote).is(Blocks.GLASS)&&w.getBlockState(remote.east()).is(Blocks.WOOL.white()),
+            "structure intact before deferred work");
+    }
     void waveTest(){
         var q=home.above(40);
         var wave=new Shockwave(new Point(q),48,0);
@@ -564,12 +618,23 @@ public class Trials implements ModInitializer,CarpetExtension {
                 distant.affect(w,w.getGameTime(),List.of(p));
                 check(p.getHealth()<before&&p.getDeltaMovement().x>vx,"distant survival player hit and pushed "+before+" -> "+p.getHealth()+" velocity "+vx+" -> "+p.getDeltaMovement().x);
                 state.waves.add(distant);
+                leaveRemote();
                 s.saveAllChunks(true,false,false);
                 check(state.deposits.contains(new BlockPos(-990,1,-990).asLong()),"save hook drains generation queue");
                 Sites.deposits.add(new BlockPos(-991,1,-991).asLong());
             }else{
                 if(tick%20==0)System.out.println("OBSERVER "+tick+" "+p.position()+" hp="+p.getHealth()+" hits="+state.zones.size()+" cover="+Blast.cover(w,impact.center(),p.getEyePosition(),false));
+                if(waiting()||state.deferred.containsKey(ChunkPos.pack(remote.east(32)))){
+                    if(tick>600)throw new AssertionError("Loaded deferred wave did not drain");
+                    return;
+                }
                 if(!state.waves.isEmpty()||!state.flights.isEmpty()||!state.scars.isEmpty()||!state.blasts.isEmpty()||!state.lights.isEmpty())return;
+                check(w.getBlockState(remote.east(32)).isAir()&&w.getBlockState(remote.east(32).south()).isAir(),
+                    "listed hits applied on load");
+                check(w.getBlockState(remote.east(32).south(2)).is(Blocks.GLASS),"listed hits skip unqueued glass");
+                check(w.getBlockState(remote).isAir()&&w.getBlockState(remote.east()).isAir(),"glass and wool broken on return");
+                check(w.getBlockState(remote.south(8)).is(Blocks.GLASS_PANE),"deferred pane behind wall survives");
+                check(w.getBlockState(remote.east(8)).is(Blocks.TINTED_GLASS),"deferred spawn protection");
                 check(!p.isAlive()&&!state.dose.containsKey(pilot),"unshielded observer killed and dose cleared "+p.position()+" health "+p.getHealth()+" dose "+state.dose.get(pilot));
                 check(Model.active.isEmpty(),"spent missile display cleanup");
                 check(state.zones.size()==5&&state.zones.stream().anyMatch(z->z.at().x()==4900),"all reentry impacts processed");

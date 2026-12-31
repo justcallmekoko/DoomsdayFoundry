@@ -1,1 +1,1 @@
-{"required":true,"package":"ashfall.mixin","compatibilityLevel":"JAVA_25","mixins":["Decoration","Mining","Meat","Shape","Skin","WorldSave","Death","GrassSpread","TreeGrowth","CropGrowth","Fertilizer"],"injectors":{"defaultRequire":1}}
+{"required":true,"package":"ashfall.mixin","compatibilityLevel":"JAVA_25","mixins":["Decoration","Mining","Meat","Shape","Skin","WorldSave","WaveLoad","Death","GrassSpread","TreeGrowth","CropGrowth","Fertilizer"],"injectors":{"defaultRequire":1}}

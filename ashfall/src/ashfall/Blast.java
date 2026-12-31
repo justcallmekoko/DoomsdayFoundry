@@ -44,6 +44,10 @@ final class Blast {
         return cover(w,from,to,optical,false);
     }
     static double cover(ServerLevel w,Vec3 from,Vec3 to,boolean optical,boolean skipUnloaded){
+        return trace(w,from,to,optical,skipUnloaded,0);
+    }
+    // Unknown cover is different from solid cover for deferred block hits.
+    static double trace(ServerLevel w,Vec3 from,Vec3 to,boolean optical,boolean skipUnloaded,double unknown){
         var ray=to.subtract(from);
         int steps=(int)Math.ceil(ray.length());
         double mass=0;
@@ -51,7 +55,7 @@ final class Blast {
             var q=BlockPos.containing(from.add(ray.scale((double)i/steps)));
             if(w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4)==null){
                 if(skipUnloaded)continue;
-                return 0;
+                return unknown;
             }
             var b=w.getBlockState(q);
             if(b.isAir()||b.getBlock()==Blocks.LIGHT)continue;

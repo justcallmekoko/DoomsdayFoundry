@@ -45,6 +45,8 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         Map<UUID,Double> dose=new HashMap<>();
         List<Scour> scars=new ArrayList<>();
         List<Shockwave> waves=new ArrayList<>();
+        Map<Long,ArrayDeque<DeferredWave>> deferred=new HashMap<>();
+        transient LinkedHashSet<Long> ready=new LinkedHashSet<>();
         List<Blast> blasts=new ArrayList<>();
     }
     static State state;
@@ -68,7 +70,12 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
     public void onServerLoadedWorlds(MinecraftServer server){
         data=server.overworld().getDataStorage().computeIfAbsent(DATA);
         state=data.contents;
+        state.ready.addAll(state.deferred.keySet()); // Check chunks loaded before the save was attached.
         drain();
+    }
+    public static void chunkLoaded(ServerLevel w,long key){
+        if(state!=null&&w.dimension()==Level.OVERWORLD&&state.deferred.containsKey(key))
+            state.ready.add(key);
     }
     static void save(){if(data!=null)data.setDirty();}
     public static void died(ServerPlayer p){
@@ -117,6 +124,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             }
             changed=true;
         }
+        if(!state.ready.isEmpty())changed|=DeferredWave.tick(w,t);
         if(!state.blasts.isEmpty()&&state.blasts.getFirst().step(w)){
             state.blasts.removeFirst();
             changed=true;

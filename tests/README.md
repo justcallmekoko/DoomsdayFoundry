@@ -2,6 +2,8 @@
 
 Run `python bootstrap.py --test` after initial setup. The field and restart checks use the same disposable world. The last boot checks the release jar without probes. Set `TEST_COMPANION` to a local compatibility jar to include it on the last boot. Reports stay in `build/ashfall`.
 
+The field test leaves a remote glass and wool structure unloaded and saves mid-wave. The restart test loads it, then checks exposed blocks, a pane behind a stone wall in another chunk and a protected window.
+
 ## Visual tests
 
 Use Windows x64 with a GPU and a local Minecraft install. Install Pillow, NumPy and SciPy for survey analysis and FFmpeg with libass for video. Run from the repository root. Use `python tests/run.py` to run the gameplay, normal, reduced effects and terrain survey checks together once the dependencies below are installed. The capture uses a temporary profile and a loopback server.
