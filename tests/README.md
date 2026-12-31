@@ -2,6 +2,8 @@
 
 Run `python bootstrap.py --test` after initial setup. The field and restart checks use the same disposable world. The last boot checks the release jar without probes. Set `TEST_COMPANION` to a local compatibility jar to include it on the last boot. Reports stay in `build/ashfall`.
 
+The field and restart tests check material stacking, broken glass, fallen timber, named items, custom gear, double and trapped chests, inventory recovery after a crater and the `minecraft:block_drops` rule.
+
 The field test leaves a remote glass and wool structure unloaded and saves mid-wave. The restart test loads it, then checks exposed blocks, a pane behind a stone wall in another chunk and a protected window.
 
 The receiver checks launch from one silo and salvage another. They verify signal selection after unloading and restarting, including failed launches, pad repairs, missing missiles and seed predictions without chunk loads.
@@ -143,6 +145,8 @@ Run `python ashfall/client/scale_film.py <first-report> <second-report> <third-r
 Set `ASH_SCENE=scale`, `ASH_DH=1`, `ASH_LOD=256`, `ASH_COMPACT=false`, `ASH_U235_KG=64` and `ASH_FULL=24`. Run `python ashfall/client/playtest.py`, then `python ashfall/client/scale_film.py <report>`. With a single report the editor retains the entire cloud sequence at 20 ticks per second. The video contains bright flashes.
 
 The test queues the same stationary flight used for a loose warhead. The spectator stays 2,200 blocks away during ignition. The disposable server preloads up to 160 upcoming chunks and can sprint while the camera waits. It logs `SCALE complete` only after crater, surface, wave and deferred block work has drained. The capture includes both overhead heights, a flyover and a closer look at the center. The setting controls maximum viewing distance. It can take time for distant meshes to refresh.
+
+For a nighttime comparison use `ASH_SCENE=scale`, `ASH_NIGHT=1`, `ASH_U235_KG=64`, `ASH_DH=1`, `ASH_LOD=256`, `ASH_FULL=24` and `ASH_COMPACT=false`. Run `python ashfall/client/playtest.py` once per `ASH_VIEW` value of 500, 1200, 2200 and 3600. These horizontal distances use the same camera angle. Each run ends after the cloud disperses. Pass the four report directories in that order to `python ashfall/client/night_views.py` to render the individual videos, synchronized grid, slow-motion flash and lighting comparison. Clear `ASH_VIEW` and `ASH_NIGHT` before running a daytime terrain survey.
 
 For a second 64 kg view, set `ASH_CLOSE_REPLAY=1` with the same settings. This records the full blast from 1,200 blocks and ends before the terrain survey. Run the same editor on that report alone to make the closer clip.
 

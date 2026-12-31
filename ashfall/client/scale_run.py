@@ -18,7 +18,10 @@ def film(lab,client,report,server,game,waitfor,charge,life):
         (report/'takes.json').write_text(json.dumps(spans))
     (lab/'scale.now').touch()
     (client/'capture.now').touch()
-    replay=os.getenv('ASH_CLOSE_REPLAY')=='1'
+    distance=os.getenv('ASH_VIEW')
+    replay=os.getenv('ASH_CLOSE_REPLAY')=='1' or distance is not None
+    if distance is not None:
+        assert int(distance) in (500,1200,2200,3600) and not os.getenv('ASH_REVISIT')
     if replay:assert charge==64
     if os.getenv('ASH_REVISIT'):
         send('gamerule minecraft:advance_time false','time set 8300','weather clear 10000','gamemode spectator @a',
@@ -37,14 +40,17 @@ def film(lab,client,report,server,game,waitfor,charge,life):
         (client/'finish.now').touch()
         if game.wait(timeout=75):raise RuntimeError('client exit')
         return
-    dist=1200 if replay else 365 if charge<=10 else 750 if charge<=24 else 2200
+    dist=int(distance or 1200) if replay else 365 if charge<=10 else 750 if charge<=24 else 2200
     (report/'distance.txt').write_text(str(dist))
-    send('gamerule minecraft:advance_time false','time set 10000','weather clear 10000','gamemode spectator @a',
+    send('gamerule minecraft:advance_time false','time set 18000' if os.getenv('ASH_NIGHT')=='1' else 'time set 10000','weather clear 10000','gamemode spectator @a',
          'forceload add 0 365','tp @a 0 220 365 0 90')
     city=charge>=64
     time.sleep(50 if city else 12)
     if city:
         send('tp @a 0 380 -735 0 10')
+        time.sleep(32)
+    if dist>2500:
+        send('tp @a 0 628 -1835 0 8')
         time.sleep(32)
     view=f'tp @a 0 {100+dist*.24} {365-dist} 0 8'
     send(view)

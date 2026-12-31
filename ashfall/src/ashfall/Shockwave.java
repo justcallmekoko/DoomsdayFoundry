@@ -84,8 +84,7 @@ final class Shockwave {
         double cover=Blast.trace(w,at.center(),Vec3.atCenterOf(q),false,false,-1);
         if(cover<0)return false;
         if(cover>0){
-            if(effects[0]++<6)w.destroyBlock(q,false);
-            else w.setBlockAndUpdate(q,s.getFluidState().createLegacyBlock());
+            BlastDrops.remove(w,q,s,3,effects[0]++<6);
         }
         return true;
     }

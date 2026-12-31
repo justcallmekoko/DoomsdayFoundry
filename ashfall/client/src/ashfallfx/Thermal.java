@@ -108,11 +108,13 @@ public final class Thermal {
             ashTick=-100;
             skyTick=-1;
         }
-        if(level!=null&&!live.isEmpty()){
-            long now=level.getGameTime();
-            live.removeIf(b->now-b.tick>=b.life()&&!b.terrain.pending(now)||b.tick>now);
-            overflow.removeIf(b->now-b.tick>=b.life()||b.tick>now);
-        }
+        if(level!=null&&!live.isEmpty())expire(level.getGameTime());
+    }
+    static void expire(long now){
+        // A time sync just after the flash can put the client a few ticks behind its start.
+        // World changes clear both queues in update. Allow one sync interval of clock skew.
+        live.removeIf(b->now-b.tick>=b.life()&&!b.terrain.pending(now)||b.tick>now+20);
+        overflow.removeIf(b->now-b.tick>=b.life()||b.tick>now+20);
     }
     public static synchronized boolean receive(ClientLevel level,ClientboundLevelParticlesPacket p){
         if(failed||!p.overrideLimiter()||!p.alwaysShow())return false;
@@ -206,7 +208,7 @@ public final class Thermal {
                 if(i<live.size()){
                     Burst b=live.get(i);
                     var rel=b.pos.subtract(cam.pos);
-                    float seconds=(now-b.tick+partial)/20f;
+                    float seconds=Math.max(0,now-b.tick+partial)/20f;
                     float ev=meter(b,rel,seconds);
                     if(ev>brightest&&!REDUCED&&state.optionsRenderState.screenEffectScale>0)
                         brightest=Math.max(brightest,ev*opening(mc,cam.pos,rel,b.scale));

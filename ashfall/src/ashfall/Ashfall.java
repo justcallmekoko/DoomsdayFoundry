@@ -147,6 +147,20 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         if(t%20==0)for(var player:server.getPlayerList().getPlayers())
             Workshop.update(player,server.isResourcePackRequired());
         boolean changed=state.flights.removeIf(f->Effects.fly(w,f,t));
+        if(!state.waves.isEmpty()||!state.ready.isEmpty()||!state.blasts.isEmpty()||!state.scars.isEmpty()){
+            BlastDrops.begin();
+            try{changed|=damage(w,t);}
+            finally{BlastDrops.flush(w);}
+        }
+        Effects.exposure(w,t);
+        AshLayers.tick(w,t);
+        DistantTerrain.tick(w,t);
+        if(t%20==0)for(var player:server.getPlayerList().getPlayers())
+            if(player.level()!=w)Sickness.update(player,0,t);
+        if(changed||!state.blasts.isEmpty()||!state.dose.isEmpty()||!state.lights.isEmpty())save();
+    }
+    private boolean damage(ServerLevel w,long t){
+        boolean changed=false;
         if(!state.waves.isEmpty()){
             // The block work budget must never delay hits on moving entities.
             // Snapshot once, since a fatal hit may change the level's entity list.
@@ -174,12 +188,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             if(!job.step(w))state.scars.add(job);
             changed=true;
         }
-        Effects.exposure(w,t);
-        AshLayers.tick(w,t);
-        DistantTerrain.tick(w,t);
-        if(t%20==0)for(var player:server.getPlayerList().getPlayers())
-            if(player.level()!=w)Sickness.update(player,0,t);
-        if(changed||!state.blasts.isEmpty()||!state.dose.isEmpty()||!state.lights.isEmpty())save();
+        return changed;
     }
     public static boolean mine(ServerLevel w,ServerPlayer p,BlockPos q){
         if(state==null||w.dimension()!=Level.OVERWORLD||!Sites.ore(w.getSeed(),q))return false;

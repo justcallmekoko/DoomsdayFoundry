@@ -41,7 +41,7 @@ final class WindDamage {
                         w.sendParticles(p,debris,false,false,x+.5,q.getY()+.5,z+.5,5,.42,.38,.42,.13);
                 }
                 canopy|=leaves(s);
-                if(w.setBlock(q,AIR.defaultBlockState(),3))edits++;
+                if(BlastDrops.remove(w,q,s,3))edits++;
             }else if(s.is(BlockTags.LOGS)&&s.getValueOrElse(AXIS,Direction.Axis.Y)==Direction.Axis.Y){
                 logs++;
             }else{
@@ -59,19 +59,24 @@ final class WindDamage {
         for(int i=1;i<=logs;i++)if(!w.getBlockState(ground.above(i)).equals(log))return 0;
         int mode=(seed>>4)%3;
         int keep=switch(mode){case 0->0;case 1->logs/2;default->1;};
-        int edits=0;
-        for(int i=logs;i>keep;i--)if(w.setBlock(ground.above(i),AIR.defaultBlockState(),3))edits++;
-        if(mode!=2)return edits;
+        int removed=0,placed=0;
+        for(int i=logs;i>keep;i--){
+            if(!w.setBlock(ground.above(i),AIR.defaultBlockState(),3))break;
+            removed++;
+        }
         int dx=ground.getX()-origin.x(),dz=ground.getZ()-origin.z();
         var dir=Math.abs(dx)>Math.abs(dz)?(dx>0?Direction.EAST:Direction.WEST):(dz>0?Direction.SOUTH:Direction.NORTH);
-        for(int i=1;i<=Math.min(logs-1,8);i++){
+        for(int i=1;mode==2&&i<=Math.min(removed,8);i++){
             var p=ground.above().relative(dir,i);
             if(!w.getWorldBorder().isWithinBounds(p)||protectedAt(w,p,0)||
                 w.getChunkSource().getChunkNow(p.getX()>>4,p.getZ()>>4)==null)break;
             var dest=w.getBlockState(p);
             if(!(dest.isAir()||grass(dest))||!soil(w.getBlockState(p.below())))break;
-            if(w.setBlock(p,log.setValue(AXIS,dir.getAxis()),3))edits++;
+            if(grass(dest))BlastDrops.remove(w,p,dest,3);
+            if(w.setBlock(p,log.setValue(AXIS,dir.getAxis()),3))placed++;
         }
-        return edits;
+        int lost=removed-placed;
+        if(lost>0)BlastDrops.collect(w,ground.above(logs),new net.minecraft.world.item.ItemStack(log.getBlock(),lost));
+        return removed+placed;
     }
 }

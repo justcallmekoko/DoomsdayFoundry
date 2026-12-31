@@ -11,6 +11,16 @@ public class Exposure {
     }
     public static void main(String[] args) {
         var burst=new Thermal.Burst(Vec3.ZERO,0,true,0,6,null);
+        var synced=new Thermal.Burst(Vec3.ZERO,3480,true,0,3.65f,new Thermal.Terrain());
+        Thermal.live.add(synced);
+        Thermal.overflow.add(synced);
+        Thermal.expire(3479);
+        assert Thermal.live.contains(synced)&&Thermal.overflow.contains(synced);
+        Thermal.expire(3480+synced.life());
+        assert Thermal.live.isEmpty()&&Thermal.overflow.isEmpty();
+        Thermal.live.add(synced);
+        Thermal.expire(0);
+        assert Thermal.live.isEmpty();
         Thermal.vp.setPerspective((float)Math.toRadians(70),16f/9f,.1f,5000);
         var front=new Vec3(0,-10,-365);
         float peak=Thermal.meter(burst,front,1);

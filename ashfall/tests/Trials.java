@@ -14,6 +14,11 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.Blocks;
@@ -113,6 +118,87 @@ public class Trials implements ModInitializer,CarpetExtension {
         state.zones=gson.fromJson("[{\"at\":{\"x\":1,\"y\":2,\"z\":3},\"born\":0}]",Fallout.class);
         check(state.zones.migrate(36000)&&state.zones.getFirst().peak(36000)==.5,"legacy save without mass or decay data");
         state.zones=zones;
+    }
+    List<ItemEntity> debris(BlockPos at){
+        var items=new ArrayList<ItemEntity>();
+        for(var e:w.getAllEntities())if(e instanceof ItemEntity item&&item.isAlive()&&item.distanceToSqr(Vec3.atCenterOf(at))<100)
+            items.add(item);
+        return items;
+    }
+    int dropped(BlockPos at,Item item){
+        return debris(at).stream().map(ItemEntity::getItem).filter(s->s.is(item)).mapToInt(ItemStack::getCount).sum();
+    }
+    static final BlockPos recoveryChest=impact.pos().offset(3,74,3);
+    void testBlastDrops(){
+        var q=recoveryChest;
+        w.getChunk(q.getX()>>4,q.getZ()>>4);
+        block(q,Blocks.CHEST);
+        var chest=(ChestBlockEntity)w.getBlockEntity(q);
+        var named=new ItemStack(Items.DIAMOND,53);
+        named.set(DataComponents.CUSTOM_NAME,net.minecraft.network.chat.Component.literal("Reserve"));
+        chest.setItem(0,named.copy());
+        chest.setItem(26,make("counter"));
+        var scan=new Scour(new Point(q),100,0);
+        check(scan.strip(w,q.getX(),q.getZ())>0&&w.getBlockState(q).isAir(),"sweep removes chest");
+        check(dropped(q,Items.CHEST)==1&&dropped(q,Items.DIAMOND)==53,"one chest and complete inventory");
+        var items=debris(q);
+        check(items.stream().anyMatch(e->id(e.getItem()).equals("counter"))
+            &&items.stream().filter(e->e.getItem().is(Items.DIAMOND)).allMatch(e->ItemStack.isSameItemSameComponents(e.getItem(),named)),
+            "custom items and names survive a chest spill");
+        for(var e:items){
+            e.hurtServer(w,w.damageSources().inFire(),10);
+            e.hurtServer(w,w.damageSources().explosion(null,null),20);
+        }
+        check(items.stream().allMatch(e->e.isAlive()&&e.isPermanentlyInvulnerable()),"chest drops survive fire and explosions");
+        check(items.stream().filter(e->!e.getItem().is(Items.CHEST)).allMatch(e->e.getAge()==Short.MIN_VALUE),
+            "stored items do not time out before recovery");
+        items.forEach(ItemEntity::discard);
+        var left=Blocks.CHEST.defaultBlockState().setValue(ChestBlock.TYPE,ChestType.LEFT);
+        w.setBlock(q,left,2);
+        w.setBlock(q.east(),left.setValue(ChestBlock.TYPE,ChestType.RIGHT),2);
+        ((ChestBlockEntity)w.getBlockEntity(q)).setItem(0,new ItemStack(Items.EMERALD,7));
+        ((ChestBlockEntity)w.getBlockEntity(q.east())).setItem(0,new ItemStack(Items.EMERALD,13));
+        var saved=w.getBlockState(q);
+        check(BlastDrops.remove(w,q,saved,3)&&!BlastDrops.remove(w,q,saved,3)
+            &&dropped(q,Items.EMERALD)==7&&((ChestBlockEntity)w.getBlockEntity(q.east())).getItem(0).getCount()==13,
+            "double chest only spills the destroyed half once");
+        check(BlastDrops.remove(w,q.east(),w.getBlockState(q.east()),3)&&dropped(q,Items.EMERALD)==20
+            &&dropped(q,Items.CHEST)==2,"both chest halves accounted for");
+        debris(q).forEach(ItemEntity::discard);
+        var drops=w.getGameRules().get(GameRules.BLOCK_DROPS);
+        try{
+            w.getGameRules().set(GameRules.BLOCK_DROPS,false,w.getServer());
+            block(q,Blocks.TRAPPED_CHEST);
+            ((ChestBlockEntity)w.getBlockEntity(q)).setItem(3,new ItemStack(Items.COAL,16));
+            BlastDrops.remove(w,q,w.getBlockState(q),3);
+            check(dropped(q,Items.COAL)==16&&dropped(q,Items.TRAPPED_CHEST)==0,"disabled material drops preserve stored items");
+        }finally{w.getGameRules().set(GameRules.BLOCK_DROPS,drops,w.getServer());}
+        debris(q).forEach(ItemEntity::discard);
+        BlastDrops.begin();
+        try{
+            for(int i=0;i<133;i++){
+                block(q,Blocks.OAK_PLANKS);
+                BlastDrops.remove(w,q,w.getBlockState(q),2);
+            }
+            for(int i=0;i<9;i++){
+                block(q,i==0?Blocks.HAY_BLOCK:Blocks.GLASS);
+                Shockwave.strike(w,new Point(q),30,q,new int[]{i});
+            }
+        }finally{BlastDrops.flush(w);}
+        check(dropped(q,Items.OAK_PLANKS)==133&&debris(q).stream().filter(e->e.getItem().is(Items.OAK_PLANKS)).count()==3,
+            "debris stacks conserve 133 planks in three entities");
+        check(dropped(q,Items.GLASS)==8&&dropped(q,Items.HAY_BLOCK)==1,"wave drops with or without break particles");
+        check(debris(q).stream().noneMatch(ItemEntity::isPermanentlyInvulnerable),"ordinary material drops stay vulnerable");
+        debris(q).forEach(ItemEntity::discard);
+        // Catch the normal sideways scatter so the restart check can use the same search box.
+        for(var floor:BlockPos.betweenClosed(q.offset(-2,-1,-2),q.offset(2,-1,2)))block(floor,Blocks.BEDROCK);
+        block(q,Blocks.CHEST);
+        ((ChestBlockEntity)w.getBlockEntity(q)).setItem(26,new ItemStack(Items.AMETHYST_SHARD,47));
+        var crater=new Blast(new Point(q),3);
+        for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++)w.getChunk((q.getX()>>4)+x,(q.getZ()>>4)+z);
+        crater.cursor=Blast.offsets.size()-1;
+        check(crater.step(w)&&w.getBlockState(q).isAir()&&dropped(q,Items.CHEST)==1
+            &&dropped(q,Items.AMETHYST_SHARD)==47,"crater spills chest and contents");
     }
     void testBuildings(){
         var at=new BlockPos(-2464,220,2016);
@@ -347,6 +433,12 @@ public class Trials implements ModInitializer,CarpetExtension {
                 case 1->w.getBlockState(q.above(3)).is(Blocks.OAK_LOG)&&w.getBlockState(q.above(4)).isAir();
                 default->w.getBlockState(q.above().east(3)).is(Blocks.OAK_LOG);
             },"tree damage "+mode);
+            int logs=dropped(q,Items.OAK_LOG);
+            for(int i=1;i<=6;i++){
+                if(w.getBlockState(q.above(i)).is(Blocks.OAK_LOG))logs++;
+                if(w.getBlockState(q.above().east(i)).is(Blocks.OAK_LOG))logs++;
+            }
+            check(logs==6,"standing, fallen and dropped logs balance "+mode);
         }
         var ground=impact.pos().east(390);
         w.getChunk(ground.getX()>>4,0);
@@ -980,6 +1072,7 @@ public class Trials implements ModInitializer,CarpetExtension {
             state.zones.removeFirst();
             check(Effects.ashCount(c,start+300)==0,"new burst still waiting "+count);
         }
+        testBlastDrops();
         testBuildings();
         testTerrainCover();
         testVegetation();
@@ -1247,6 +1340,10 @@ public class Trials implements ModInitializer,CarpetExtension {
                 check(!untreated.isAlive()&&!state.dose.containsKey(untreated.getUUID()),"untreated sickness fatal outside field");
                 check(!p.isAlive()&&!state.dose.containsKey(pilot),"unshielded observer killed and dose cleared "+p.position()+" health "+p.getHealth()+" dose "+state.dose.get(pilot));
                 check(Model.active.isEmpty(),"spent missile display cleanup");
+                check(dropped(recoveryChest,Items.AMETHYST_SHARD)==47&&debris(recoveryChest).stream()
+                    .filter(e->e.getItem().is(Items.AMETHYST_SHARD))
+                    .allMatch(e->e.isPermanentlyInvulnerable()&&e.getAge()==Short.MIN_VALUE),
+                    "chest contents survive restart with protection");
                 check(state.zones.size()==5&&state.zones.stream().anyMatch(z->z.at().x()==4900),"all reentry impacts processed");
                 for(int x:new int[]{32,88,144}){
                     var q=new BlockPos(x,230,0);

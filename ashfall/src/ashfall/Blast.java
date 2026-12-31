@@ -105,8 +105,7 @@ final class Blast {
             if(force<=b.getBlock().getExplosionResistance())continue;
             force*=cover(w,center,Vec3.atCenterOf(q),false);
             if(force<=b.getBlock().getExplosionResistance())continue;
-            w.setBlockAndUpdate(q,Blocks.AIR.defaultBlockState());
-            changed++;
+            if(BlastDrops.remove(w,q,b,3))changed++;
         }
         return cursor>=count;
     }

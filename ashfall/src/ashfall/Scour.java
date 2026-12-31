@@ -411,7 +411,9 @@ final class Scour {
         int depth=1+(int)(heat*6);
         int n=0;
         Block soil=null;
-        int logs=0;
+        // Reserve actual log segments for any stump left in this column.
+        List<BlockState> timber=null;
+        int stump=0;
         int gap=Integer.MAX_VALUE;
         double force=1+16*(1-d/inner);
         for(int i=0;i<128&&depth>0;i++,q=q.below()){
@@ -421,7 +423,7 @@ final class Scour {
             if(s.isAir()||b==Blocks.LIGHT)continue;
             if(!s.getFluidState().isEmpty()||s.getDestroySpeed(w,q)<0||b.getExplosionResistance()>=100)break;
             boolean plant=vegetation(w,q,s);
-            if(plant&&s.is(BlockTags.LOGS))logs++;
+            boolean trunk=plant&&s.is(BlockTags.LOGS);
             if(!terrain(w,q,s)){
                 if(!plant&&!WindDamage.grass(s)&&!s.getCollisionShape(w,q).isEmpty()){
                     double cost=cost(w,q,s);
@@ -434,7 +436,7 @@ final class Scour {
                                 var below=w.getBlockState(foot);
                                 if(below.isAir())continue;
                                 if(WindDamage.grass(below)||below.is(BlockTags.FLOWERS)){
-                                    if(w.setBlock(foot,Blocks.AIR.defaultBlockState(),2))n++;
+                                    if(BlastDrops.remove(w,foot,below,2))n++;
                                     continue;
                                 }
                                 if(below.is(Blocks.GRASS_BLOCK)&&w.setBlock(foot,
@@ -454,12 +456,20 @@ final class Scour {
                 depth--;
             }
             Block replacement=depth==0?surface(soil,heat,patch+grain%3):Blocks.AIR;
-            if(w.setBlock(q,replacement.defaultBlockState(),2))n++;
+            // A scorched surface changes in place. Only excavated blocks become items.
+            if(trunk){
+                if(!w.setBlock(q,Blocks.AIR.defaultBlockState(),2))break;
+                if(timber==null)timber=new ArrayList<>();
+                timber.add(s);
+                n++;
+            }else if(replacement==Blocks.AIR){
+                if(BlastDrops.remove(w,q,s,2))n++;
+            }else if(w.setBlock(q,replacement.defaultBlockState(),2))n++;
             if(depth!=0)continue;
-            if(logs>=2&&heat<.58&&grain%3!=0){
-                for(int h=1;h<=Math.min(logs,1+grain%3);h++){
+            if(timber!=null&&timber.size()>=2&&heat<.58&&grain%3!=0){
+                for(int h=1;h<=Math.min(timber.size(),1+grain%3);h++){
                     if(!w.getBlockState(q.above(h)).isAir())break;
-                    if(w.setBlock(q.above(h),Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState(),2))n++;
+                    if(w.setBlock(q.above(h),Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState(),2)){stump++;n++;}
                 }
             }else if(heat>.28&&heat<.76&&grain%257==0&&w.getBlockState(q.above()).isAir()
                     &&replacement!=Blocks.GLASS&&replacement!=Blocks.TINTED_GLASS){
@@ -467,6 +477,8 @@ final class Scour {
                 if(w.setBlock(q.above(),Blocks.FIRE.defaultBlockState().setValue(FireBlock.AGE,13),3))n++;
             }
         }
+        if(timber!=null)for(int i=0;i<timber.size()-stump;i++)
+            BlastDrops.collect(w,new BlockPos(x,top,z),new net.minecraft.world.item.ItemStack(timber.get(i).getBlock()));
         return n;
     }
 }
