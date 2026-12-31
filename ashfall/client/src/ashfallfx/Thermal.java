@@ -14,6 +14,8 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.level.ClipContext;
 import org.joml.Matrix4f;
 
 public final class Thermal {
@@ -47,6 +49,53 @@ public final class Thermal {
     static boolean failed;
     static long ashTick=-100,skyTick=-1,weatherStart;
     static float cover,target;
+    // Adapt in stops, using game time so pausing and frame rate cannot change the response.
+    static double meterTime=-1;
+    static float stops;
+    static float meter(Burst b,Vec3 rel,float seconds){
+        if(!b.visible||seconds<.18f)return 0;
+        float slow=1+.5f*b.scale;
+        float age=seconds/slow;
+        if(age>=10)return 0;
+        var source=new org.joml.Vector4f((float)rel.x,(float)rel.y+b.scale*Math.min(10,age*5),
+            (float)rel.z,1);
+        vp.transform(source);
+        if(source.w<=.01f)return 0;
+        float x=source.x/source.w,y=source.y/source.w;
+        float edge=Math.clamp((1.18f-Math.max(Math.abs(x),Math.abs(y)))/.4f,0f,1f);
+        double weight=edge*edge*(3-2*edge)*Math.exp(-.82*(x*x+y*y));
+        double distance=rel.length()/(350*b.scale);
+        double cooling=Math.exp(-Math.max(0,age-.4)*.57)*Math.min(1,10-age);
+        return (float)(4.7*weight*cooling/(1+Math.pow(distance,1.42)));
+    }
+    // Sample the luminous sky as well as the source. A nearby wall should
+    // let exposure recover even if the burst started in clear view.
+    static float opening(Vec3 rel,float scale,java.util.function.Predicate<Vec3> unobstructed){
+        Vec3 side=new Vec3(rel.z,0,-rel.x).normalize().scale(scale*20);
+        int clear=0;
+        for(int i=-2;i<=2;i++){
+            Vec3 ray=rel.add(side.scale(i)).add(0,scale*(i==0?0:30-5*i*i),0);
+            if(unobstructed.test(ray.scale(Math.min(1,48/Math.max(.01,ray.length())))))clear++;
+        }
+        return clear*.2f;
+    }
+    static float opening(Minecraft mc,Vec3 eye,Vec3 rel,float scale){
+        var camera=mc.getCameraEntity();
+        if(camera==null)return 0;
+        return opening(rel,scale,offset->{
+            Vec3 end=eye.add(offset);
+            var hit=mc.level.clip(new ClipContext(eye,end,ClipContext.Block.VISUAL,
+                ClipContext.Fluid.NONE,camera));
+            return hit.getType()==HitResult.Type.MISS;
+        });
+    }
+    static float adapt(double time,float goal){
+        double dt=meterTime<0?0:Math.clamp(time-meterTime,0.,20.)/20;
+        meterTime=time;
+        stops+=(goal-stops)*(1-Math.exp(-dt/(goal>stops?.16:1.15)));
+        if(stops<.001f&&goal==0)stops=0;
+        return stops;
+    }
     static boolean darkened;
     static void update(ClientLevel level){
         if(world.get()!=level){
@@ -54,7 +103,8 @@ public final class Thermal {
             world=new WeakReference<>(level);
             overflow.clear();
             confirmed=darkened=false;
-            cover=target=0;
+            cover=target=stops=0;
+            meterTime=-1;
             ashTick=-100;
             skyTick=-1;
         }
@@ -135,7 +185,7 @@ public final class Thermal {
                 darkened=true;
             }
         }
-        if(live.isEmpty()&&cover==0)return;
+        if(live.isEmpty()){stops=0;meterTime=-1;if(cover==0)return;}
         try{
             var state=renderer.gameRenderState();
             var cam=state.levelRenderState.cameraRenderState;
@@ -149,12 +199,17 @@ public final class Thermal {
             vp.get(0,bytes);
             inv.get(64,bytes);
             bytes.position(128);
+            float brightest=0;
             for(int i=0;i<LIMIT;i++){
                 if(i<live.size()){
                     Burst b=live.get(i);
                     var rel=b.pos.subtract(cam.pos);
+                    float seconds=(now-b.tick+partial)/20f;
+                    float ev=meter(b,rel,seconds);
+                    if(ev>brightest&&!REDUCED&&state.optionsRenderState.screenEffectScale>0)
+                        brightest=Math.max(brightest,ev*opening(mc,cam.pos,rel,b.scale));
                     bytes.putFloat((float)rel.x).putFloat((float)rel.y).putFloat((float)rel.z)
-                        .putFloat((mc.level.getGameTime()-b.tick+partial)/20f);
+                        .putFloat(seconds);
                 }else bytes.putLong(0).putLong(0);
             }
             for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()&&live.get(i).visible?1:0);
@@ -174,7 +229,7 @@ public final class Thermal {
             for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).scale:0);
             bytes.putFloat(cover);
             for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).terrain.advance(now):2048);
-            bytes.putFloat(0);
+            bytes.putFloat(adapt(now+partial,brightest));
             Horizon.write(bytes);
             bytes.flip();
             process(chain,renderer,pool);

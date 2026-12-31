@@ -206,5 +206,23 @@ def check_ridge(report,log):
             return ImageStat.Stat(f.crop((x-30,490,x+30,530)).convert('L')).mean[0]
         assert ground(640)+40<min(ground(150),ground(1100)), 'Missing ridge shadow'
     assert brightness(600)>brightness(200)+60, 'Source still hidden after crest'
+    # The ridge stays in place for six seconds. Track the same sky and
+    # stone during the initial flash and the subsequent aperture change.
+    def exposure_sample(age):
+        k=min(frames,key=lambda t:abs(t-age))
+        assert abs(k-age)<=4, ('Missing exposure sample',age,k)
+        with Image.open(frames[k]) as f:
+            gray=f.convert("L")
+            sky=ImageStat.Stat(gray.crop((8,8,140,85))).mean[0]
+            rock=ImageStat.Stat(gray.crop((590,340,690,415))).mean[0]
+            return sky,rock,gray.crop((400,80,880,330)).getextrema()[1]
+    day=exposure_sample(-20)
+    flash=exposure_sample(1)
+    closed=exposure_sample(50)
+    recovered=exposure_sample(450)
+    assert flash[0]>day[0]+35, ('Missing opening flash',flash)
+    assert closed[1]<day[1]*.55 and closed[0]<day[0]*.7, ('Missing silhouettes',closed)
+    assert closed[2]>240 and recovered[0]>day[0]*.9, ('Lost highlights or recovery',closed,recovered)
+    print('Exposure (sky, rock, peak)',day,flash,closed,recovered)
     print('Ridge',len(rays),'samples, median error',round(statistics.median(errors),2),
           'max',round(max(errors),2),'first transition',swaps[0])

@@ -100,7 +100,7 @@ def main():
         run("tests/server.py", LAB)
     run("ashfall/build.py", *(["--test"] if args.test else []))
     if args.client:
-        run("ashfall/client/build.py")
+        run("ashfall/client/build.py", *(["--test"] if args.test else []))
 
 
 if __name__ == "__main__":

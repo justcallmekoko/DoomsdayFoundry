@@ -81,3 +81,5 @@ For a saved capture run `python ashfall/client/check_backlog.py <capture-directo
 Run `python ashfall/client/playtest.py` with `ASH_SCENE=ridge`, `ASH_FULL=8`, `ASH_DH=1`, `ASH_LOD=256`, `ASH_U235_KG=200` and `ASH_WARMUP=40`. The camera flies toward a stone ridge and rises above it. The temporary test shader records the centre ray distance and terrain source in the bottom left pixel. The test checks the slope, the switch to local terrain, cover and the view above the crest.
 
 Run `python ashfall/client/ridge_film.py <before-directory> <after-directory> <output.mp4>` with FFmpeg, Segoe UI and Consolas installed to compare two captures. The video contains an intense flash.
+
+Add `--exposure` to the ridge film command for the 0.4.9 and 0.4.10 comparison. Run `python ashfall/client/build.py --test` to check flash timing, viewing angle, recovery and frame rate independence.

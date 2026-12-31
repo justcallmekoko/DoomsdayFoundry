@@ -376,8 +376,13 @@ void main(){
             rgb+=settings.x*direct*reach*heatBase*vec3(.26,.105,.025)*exp(-length(cross(rd,center/dist))*2.);
         }
     }
-    // Compress highlights without changing the unlit scene.
+    // Close the aperture after the first flash. Preserve the white-hot core
+    // above the display range while sky, terrain and scattered glare dim.
     rgb=max(vec3(0),rgb);
+    float transmissionEV=exp2(-terrain.w*settings.x);
+    float hot=smoothstep(1.,5.,max(rgb.r,max(rgb.g,rgb.b)));
+    rgb*=mix(transmissionEV,1.,hot);
+    glare*=sqrt(transmissionEV);
     vec3 bright=max(rgb-.58,vec3(0));
     vec3 outColor=sqrt(min(rgb,vec3(.58))+.42*(1.-exp(-bright*2.38)));
     outColor=mix(outColor,vec3(1.,.985,.91),settings.x*(1.-exp(-2.3*glare)));

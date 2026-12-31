@@ -26,3 +26,7 @@ if __name__=="__main__":
                 for p in folder.rglob("*"):
                     if p.is_file():z.write(p,p.relative_to(folder))
         print(out/"ashfallfx.jar")
+        if "--test" in sys.argv:
+            cp=os.pathsep.join([tmp,*map(str,jars)])
+            subprocess.run([jdk/"javac","-proc:none","-cp",cp,"-d",tmp,root/"tests/Exposure.java"],check=True)
+            subprocess.run([jdk/"java","-ea","-cp",cp,"ashfallfx.Exposure"],check=True)

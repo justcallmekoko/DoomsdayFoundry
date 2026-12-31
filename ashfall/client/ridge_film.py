@@ -25,7 +25,7 @@ class Capture:
             return frame.convert('RGB').resize((960, 540), Image.Resampling.BILINEAR)
 
 
-def main(before, after, output):
+def main(before, after, output, exposure=False):
     captures = [Capture(before), Capture(after)]
     title = ImageFont.truetype('segoeuib.ttf', 27)
     mono = ImageFont.truetype('consolab.ttf', 22)
@@ -34,8 +34,9 @@ def main(before, after, output):
     mint = '#72e4ca'
     header = Image.new('RGB', (1920, 660), bg)
     draw = ImageDraw.Draw(header)
-    for x, version, label, color in [(0, '0.4.8', 'Estimated ground', '#ffc68a'),
-                                      (960, '0.4.9', 'Distant Horizons depth', mint)]:
+    labels = [('0.4.9', 'Fixed exposure'), ('0.4.10', 'Automatic exposure')] if exposure else [
+        ('0.4.8', 'Estimated ground'), ('0.4.9', 'Distant Horizons depth')]
+    for x, (version, label), color in zip((0, 960), labels, ('#ffc68a', mint)):
         draw.text((x+28, 30), version, color, mono, anchor='lm')
         draw.text((x+124, 29), label, white, title, anchor='lm')
     draw.text((28, 628), 'DoomsdayFoundry    /    8 local chunks    /    256 distant chunks',
@@ -63,4 +64,9 @@ def main(before, after, output):
 
 
 if __name__ == '__main__':
-    main(*map(Path, sys.argv[1:]))
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('before', 'after', 'output'):
+        parser.add_argument(name, type=Path)
+    parser.add_argument('--exposure', action='store_true')
+    main(**vars(parser.parse_args()))
