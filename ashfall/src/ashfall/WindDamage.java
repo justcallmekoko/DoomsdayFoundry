@@ -22,7 +22,11 @@ final class WindDamage {
         int x=top.getX(),z=top.getZ();
         double patch=Scour.speckle(x>>3,z>>3)/65535.;
         int seed=Scour.speckle(x,z);
-        if(.65*patch+.35*seed/65535.>strength)return 0;
+        // Low plants thin out more gradually than tree damage near the burn line.
+        var surface=w.getBlockState(top);
+        boolean low=grass(surface)||surface.is(GRASS_BLOCK)||surface.is(BlockTags.FLOWERS);
+        double chance=low?strength*(2-strength):strength;
+        if(.65*patch+.35*seed/65535.>chance)return 0;
         int edits=0,logs=0;
         boolean canopy=false;
         var q=top;

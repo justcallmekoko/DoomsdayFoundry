@@ -67,6 +67,37 @@ float surfaceDistance(vec2 uv){
     float depth=textureLod(DepthSampler,uv,0.).r;
     return depth>.000001?length(positionAt(uv,depth)):distantDistance(uv);
 }
+// Approximate broad ridges in the depth buffers while the server resolves actual cover.
+// Require sustained height above the path so a single treetop cannot shelter a valley.
+float scorchExposure(vec3 ground,vec3 center){
+    vec2 path=center.xz-ground.xz;
+    float span=length(path);
+    if(span<24.)return 1.;
+    vec2 axis=path/span;
+    float last=0.,prior=0.,cover=0.;
+    int steps=int(min(25.,floor(span/4.)));
+    for(int j=1;j<steps;j++){
+        vec3 p=mix(ground,center,float(j)/float(steps));
+        vec4 clip=vp*vec4(p,1.);
+        if(clip.w<=0.)break;
+        vec2 uv=clip.xy/clip.w*.5+.5;
+        if(any(greaterThan(abs(uv-.5),vec2(.5))))break;
+        float depth=surfaceDistance(uv);
+        vec3 ob=normalize(p)*depth;
+        vec2 delta=ob.xz-ground.xz;
+        float along=dot(delta,axis);
+        float ridge=0.;
+        if(depth>0. && along>4. && along<span-8. && length(delta-axis*along)<32.){
+            float height=ob.y-mix(ground.y,center.y,along/span);
+            ridge=smoothstep(10.,17.,height);
+        }
+        cover=max(cover,min(prior,min(last,ridge)));
+        prior=last;
+        last=ridge;
+        if(cover>=1.)break;
+    }
+    return 1.-cover;
+}
 // Walk toward the light in world space. Occluders outside the camera cannot be recovered from depth.
 float transmission(vec3 pos,vec3 light,float jitter){
     float result=1.;
@@ -295,8 +326,10 @@ void main(){
                 float age=max(0.,delta*.025);
                 float behind=smoothstep(-1.,5.,delta);
                 // Release the temporary surface only behind the completed server sweep.
-                float pending=smoothstep(terrain[i]-32.,terrain[i],length(rel.xz));
+                float delay=farHit>0.?64.:0.;
+                float pending=smoothstep(terrain[i]-32.-2.*delay,terrain[i]-delay,length(rel.xz));
                 float hold=max(pending,1.-smoothstep(12.*slow,35.*slow,age));
+                if(hit && mask*hold>.001)mask*=scorchExposure(ground,center);
                 float shade=dot(scene,vec3(.26,.62,.12));
                 vec3 charColor=mix(vec3(.022,.017,.016),vec3(.18,.11,.058),
                     sat(.42*d/scar+.35*rough+.22*grain));

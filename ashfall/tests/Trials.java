@@ -151,6 +151,13 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(scan.strip(w,roof.getX(),roof.getZ())==0&&w.getBlockState(roof).is(Blocks.STONE_BRICKS),
             "four-block roof span reaches wall on stone over a cave");
         check(scan.strip(w,roof.getX()+4,roof.getZ())==0,"stone footing shields wall from gap below ground");
+        block(roof.below(4),Blocks.GRASS_BLOCK);
+        block(roof.below(3),Blocks.SHORT_GRASS);
+        check(scan.strip(w,roof.getX(),roof.getZ())==2&&w.getBlockState(roof).is(Blocks.STONE_BRICKS)
+            &&w.getBlockState(roof.below(3)).isAir()
+            &&(w.getBlockState(roof.below(4)).is(Blocks.ROOTED_DIRT)||w.getBlockState(roof.below(4)).is(Blocks.GRAVEL)
+                ||w.getBlockState(roof.below(4)).is(Blocks.COARSE_DIRT)),
+            "short grass beneath a supported lip does not shield soil");
         block(roof.east(2),Blocks.AIR);
         block(roof.below(4),Blocks.BEDROCK);
         check(scan.strip(w,roof.getX(),roof.getZ())==1&&w.getBlockState(roof).isAir()
@@ -292,15 +299,33 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(safe&&restored.completedRadius()==restored.radius,"safe increasing terrain release radius");
         restored.chunk=0;
         for(int cx=2;cx<=29;cx++)for(int cz=0;cz<=2;cz++)w.getChunk(cx,cz);
-        int lost=0;
-        for(int z=0;z<48;z++){
-            var patch=impact.pos().offset(424,0,z);
+        var edgeTree=impact.pos().east(restored.scorch);
+        block(edgeTree,Blocks.GRASS_BLOCK);
+        block(edgeTree.above(),Blocks.FERN);
+        block(edgeTree.above(18),Blocks.OAK_LEAVES);
+        check(restored.ground(w,edgeTree.above(18))==edgeTree.getY(),"measure through foliage and ferns");
+        check(restored.strip(w,edgeTree.getX(),edgeTree.getZ())>0
+            &&w.getBlockState(edgeTree.above(18)).isAir()&&w.getBlockState(edgeTree.above()).isAir()
+            &&!w.getBlockState(edgeTree).is(Blocks.DIRT)&&!w.getBlockState(edgeTree).is(Blocks.GRASS_BLOCK),
+            "exposed ground at scorch boundary burns even when foliage extends outside");
+        int nearLoss=0,lost=0;
+        boolean resolved=true;
+        for(int cx=30;cx<=31;cx++)for(int cz=0;cz<=2;cz++)w.getChunk(cx,cz);
+        // Compare equal strips in the inner and outer parts of the vegetation band.
+        for(int distance:new int[]{424,460})for(int dx=-8;dx<8;dx++)for(int z=0;z<48;z++){
+            var patch=impact.pos().offset(distance+dx,0,z);
             w.getChunk(patch.getX()>>4,z>>4);
             block(patch,Blocks.GRASS_BLOCK);
-            restored.strip(w,patch.getX(),z);
-            if(w.getBlockState(patch).is(Blocks.DIRT))lost++;
+            resolved&=restored.strip(w,patch.getX(),z)>=0;
+            resolved&=w.getBlockState(patch).is(Blocks.DIRT)||w.getBlockState(patch).is(Blocks.GRASS_BLOCK);
+            if(w.getBlockState(patch).is(Blocks.DIRT)){
+                if(distance==424)nearLoss++;else lost++;
+            }
         }
-        check(lost>0&&lost<48,"partial loss of grass in outer band");
+        check(resolved,"all grass samples resolved to dirt or grass");
+        check(nearLoss<16*48,"some grass survives in the inner wind band");
+        check(nearLoss>lost,"grass loss falls with distance");
+        check(lost>0&&lost<16*48,"partial loss of grass in outer band");
         var beyond=impact.pos().east(scan.radius+1);
         w.getChunk(beyond.getX()>>4,0);
         block(beyond,Blocks.GRASS_BLOCK);

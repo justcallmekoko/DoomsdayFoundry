@@ -89,6 +89,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
     static final Map<String,Integer> ranges=Map.of("missile",2048,"icbm",65536,"mirv",49152,"site",65536);
     public void onInitialize(){CarpetServer.manageExtension(this);}
     public void onServerLoadedWorlds(MinecraftServer server){
+        DistantTerrain.start();
         data=server.overworld().getDataStorage().computeIfAbsent(DATA);
         state=data.contents;
         if(state.zones.migrate(server.overworld().getGameTime()))save();
@@ -175,6 +176,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         }
         Effects.exposure(w,t);
         AshLayers.tick(w,t);
+        DistantTerrain.tick(w,t);
         if(t%20==0)for(var player:server.getPlayerList().getPlayers())
             if(player.level()!=w)Sickness.update(player,0,t);
         if(changed||!state.blasts.isEmpty()||!state.dose.isEmpty()||!state.lights.isEmpty())save();

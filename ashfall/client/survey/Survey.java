@@ -505,8 +505,9 @@ public class Survey implements ModInitializer,CarpetExtension {
                     }
                 }
             }
-            if(state.scars.isEmpty()&&state.blasts.isEmpty()&&state.waves.isEmpty()&&state.deferred.isEmpty()){
+            if(state.scars.isEmpty()&&state.blasts.isEmpty()&&state.waves.isEmpty()&&state.deferred.isEmpty()&&DistantTerrain.pending.isEmpty()){
                 if(orbit==0){
+                    System.out.println("SCALE refresh "+DistantTerrain.sent);
                     System.out.println("SCALE complete "+w.getGameTime());
                     orbit=-1;
                 }

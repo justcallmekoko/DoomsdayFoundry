@@ -16,6 +16,7 @@ import static ashfall.Ashfall.*;
 final class Scour {
     Point origin;
     int radius,chunk,column;
+    boolean changedChunk;
     Integer scorch; // Absent on old saves and shockwave scans.
     long born;
     transient List<ChunkPos> order;
@@ -119,11 +120,14 @@ final class Scour {
                         source.addTicketWithRadius(Effects.LOAD,missing,0);
                         return false;
                     }
+                    changedChunk|=edits>0;
                     changes+=edits;
                 }
                 column++;
                 if(changes>=EDIT_LIMIT||System.nanoTime()>until)return false;
             }
+            if(scorch!=null&&(changedChunk||done!=null&&!done.isEmpty()))DistantTerrain.changed(c,w.getGameTime());
+            changedChunk=false;
             if(local!=null)local.remove(chunk);
             column=0;
             chunk++;
@@ -227,12 +231,15 @@ final class Scour {
             ||s.is(Blocks.BEE_NEST)||s.is(Blocks.COCOA)||s.is(Blocks.VINE)
             ||s.is(Blocks.MUSHROOM_STEM)||s.is(Blocks.RED_MUSHROOM_BLOCK)||s.is(Blocks.BROWN_MUSHROOM_BLOCK);
     }
+    static boolean aboveSoil(BlockState s){
+        return canopy(s)||WindDamage.grass(s)||s.is(BlockTags.FLOWERS);
+    }
     int ground(ServerLevel w,BlockPos top){
-        if(!canopy(w.getBlockState(top)))return top.getY();
+        if(!aboveSoil(w.getBlockState(top)))return top.getY();
         var cursor=top.mutable();
         for(int y=top.getY()-1;y>=Math.max(w.getMinY(),top.getY()-48);y--){
             var s=w.getBlockState(cursor.setY(y));
-            if(!s.isAir()&&!canopy(s))return y;
+            if(!s.isAir()&&!aboveSoil(s))return y;
         }
         return top.getY();
     }
@@ -391,10 +398,11 @@ final class Scour {
         int top=w.getHeight(Heightmap.Types.WORLD_SURFACE,x,z)-1;
         var q=new BlockPos(x,top,z);
         if(!w.isInWorldBounds(q)||!w.getWorldBorder().isWithinBounds(q)||protectedAt(w,q,0))return 0;
-        double d=Math.sqrt(origin.pos().distSqr(q));
-        if(d>radius||top-origin.y()>120)return 0;
+        int y=ground(w,q);
+        double d=Math.sqrt(origin.pos().distSqr(q.atY(y)));
+        if(d>radius||y-origin.y()>120)return 0;
         if(profile(w,x>>4,z>>4)==null)return -1;
-        int shield=cover(w,x,ground(w,q),z);
+        int shield=cover(w,x,y,z);
         if(shield!=0)return shield<0?-1:0;
         int inner=scorch==null?radius:scorch;
         if(d>inner||inner==0)return WindDamage.apply(w,q,origin,(radius-d)/(radius-inner));
@@ -425,6 +433,10 @@ final class Scour {
                                 var foot=q.below(j);
                                 var below=w.getBlockState(foot);
                                 if(below.isAir())continue;
+                                if(WindDamage.grass(below)||below.is(BlockTags.FLOWERS)){
+                                    if(w.setBlock(foot,Blocks.AIR.defaultBlockState(),2))n++;
+                                    continue;
+                                }
                                 if(below.is(Blocks.GRASS_BLOCK)&&w.setBlock(foot,
                                     surface(Blocks.DIRT,heat,patch).defaultBlockState(),2))n++;
                                 break;
