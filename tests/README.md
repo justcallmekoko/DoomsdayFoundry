@@ -16,7 +16,9 @@ The radiation boundary tests exercise the server movement handler, minecart entr
 
 Use `ASH_SCENE=sickness` and `ASH_FULL=10` with `python ashfall/client/playtest.py`. The disposable Survival world uses Peaceful difficulty. The test adds a field around the player and removes it after 72 seconds of exposure. The client holds Use for three drinks with the combined meter in the offhand. OpenAL Soft records only game sound to the report directory with music disabled.
 
-Run `python ashfall/client/recovery.py <report-directory>` to verify stage changes, health caps, empty bottles and recovery, then render the annotated video. The pack includes the original sound files. Regenerate them with `python ashfall/symptom_sounds.py` using NumPy, SciPy and FFmpeg.
+Run `python ashfall/client/recovery.py <report-directory>` to verify stage changes, health caps, empty bottles, sound playback and recovery, then render the annotated video.
+
+The pack includes two heartbeat cues and six isolated clicks. Run `python ashfall/symptom_sounds.py` with NumPy and FFmpeg to rebuild the heartbeat. To extract the clicks, supply the [CC0 Eberline E-120 recording by cookies+policy](https://freesound.org/people/cookies%2Bpolicy/sounds/555923/) as the input argument. The checked-in clips use the 48 kHz high-quality MP3 preview.
 
 ## Visual tests
 

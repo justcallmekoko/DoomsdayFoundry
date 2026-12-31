@@ -699,7 +699,9 @@ public class Trials implements ModInitializer,CarpetExtension {
         block(home.east(2),Blocks.WATER);
         check(run(p,"scan water")==1,"water sample");
         block(home.east(2),Blocks.AIR);
-        check(Effects.interval(.9)<Effects.interval(.1),"counter tempo");
+        check(Effects.clickChance(0)==.01,"rare background clicks");
+        check(Effects.clickChance(.9)>Effects.clickChance(.1),"counter tempo rises with radiation");
+        check(Effects.clickChance(1)==.65,"peak rate still allows gaps");
         for(int i=0;i<5;i++){
             double dose=Effects.uptake(1,i,false);
             check(dose>0&&dose>=(i==0?1:.19)&&Effects.uptake(1,i,true)>dose,"water and suit "+i);

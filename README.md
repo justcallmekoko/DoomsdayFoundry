@@ -18,13 +18,13 @@ For the optional client, launch Minecraft 26.4.1 once and set `MINECRAFT_HOME` t
 2. Use Java 25, Fabric Loader 0.20.1 and Fabric Carpet for 26.4.1. Put `ashfall.jar` in the server’s `mods` folder and restart.
 3. For the sickness icon, progressive distortion and blast effects, put `ashfallfx.jar` in the matching Fabric client’s `mods` folder. For extended views, add Distant Horizons 3.5.0 and Fabric API for 26.4.1 on both ends.
 
-### Workshop textures and sickness sounds
+### Workshop textures, Geiger clicks and heartbeat
 
-Use server mod 0.4.8 or newer. Add these lines to `server.properties`, restart and accept the pack when joining. No client mod is needed. If you already serve a pack, merge the assets and use your own ZIP URL and SHA-1.
+Use server mod 0.4.20 or newer for the new sounds. Add these lines to `server.properties`, restart and accept the pack when joining. No client mod is needed. If you already serve a pack, merge the assets and use your own ZIP URL and SHA-1.
 
 ```properties
-resource-pack=https://raw.githubusercontent.com/justcallmekoko/DoomsdayFoundry/90b94d178bd2b2c28ba80eae045a4d068510c294/packs/foundry.zip
-resource-pack-sha1=b4d0fe3eba63094ba95125b531ad3b6adf6b2d21
+resource-pack=https://raw.githubusercontent.com/justcallmekoko/DoomsdayFoundry/f6ddf609ba349c976192426ff424d94c51e7d5cd/packs/foundry.zip
+resource-pack-sha1=05a9248ce699a426403547aef6af8e2fb7c1dbe7
 ```
 
 Add `require-resource-pack=true` to enable the worn hazmat suit. This requires everyone to accept the pack to join. With an optional pack, the suit has custom inventory icons and looks like leather when worn.

@@ -35,10 +35,10 @@ def audio(path):
     return np.frombuffer(raw,dtype='<f4')
 
 recording=audio(d/'game.wav')
-for cue in ('cough','breath','pulse','pulse_fast'):
+for cue in ['pulse','pulse_fast',*('geiger_'+str(i) for i in range(6))]:
     sound=audio(Path(__file__).resolve().parents[1]/'sounds'/(cue+'.ogg'))
     peak=correlate(recording,sound,'valid').max()/np.dot(sound,sound)
-    assert peak>.08, ('Missing sound',cue,peak)
+    assert peak>.045, ('Missing sound',cue,peak)
 
 def stamp(t):
     return f'0:{t//60:02d}:{t%60:02d}.00'
@@ -46,10 +46,10 @@ notes=[
     (0,4,'Survival   /   Peaceful','One counter tracks local radiation and dose.'),
     (5,11,'Exposure begins','The field is active. Watch the yellow reading rise.'),
     (14,20,'Radiation sickness','The yellow icon appears beside Hunger.'),
-    (22,27,'Weakness','Listen for labored breathing.'),
+    (22,27,'Weakness','Weakness now appears beside Hunger.'),
     (30,36,'Nausea','The view starts to twist.'),
     (42,49,'Severe exposure','Maximum health falls to eight hearts.'),
-    (72,76,'Critical exposure','Six hearts remain. The heartbeat speeds up.'),
+    (72,76,'Critical exposure','Six hearts remain. The heartbeat is faster.'),
     (76,81,'Treatment   /   1 of 3','The test field is off. Local radiation drops to zero.'),
     (81,84,'Eight hearts','Medicine restores capacity. Health regenerates separately.'),
     (84,91,'Treatment   /   2 of 3','The sickness icon clears below 800 mSv.'),
@@ -72,7 +72,7 @@ for a,b,title,body in notes:
 (d/'clinic.ass').write_text(ass)
 # The wave writer stores two 32-bit floats per sample at 48 kHz.
 offset=int((d/'audio-start.txt').read_text())/(48000*8)
-output=d.parent/'DoomsdayFoundry-0.4.19-Recovery.mp4'
+output=d.parent/'DoomsdayFoundry-0.4.20-Recovery.mp4'
 proc=subprocess.Popen(['ffmpeg','-v','error','-y','-f','image2pipe','-framerate','20','-vcodec','png','-i','-',
     '-ss',str(offset),'-i','game.wav','-t','103','-vf','ass=clinic.ass','-c:v','libx264','-preset','fast',
     '-crf','17','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart',output],stdin=subprocess.PIPE,cwd=d)

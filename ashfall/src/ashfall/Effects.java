@@ -190,7 +190,11 @@ final class Effects {
     static boolean holdingCounter(ServerPlayer p){
         return id(p.getMainHandItem()).equals("counter")||id(p.getOffhandItem()).equals("counter");
     }
-    static int interval(double r){return Math.max(2,20-(int)(r*18));}
+    private static final Holder<SoundEvent> GEIGER=Holder.direct(SoundEvent.createVariableRangeEvent(
+        net.minecraft.resources.Identifier.fromNamespaceAndPath("ashfall","geiger")));
+    // Independent samples keep a steady field irregular. One quiet background
+    // tick every five seconds on average, up to thirteen clicks per second.
+    static double clickChance(double r){return .01+.64*Math.clamp(r,0.,1.);}
     // The FX shader rises on t = age / (20 * slow). Wait for a developed cap,
     // then ease in over two cloud seconds. Each zone keeps its own clock.
     static int ashCount(Vec3 pos,long tick){
@@ -236,7 +240,8 @@ final class Effects {
                 if(flakes>0&&w.canSeeSky(p.blockPosition().above()))w.sendParticles(p,WHITE_ASH,false,false,p.getX(),p.getY()+6,p.getZ(),flakes,6,3,6,.025);
             }
             if(holdingCounter(p)){
-                if(t%interval(r)==0)w.playSound(null,p.blockPosition(),SoundEvents.STONE_BUTTON_CLICK_ON,SoundSource.PLAYERS,.45f,1.9f);
+                if(p.getRandom().nextDouble()<clickChance(r))
+                    w.playSound(null,p.getX(),p.getEyeY(),p.getZ(),GEIGER,SoundSource.PLAYERS,.42f,1f);
                 if(t%20==5){
                     String water=r>0&&p.isInWater()?" §cWater contaminated":"";
                     p.sendOverlayMessage(Component.literal("§a☢ Local "+Sickness.rate(r)+"   §e"+Sickness.reading(p)+water));

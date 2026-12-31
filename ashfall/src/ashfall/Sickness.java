@@ -64,10 +64,7 @@ final class Sickness {
         p.addEffect(new MobEffectInstance(MobEffects.HUNGER,60,1));
         if(level>=2)p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,60,0));
         if(level>=3)p.addEffect(new MobEffectInstance(MobEffects.NAUSEA,140,0));
-        long second=t/20;
-        if(second%(level>=4?7:12)==1)sound(p,"cough",.65f);
-        if(level>=2&&second%(level>=4?2:3)==0)sound(p,"breath",.32f+.08f*level);
-        if(level>=3)sound(p,level>=4?"pulse_fast":"pulse",.22f+.1f*level);
+        if(level>=3)sound(p,level>=4?"pulse_fast":"pulse",.085f+.025f*level);
         if(level>=4&&t%60==0)p.hurtServer(p.level(),p.damageSources().magic(),level==5?4:1);
     }
 }
