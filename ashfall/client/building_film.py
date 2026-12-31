@@ -37,7 +37,7 @@ for t,a,b,_,_ in cuts:
 mix=np.concatenate(audio)
 mix*=min(8,.83/max(.001,float(np.abs(mix).max())))
 wavfile.write(d/'mix.wav',rate,mix)
-output=d.parent/'DoomsdayFoundry-0.4.24-Structures.mp4'
+output=d.parent/'DoomsdayFoundry-0.4.25-Structures.mp4'
 p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','bgr24','-s','1280x864','-r','20','-i','-','-i',d/'mix.wav','-c:v','libx264','-crf','16','-preset','fast','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart',output],stdin=subprocess.PIPE)
 def font(size,bold=False):
     return ImageFont.truetype('segoeuib.ttf' if bold else 'segoeui.ttf',size)

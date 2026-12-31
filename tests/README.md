@@ -123,3 +123,9 @@ Install opencv-python alongside the visual test dependencies. Use `ASH_SCENE=str
 ## Solo Survival timing
 
 Run `python tests/survival/benchmark.py` after the server tests to use the current recipes. See [the benchmark](survival/README.md) for published scenarios, assumptions and separate dedicated-server timing instructions.
+
+## Footprints and ash
+
+Use `ASH_SCENE=single`, `ASH_U235_KG=64`, `ASH_FULL=20` and `ASH_COMPACT=false` with `python ashfall/client/playtest.py` to smoke-test the large footprint. This captures the opening seconds. Field tests check the 2,034-block radius, saved flight size, outer bands, missile limits, half-lives, ash layers and restart behavior. Older fixed-camera scenes and the 40 kg cover fixture use compact distances for comparison with prior recordings.
+
+Set `ASH_SCENE=ash` and `ASH_FULL=8` to capture the 3 kg weather test. Run `python ashfall/client/ash_film.py <report-directory>` for the video. The deposition clock runs at 60x. The white strip is ordinary snow. The last shot returns to the same spot after unloading the chunks.

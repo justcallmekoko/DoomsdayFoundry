@@ -14,6 +14,11 @@ def run(*args, **settings):
 
 run("bootstrap.py", "--test", "--client")
 reports = root / "build/ashfall"
+run("ashfall/client/playtest.py", ASH_SCENE="single", ASH_FULL="20", ASH_U235_KG="64", ASH_COMPACT="false")
+before = set(reports.glob("visual-*"))
+run("ashfall/client/playtest.py", ASH_SCENE="ash", ASH_FULL="8")
+[ash] = set(reports.glob("visual-*")) - before
+run("ashfall/client/ash_film.py", ash)
 galleries = []
 for scene, pack in (("gallery","1"), ("gallery","0"), ("catalog","1")):
     before = set(reports.glob("visual-*"))

@@ -27,13 +27,13 @@ public final class Thermal {
     static final Matrix4f vp=new Matrix4f(),inv=new Matrix4f();
     static final class Terrain {
         long seen=-100,updated=-1;
-        float target,released;
+        float target,released,scar;
         // Keep the previous mesh covered through network delivery and chunk rebuild.
         // If progress stops arriving, ease back to the original time-based effect.
-        boolean pending(long now){return seen>=0&&now-seen<180&&released<1024;}
+        boolean pending(long now){return seen>=0&&now-seen<180&&released<4096;}
         float advance(long now){
-            if(seen<0)return 2048;
-            float goal=now-seen<60?Math.max(0,target-16):2048;
+            if(seen<0)return 8192;
+            float goal=now-seen<60?Math.max(0,target-16):8192;
             released=Math.min(goal,released+Math.clamp(now-updated,0L,20L)*12);
             updated=now;
             return released;
@@ -118,7 +118,7 @@ public final class Thermal {
         if(failed||!p.overrideLimiter()||!p.alwaysShow())return false;
         update(level);
         if(p.particle()==ParticleTypes.END_ROD&&p.count()==0&&p.xMaxSpeed()==0
-                &&p.xDist()==-.1875f&&p.zDist()==.1875f&&p.yDist()>=0&&p.yDist()<=1200){
+                &&p.xDist()==-.1875f&&p.zDist()==.1875f&&p.yDist()>=0&&p.yDist()<=4096){
             for(var b:live)if(b.pos.distanceToSqr(p.x(),p.y(),p.z())<.001){
                 var terrain=b.terrain;
                 terrain.target=Math.max(terrain.target,p.yDist());
@@ -135,9 +135,11 @@ public final class Thermal {
             return true;
         }
         if(p.particle()==ParticleTypes.END_ROD&&p.count()==0&&(p.xDist()==.03125f||p.xDist()>=.8f&&p.xDist()<=9f)&&p.zDist()>=.0625f&&p.zDist()<=64.0625f&&p.zDist()%1f==.0625f
-            &&p.xMaxSpeed()==0&&(p.yDist()==0||p.yDist()==1)){
+            &&p.xMaxSpeed()==0&&(p.yDist()>=0&&p.yDist()<=8193&&p.yDist()%1==0)){
             if(!Double.isFinite(p.x()+p.y()+p.z()))return false;
-            Burst b=new Burst(new Vec3(p.x(),p.y(),p.z()),level.getGameTime(),p.yDist()==1,p.zDist()-.0625f,p.xDist()==.03125f?1:p.xDist(),new Terrain());
+            Burst b=new Burst(new Vec3(p.x(),p.y(),p.z()),level.getGameTime(),p.yDist()%2==1,p.zDist()-.0625f,p.xDist()==.03125f?1:p.xDist(),new Terrain());
+            // The stationary cue packs the server's exact radius above the visibility bit.
+            b.terrain.scar=(int)p.yDist()/2;
             if(Boolean.getBoolean("ashfall.test"))System.out.println("FX SCALE "+b.scale+" tick="+b.tick+" life="+b.life());
             if(live.size()==LIMIT){
                 // Retire the oldest cooling cloud before dropping a new flash.
@@ -216,7 +218,7 @@ public final class Thermal {
             bytes.putFloat(live.size()).putFloat(REDUCED?0:state.optionsRenderState.screenEffectScale)
                 .putFloat(live.size()>1?Math.min(SAMPLES,48):SAMPLES).putFloat(RenderSystem.getDevice().getDeviceInfo().isZZeroToOne()?1:2)
                 .putFloat(16f*mc.options.getEffectiveRenderDistance());
-            for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).altitude:0);
+            for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).altitude+128*live.get(i).terrain.scar:0);
             // Fourth component is free. Scale the flash fill with sky darkness.
             bytes.putFloat(Math.clamp(mc.level.getSkyDarken()/11f,0f,1f));
             // Keep each cloud's turbulence stable when the camera or sort order changes.
@@ -228,7 +230,7 @@ public final class Thermal {
             bytes.putFloat(236,(now-weatherStart+partial)/20f);
             for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).scale:0);
             bytes.putFloat(cover);
-            for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).terrain.advance(now):2048);
+            for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).terrain.advance(now):8192);
             bytes.putFloat(adapt(now+partial,brightest));
             Horizon.write(bytes);
             bytes.flip();

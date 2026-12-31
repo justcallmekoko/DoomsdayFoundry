@@ -326,7 +326,7 @@ public class Survey implements ModInitializer,CarpetExtension {
             double rate=RATES[index];
             state.zones.clear();
             if(rate>0){
-                long decay=Math.round(Effects.LIFE*(1-rate/360));
+                long decay=Math.round(Charge.of(3).halfLife()*Math.log(360/rate)/Math.log(2));
                 state.zones.add(new Zone(new Point(p.blockPosition()),w.getGameTime()+1-decay,3));
             }
             if(age%140==0)System.out.println("METER "+age+" target="+rate);
@@ -398,9 +398,30 @@ public class Survey implements ModInitializer,CarpetExtension {
         }
         frame++;
     }
+    void ashTest(ServerLevel w){
+        if(!Files.exists(Path.of("start.now")))return;
+        var source=new Point(-128,65,0);
+        int start=210;
+        if(frame==0){
+            for(int x=-3;x<=3;x++)
+                w.setBlock(new BlockPos(x,65,3),SNOW.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.SnowLayerBlock.LAYERS,3),2);
+        }
+        // Accelerate only the weather clock. Keep real terrain, packet and rendering paths.
+        if(frame>=70&&frame<=370){
+            int offset=(frame-70)*60;
+            state.zones.clear();
+            long now=w.getGameTime();
+            state.zones.add(new Zone(source,now-start-offset,3));
+            for(int n=1;n<60;n++)AshLayers.tick(w,now+n);
+        }
+        if(frame%50==0)System.out.println("DEPOSIT "+frame+" "+state.ash.values().stream().flatMap(m->m.values().stream()).mapToInt(Integer::bitCount).sum());
+        frame++;
+    }
     public void onTick(MinecraftServer s){
         var w=s.overworld();
         if(w.players().isEmpty()||state==null)return;
+        if(Files.exists(Path.of("ash_scene.now"))){ashTest(w);return;}
         if(Files.exists(Path.of("structures.now"))){buildings(w);return;}
         if(Files.exists(Path.of("sickness.now"))){clinic(w,w.players().getFirst());return;}
         if(Files.exists(Path.of("ridge.now")))ridge(w,w.players().getFirst());

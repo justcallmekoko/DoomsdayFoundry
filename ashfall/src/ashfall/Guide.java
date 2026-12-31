@@ -23,6 +23,8 @@ final class Guide {
         p.sendSystemMessage(Component.literal("§fLaunch §7• X Y Z per target")
             .append(action("Missile","launch missile ",true)).append(action("ICBM","launch icbm ",true))
             .append(action("MIRV ×3","launch mirv ",true)));
+        p.sendSystemMessage(Component.literal("§7Range in blocks • Missile "+Ashfall.ranges.get("missile")
+            +" • ICBM / silo "+Ashfall.ranges.get("icbm")+" • MIRV "+Ashfall.ranges.get("mirv")+" per target"));
         p.sendSystemMessage(Component.literal("§c/ash arm confirm • 10 seconds"));
         return 1;
     }

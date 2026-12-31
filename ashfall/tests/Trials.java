@@ -41,6 +41,71 @@ public class Trials implements ModInitializer,CarpetExtension {
     static int columnIndex(BlockPos q){
         return ((q.getZ()&15)<<4)|(q.getX()&15);
     }
+    static final BlockPos ashBase=new BlockPos(-325,240,-311);
+    void testAsh(){
+        var base=ashBase;
+        var pos=base.above();
+        block(base,Blocks.STONE);
+        for(int i=1;i<=4;i++){
+            check(AshLayers.settle(w,base.getX(),base.getZ())&&AshLayers.contains(w,pos)
+                &&w.getBlockState(pos).getValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS)==i,"ash layer "+i);
+        }
+        check(!AshLayers.settle(w,base.getX(),base.getZ()),"ash capped at four layers");
+        block(pos,Blocks.AIR);
+        check(!AshLayers.contains(w,pos),"clearing ash removes marker");
+        block(pos,Blocks.SNOW);
+        check(!AshLayers.settle(w,base.getX(),base.getZ())&&!AshLayers.contains(w,pos),"ordinary snow left untouched");
+        block(pos,Blocks.AIR);
+        block(base.east(),Blocks.WATER);
+        check(!AshLayers.settle(w,base.getX()+1,base.getZ()),"ash skips water");
+        block(base.east(),Blocks.STONE);
+        block(base.east().above(5),Blocks.STONE);
+        check(AshLayers.settle(w,base.getX()+1,base.getZ())&&w.getBlockState(pos.east()).isAir()
+            &&AshLayers.contains(w,base.east().above(6)),"roof shields ground");
+        check(AshLayers.settle(w,base.getX(),base.getZ()),"ash ready to save");
+        check(!AshLayers.settle(w,120000,90000)&&w.getChunkSource().getChunkNow(7500,5625)==null,"ash cannot load distant terrain");
+    }
+    void testDecay(){
+        var zones=state.zones;
+        var location=new Point(-512,65,512);
+        var v=location.center();
+        long now=w.getGameTime(),previous=0;
+        for(long kg:new long[]{1,3,48,200,10000}){
+            var c=Charge.of(kg);
+            long half=c.halfLife();
+            check(half>previous,"longer half-life "+kg);
+            previous=half;
+            state.zones=new Fallout();
+            var z=new Zone(location,now,kg);
+            state.zones.add(z);
+            for(int halves:new int[]{0,1,2,8,19,60}){
+                long t=now+halves*half;
+                double expected=Math.scalb(1.,-halves);
+                check(Effects.field(v,t)==expected&&Effects.field(v.add(-c.fallout*.5,0,0),t)==expected*.5,
+                    "exponential decay across cell boundary "+kg+" at "+halves);
+            }
+            long edge=now+18*half;
+            check(Effects.hazard(v,edge)>0&&Effects.hazard(v.add(c.fallout*.5,0,0),edge)==0,
+                "trace boundary recedes "+kg);
+            check(Effects.hazard(v,edge+half)==0&&Effects.field(v,edge+half)>0
+                &&Effects.field(v,Long.MAX_VALUE)>0,"old strike remains detectable "+kg);
+            check(state.zones.weather(edge).isEmpty()&&state.zones.size()==1,"ash ends independently "+kg);
+            check(!Sickness.rate(Effects.field(v,Long.MAX_VALUE)).equals(Sickness.rate(0)),"trace display "+kg);
+        }
+        check(Charge.of(3).halfLife()==72000&&Charge.of(3).ashDuration()==18000,"default decay and fifteen minute ash");
+        String json=gson.toJson(state.zones);
+        state.zones=gson.fromJson(json,Fallout.class);
+        check(Effects.field(v,now+previous)==.5&&!state.zones.migrate(now),"rebuild fallout grid from save");
+        state.zones.clear();
+        state.zones.add(new Zone(location,now-36000,3,0,false));
+        state.zones.add(new Zone(location,now-72000,3,0,false));
+        check(state.zones.migrate(now)&&state.zones.size()==1&&Effects.field(v,now)==.5
+            &&Effects.field(v,now+72000)==.25,"legacy zone preserves reading then halves");
+        check(state.zones.weather(now).isEmpty(),"upgrade never restarts old ash");
+        state.zones=gson.fromJson("[{\"at\":{\"x\":1,\"y\":2,\"z\":3},\"born\":0}]",Fallout.class);
+        check(state.zones.migrate(36000)&&state.zones.getFirst().peak(36000)==.5,"legacy save without mass or decay data");
+        state.zones=zones;
+    }
     void testBuildings(){
         var at=new BlockPos(-2464,220,2016);
         for(int x=0;x<=112;x+=16)w.getChunk((at.getX()+x)>>4,at.getZ()>>4);
@@ -140,7 +205,7 @@ public class Trials implements ModInitializer,CarpetExtension {
     }
     void testTerrainCover(){
         var at=new BlockPos(-2464,220,2048);
-        var charge=Charge.of(40);
+        var charge=Charge.compact(40);
         var soil=at.east(64);
         var tree=at.east(charge.devastation()+1);
         for(int x=0;x<=112;x+=16)w.getChunk((at.getX()+x)>>4,at.getZ()>>4);
@@ -200,11 +265,11 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(w.getChunkSource().getChunkNow(gap.x(),gap.z())==null,"cover never synchronously loads a missing chunk");
     }
     void testVegetation(){
-        var charge=Charge.of(200);
+        var charge=Charge.compact(200);
         var scan=Scour.terrain(impact,charge,w.getGameTime());
         check(scan.radius>charge.devastation()&&charge.fallout>scan.radius,"separate foliage and exposure limits");
         state.zones.clear();
-        state.zones.add(new Zone(impact,w.getGameTime(),200));
+        state.zones.add(new Zone(impact,w.getGameTime(),200,1,true));
         var restored=gson.fromJson(gson.toJson(scan),Scour.class);
         check(restored.scorch==charge.devastation()&&restored.radius==scan.radius,"vegetation band survives restart");
         check(restored.completedRadius()==0,"no terrain released before edits");
@@ -278,7 +343,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(w.getBlockState(ground.above()).is(Blocks.OAK_SAPLING),"sapling stays dormant");
         block(ground.above(),Blocks.AIR);
         state.zones.clear();
-        state.zones.add(new Zone(impact,w.getGameTime()-Effects.LIFE,200));
+        state.zones.add(new Zone(impact,w.getGameTime()-20*charge.halfLife(),200));
         for(int i=0;i<300;i++)grass.randomTick(w,ground.west(),w.getRandom());
         check(w.getBlockState(ground).is(Blocks.GRASS_BLOCK),"grass returns after decay");
 
@@ -532,7 +597,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(p.blockPosition().equals(home),"creative bypass");
         p.setGameMode(GameType.SURVIVAL);
         state.zones.clear();
-        state.zones.add(new Zone(source,now-Effects.LIFE));
+        state.zones.add(new Zone(source,now-20*Charge.of(3).halfLife()));
         state.zones.add(new Zone(source,now));
         move(home.east(2));
         check(p.blockPosition().equals(home),"remaining active zone blocks entry");
@@ -558,6 +623,8 @@ public class Trials implements ModInitializer,CarpetExtension {
             check(!state.deposits.isEmpty()&&state.pads.size()==1&&state.machines.size()==1,"world hardware and mined record");
             check(state.dose.containsKey(pilot)&&state.zones.size()==1,"dose and zone restored");
             check(state.batches.size()==1,"batch restored");
+            check(AshLayers.contains(w,ashBase.above())&&w.getBlockState(ashBase.above()).is(Blocks.SNOW)
+                &&AshLayers.contains(w,ashBase.east().above(6)),"ash depth and markers restored");
             check(state.deposits.contains(new BlockPos(-991,1,-991).asLong()),"shutdown ore saved");
             check(state.deposits.contains(new BlockPos(-990,1,-990).asLong()),"last-tick ore flushed");
             var profile=new GameProfile(pilot,"AshPilot");
@@ -663,10 +730,19 @@ public class Trials implements ModInitializer,CarpetExtension {
         give(p,"missile");
         check(run(p,"launch missile "+(spawn.getX()+17)+" 100 "+spawn.getZ())==0&&has(p,"missile"),"protected boundary");
         server.setSpawnProtectionRadius(0);
-        check(run(p,"launch missile 513 230 -3")==0&&has(p,"missile"),"range failure costs nothing");
-        check(run(p,"launch missile 512 230 -3")==1&&!has(p,"missile"),"inclusive range");
+        check(run(p,"launch missile 2049 230 -3")==0&&has(p,"missile"),"range failure costs nothing");
+        check(run(p,"launch missile 2048 230 -3")==1&&!has(p,"missile"),"inclusive range");
         give(p,"icbm");
-        check(run(p,"launch icbm 0 999 0")==0&&run(p,"launch icbm 8100 150 0")==1,"altitude bounds and long range");
+        check(run(p,"launch icbm 0 999 0")==0&&run(p,"launch icbm 65537 150 -3")==0&&has(p,"icbm"),
+            "ICBM altitude and horizontal limit");
+        check(run(p,"launch icbm 65536 150 -3")==1,"inclusive ICBM range");
+        var longFlight=state.flights.getLast();
+        check(longFlight.duration()==11222&&w.getChunkSource().getChunkNow(4096,-1)==null,"long flight avoids loading target on launch");
+        give(p,"mirv");
+        check(run(p,"launch mirv 49152 120 -3 -49152 130 -3 0 140 49150")==0&&has(p,"mirv"),
+            "third MIRV target one block too far");
+        check(run(p,"launch mirv 49152 120 -3 -49152 130 -3 0 140 49149")==1&&state.flights.getLast().duration()==8492,
+            "independent MIRV targets at maximum range");
         give(p,"warhead");
         check(run(p,"arm")==0&&run(p,"arm confirm")==1&&!has(p,"warhead"),"standalone countdown");
         state.flights.clear();
@@ -694,6 +770,13 @@ public class Trials implements ModInitializer,CarpetExtension {
             var c=Charge.of(n);var next=Charge.of(n+1);
             if(c.scale>=next.scale||c.slow>=next.slow||c.devastation()>next.devastation())throw new AssertionError("curve "+n);
         }
+        var city=Charge.of(64);
+        check(city.devastation()==2034&&Charge.compact(64).devastation()==146,"city footprint and legacy footprint");
+        var savedFlight=gson.fromJson("{\"charges\":[64]}",Flight.class);
+        check(savedFlight.charge(0).devastation()==146,"flight launched before upgrade retains scale");
+        check(new Zone(impact,0,64,1,true).charge().fallout==351,"old zones keep footprint");
+        check(city.fringe()==2712&&city.fallout>city.margin()&&city.ashReach()>=4*city.fallout,"outer bands beyond city");
+        check(Scour.terrain(impact,city,0).scorch==2034,"city terrain scan");
         check(Charge.of(10000).devastation()>750,"biome footprint and monotonic curve");
         check(Scour.surface(Blocks.SAND,.8,1)==Blocks.GLASS,"fused sand");
         check(Scour.surface(Blocks.GRASS_BLOCK,.4,1)==Blocks.STONE,"exposed rock");
@@ -784,7 +867,7 @@ public class Trials implements ModInitializer,CarpetExtension {
             check(Sites.pad(w,q)&&Sites.loaded(w,q),"generated silo "+i);
             move(q.east(2).above());
             check(q.equals(nearestSignal(w,q,true)),"intact silo signal "+i);
-            check(run(p,"launch site "+(q.getX()+9000)+" 230 0")==0
+            check(run(p,"launch site "+(q.getX()+65537)+" 230 0")==0
                 &&!state.silentSites.contains(q.asLong()),"failed launch keeps signal "+i);
             check(run(p,i==0?"salvage":"launch site "+q.getX()+" 230 0")==1&&!Sites.loaded(w,q),"consume silo "+i);
             check(state.silentSites.contains(q.asLong()),"signal cleared on use "+i);
@@ -834,9 +917,10 @@ public class Trials implements ModInitializer,CarpetExtension {
             double r=Effects.field(c.add(d,0,0),w.getGameTime());
             check(r>Effects.field(c.add(d+1,0,0),w.getGameTime())&&r>Effects.field(c.add(d,0,0),w.getGameTime()+500),"gradient "+d);
         }
-        check(Effects.field(c,w.getGameTime()+Effects.LIFE)==0,"expiry");
+        testAsh();
+        testDecay();
         var original=state.zones;
-        state.zones=new ArrayList<>();
+        state.zones=new Fallout();
         for(long count:new long[]{1,3,48,200,10000}){
             var charge=Charge.of(count);
             var start=(long)Math.ceil(140*charge.slow);
@@ -853,9 +937,9 @@ public class Trials implements ModInitializer,CarpetExtension {
             check(remote>0&&remote<36&&Effects.field(observer,arrival+300)==0,"distant ash without dose "+count);
             check(Effects.ashCount(c.add(-east,0,0),arrival+300)==0,"wind direction "+count);
             check(Effects.ashCount(c.add(reach,0,0),arrival+300)==0,"ash boundary "+count);
-            check(Effects.ashCount(observer,arrival+(long)Math.ceil(900*charge.slow))==0,"wind clears "+count);
+            check(Effects.ashCount(observer,arrival+charge.ashDuration())==0,"wind clears "+count);
             check(Effects.ashCount(observer.add(0,100,0),arrival+300)==remote,"ash follows terrain "+count);
-            long stop=start+(long)Math.ceil(900*charge.slow);
+            long stop=start+charge.ashDuration();
             check(Effects.ashCount(c,stop-1)==1&&Effects.ashCount(c,stop)==0,"ash duration "+count);
             state.zones.add(new Zone(impact,start+300,count));
             check(Effects.ashCount(c,start+300)==36,"new burst preserves existing ash "+count);
@@ -914,7 +998,7 @@ public class Trials implements ModInitializer,CarpetExtension {
     void livingWaveTest(){
         var origin=new Point(home.above(55));
         var c=origin.center();
-        var charge=Charge.of(200);
+        var charge=Charge.compact(200);
         int radius=charge.margin();
         check(radius==494&&radius>=charge.fringe()&&radius>=charge.waveRadius(),"damage covers outer footprint");
         var wave=new Shockwave(origin,charge.waveRadius(),0,radius);

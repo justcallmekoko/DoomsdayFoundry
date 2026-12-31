@@ -70,9 +70,11 @@ final class Blast {
         return Math.max(0,1-Math.max(0,mass-3)/8);
     }
     void strike(ServerLevel w){
+        strike(w,Charge.of(crystals));
+    }
+    void strike(ServerLevel w,Charge y){
         var center=origin.center();
-        var y=Charge.of(crystals);
-        state.zones.add(new Zone(origin,w.getGameTime(),crystals));
+        state.zones.add(new Zone(origin,w.getGameTime(),crystals,1,false,!y.compact));
         state.scars.add(Scour.terrain(origin,y,w.getGameTime()));
         state.waves.add(new Shockwave(origin,y.waveRadius(),w.getGameTime(),y.margin()));
         state.blasts.add(this);

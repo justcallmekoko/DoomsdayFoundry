@@ -32,17 +32,37 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         Vec3 center(){return Vec3.atCenterOf(pos());}
         double range(Point b){return Math.hypot((double)x-b.x,(double)z-b.z);}
     }
-    record Flight(Point start,List<Point> targets,long launch,int duration,List<Long> charges){
+    record Flight(Point start,List<Point> targets,long launch,int duration,List<Long> charges,boolean large){
+        Flight(Point start,List<Point> targets,long launch,int duration,List<Long> charges){
+            this(start,targets,launch,duration,charges,Charge.LARGE);
+        }
+        Charge charge(int i){return Charge.atLaunch(load(i),large);}
         long load(int i){return charges==null?3:charges.get(i);}
         Flight(Point start,List<Point> targets,long launch,int duration){this(start,targets,launch,duration,null);}
     }
-    record Zone(Point at,long born,long crystals){Zone(Point at,long born){this(at,born,0);}}
+    record Zone(Point at,long born,long crystals,double initial,boolean legacy,boolean large){
+        Zone(Point at,long born,long crystals,double initial,boolean legacy){
+            this(at,born,crystals,initial,legacy,!legacy&&Charge.LARGE);
+        }
+        Zone(Point at,long born,long crystals){this(at,born,crystals,1,false);}
+        Zone(Point at,long born){this(at,born,0);}
+        Charge charge(){return Charge.atLaunch(crystals,large);}
+        double peak(long now){
+            double halves=Math.max(0.,(double)now-born)/Charge.of(crystals).halfLife();
+            return Math.max(Double.MIN_VALUE,initial*Math.pow(.5,halves));
+        }
+        double dangerRadius(long now){
+            return charge().fallout*Math.max(0,1-Effects.TRACE/peak(now));
+        }
+        int duration(Charge c){return legacy?(int)Math.ceil(900*c.slow):c.ashDuration();}
+    }
     static class State {
         Set<Long> deposits=new HashSet<>(),pads=new HashSet<>(),machines=new HashSet<>();
         Set<Long> silentSites=new HashSet<>();
         Map<Long,Long> lights=new HashMap<>(),batches=new HashMap<>();
         List<Flight> flights=new ArrayList<>();
-        List<Zone> zones=new ArrayList<>();
+        Fallout zones=new Fallout();
+        Map<Long,Map<Integer,Integer>> ash=new HashMap<>();
         Map<UUID,Double> dose=new HashMap<>();
         List<Scour> scars=new ArrayList<>();
         List<Shockwave> waves=new ArrayList<>();
@@ -66,11 +86,12 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
     static final SavedDataType<Store> DATA=new SavedDataType<>(Identifier.parse("ashfall:world"),Store::new,
         Codec.STRING.listOf().xmap(Store::new,Store::parts),net.minecraft.util.datafix.DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
     static final Gson gson=new Gson();
-    static final Map<String,Integer> ranges=Map.of("missile",512,"icbm",8192,"mirv",6144,"site",8192);
+    static final Map<String,Integer> ranges=Map.of("missile",2048,"icbm",65536,"mirv",49152,"site",65536);
     public void onInitialize(){CarpetServer.manageExtension(this);}
     public void onServerLoadedWorlds(MinecraftServer server){
         data=server.overworld().getDataStorage().computeIfAbsent(DATA);
         state=data.contents;
+        if(state.zones.migrate(server.overworld().getGameTime()))save();
         Sites.refresh(server.overworld());
         state.ready.addAll(state.deferred.keySet()); // Check chunks loaded before the save was attached.
         drain();
@@ -152,11 +173,11 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             if(!job.step(w))state.scars.add(job);
             changed=true;
         }
-        if(t%20==0)changed|=state.zones.removeIf(z->t-z.born()>=Effects.LIFE);
         Effects.exposure(w,t);
+        AshLayers.tick(w,t);
         if(t%20==0)for(var player:server.getPlayerList().getPlayers())
             if(player.level()!=w)Sickness.update(player,0,t);
-        if(changed||!state.blasts.isEmpty()||!state.zones.isEmpty()||!state.dose.isEmpty()||!state.lights.isEmpty())save();
+        if(changed||!state.blasts.isEmpty()||!state.dose.isEmpty()||!state.lights.isEmpty())save();
     }
     public static boolean mine(ServerLevel w,ServerPlayer p,BlockPos q){
         if(state==null||w.dimension()!=Level.OVERWORLD||!Sites.ore(w.getSeed(),q))return false;
@@ -169,11 +190,11 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
     }
     public static boolean irradiated(Level level,BlockPos q){
         return level instanceof ServerLevel w && w.dimension()==Level.OVERWORLD &&
-            state!=null && !state.zones.isEmpty() && Effects.field(Vec3.atCenterOf(q),w.getGameTime())>0;
+            state!=null && !state.zones.isEmpty() && Effects.hazard(Vec3.atCenterOf(q),w.getGameTime())>0;
     }
     public static void taint(ServerLevel w,Entity e,net.minecraft.world.entity.item.ItemEntity drop){
         if(drop!=null&&state!=null&&w.dimension()==Level.OVERWORLD&&Effects.meat.contains(drop.getItem().getItem())
-                &&Effects.field(e.position(),w.getGameTime())>0){
+                &&Effects.hazard(e.position(),w.getGameTime())>0){
             drop.setItem(make("tainted").copyWithCount(drop.getItem().getCount()));
         }
     }

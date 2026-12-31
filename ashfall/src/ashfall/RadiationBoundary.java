@@ -23,11 +23,11 @@ public final class RadiationBoundary {
     public static boolean deny(ServerPlayer p,ServerLevel w,Vec3 to,boolean teleport){
         if(!active(p,w))return false;
         long now=w.getGameTime();
-        double destination=Effects.field(to,now);
+        double destination=Effects.hazard(to,now);
         if(destination<=0||Effects.suit(p)==4)return false;
         if(p.level()==w){
             if(p.position().equals(to))return false;
-            double current=Effects.field(p.position(),now);
+            double current=Effects.hazard(p.position(),now);
             if(!teleport&&current>0)return false;
             if(teleport&&destination<current&&connected(p.position(),to,now))return false;
         }
@@ -39,19 +39,19 @@ public final class RadiationBoundary {
         var reached=new ArrayDeque<Zone>();
         var remaining=new HashSet<Zone>();
         for(var zone:state.zones){
-            if(now-zone.born()>=Effects.LIFE)continue;
-            double r=Charge.of(zone.crystals()).fallout;
+            if(zone.dangerRadius(now)<=0)continue;
+            double r=zone.dangerRadius(now);
             if(from.distanceToSqr(zone.at().center())<r*r)reached.add(zone);
             else remaining.add(zone);
         }
         while(!reached.isEmpty()){
             var zone=reached.removeFirst();
             var center=zone.at().center();
-            double r=Charge.of(zone.crystals()).fallout;
+            double r=zone.dangerRadius(now);
             if(to.distanceToSqr(center)<r*r)return true;
             for(var it=remaining.iterator();it.hasNext();){
                 var other=it.next();
-                double span=r+Charge.of(other.crystals()).fallout;
+                double span=r+other.dangerRadius(now);
                 if(center.distanceToSqr(other.at().center())<span*span){
                     it.remove();
                     reached.add(other);
@@ -67,11 +67,11 @@ public final class RadiationBoundary {
         }
         var last=lastPositions.get(p);
         var pos=p.position();
-        boolean inside=Effects.field(pos,now)>0;
+        boolean inside=Effects.hazard(pos,now)>0;
         // Catch rides and server-driven movement that bypass player packets.
         // Re-evaluate the previous position against the current zones so a new
         // blast never sends a player back to an equally contaminated spot.
-        if(inside&&Effects.suit(p)!=4&&last!=null&&Effects.field(last,now)==0){
+        if(inside&&Effects.suit(p)!=4&&last!=null&&Effects.hazard(last,now)==0){
             p.stopRiding();
             p.connection.teleport(last.x,last.y,last.z,p.getYRot(),p.getXRot());
             return;

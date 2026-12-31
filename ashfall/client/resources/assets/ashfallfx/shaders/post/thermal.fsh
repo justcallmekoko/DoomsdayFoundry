@@ -267,8 +267,10 @@ void main(){
         // surface front from the same origin, speed and radius as the server.
         // A distant mesh without vanilla depth uses the burst ground plane.
         float extra=max(0.,scale-1.);
-        float scar=floor(extra*(31.+9.*extra)+.5);
-        float plane=center.y-altitude[i];
+        float burstHeight=mod(altitude[i],128.);
+        float scar=floor(altitude[i]/128.);
+        if(scar==0.)scar=floor(extra*(31.+9.*extra)+.5); // older server
+        float plane=center.y-burstHeight;
         if(scar>1. && (horizon.x>0.?hit:(rd.y<-.001 && plane<0.))){
             float groundDist=plane/min(-.001,rd.y);
             vec3 ground=rd*mix(groundDist,limit,localDepth);
@@ -365,7 +367,7 @@ void main(){
                 *(1.-smoothstep(radius*.82,radius*1.6,angle))*(1.-smoothstep(3.,10.,t)));
         }
         if(t>=45.)continue;
-        vec4 cloud=volume(rd,center/scale,t,limit/scale,j,altitude[i]/scale,phase[i],hit?1.:0.);
+        vec4 cloud=volume(rd,center/scale,t,limit/scale,j,burstHeight/scale,phase[i],hit?1.:0.);
         vec3 cloudLight=mix(min(cloud.rgb,vec3(.68)),cloud.rgb,settings.x);
         emission=emission*(1.-cloud.a)+cloudLight;
         rgb=rgb*(1.-cloud.a)+cloudLight;
@@ -375,7 +377,7 @@ void main(){
             vec3 offset=(rd*dot(rd,center)-center)/scale;
             float x=length(offset.xz),y=offset.y;
             float width=1.+dist/(scale*530.);
-            float groundOffset=altitude[i]/scale;
+            float groundOffset=burstHeight/scale;
             float skirt=exp(-length(vec2(x/80.,(y+groundOffset)/13.))/width);
             skirt*=1.-smoothstep(23.,40.,groundOffset);
             float shaft=exp(-length(vec2(x/27.,(y-12.)/48.))/sqrt(width));

@@ -28,7 +28,12 @@ final class Effects {
             if(chunks.getChunkNow(x,z)==null)return false;
         return true;
     }
-    static final int LIFE=72000;
+    // Gameplay threshold of 1 mSv/h. The detector still reads the tail.
+    static final double TRACE=1/(3600*Sickness.MSV_PER_POINT);
+    static double hazard(Vec3 pos,long now){
+        double r=field(pos,now);
+        return r>TRACE?r:0;
+    }
     static final Set<Item> meat=Set.of(BEEF,COOKED_BEEF,PORKCHOP,COOKED_PORKCHOP,MUTTON,COOKED_MUTTON,
         CHICKEN,COOKED_CHICKEN,RABBIT,COOKED_RABBIT,COD,COOKED_COD,SALMON,COOKED_SALMON);
 
@@ -61,15 +66,15 @@ final class Effects {
         long age=time-f.launch(),left=f.duration()-age;
         boolean ready=true;
         if(left<240)for(int i=0;i<f.targets().size();i++)
-            ready&=ready(w,f.targets().get(i),time,Charge.of(f.load(i)).chunks());
+            ready&=ready(w,f.targets().get(i),time,f.charge(i).chunks());
         if(left<=0)Model.finish(f);
         if(left<=0&&!ready)return false;
         if(left<=0){
-            for(int i=0;i<f.targets().size();i++)new Blast(f.targets().get(i),f.load(i)).strike(w);
+            for(int i=0;i<f.targets().size();i++)new Blast(f.targets().get(i),f.load(i)).strike(w,f.charge(i));
             return true;
         }
         if(left%20==0)for(var p:w.players())if(has(p,"receiver")){
-            for(int i=0;i<f.targets().size();i++)if(f.targets().get(i).center().distanceTo(p.position())<Charge.of(f.load(i)).warning()){
+            for(int i=0;i<f.targets().size();i++)if(f.targets().get(i).center().distanceTo(p.position())<f.charge(i).warning()){
                 var t=f.targets().get(i);
                 p.sendOverlayMessage(Component.literal("§c⚠ Impact • "+left/20+"s • "+t.pos().toShortString()));
                 w.playSound(null,p.blockPosition(),SoundEvents.BELL_BLOCK,SoundSource.PLAYERS,.7f,1.6f);
@@ -129,7 +134,7 @@ final class Effects {
             boolean visible=sight(w,c,p.getEyePosition());
             // A single stationary spark on vanilla. FX recognizes this exact zero-speed tuple.
             p.connection.send(new ClientboundLevelParticlesPacket(ParticleTypes.END_ROD,true,true,
-                c.x,c.y,c.z,(float)charge.scale,visible?1f:0f,.0625f+altitude,0f,0));
+                c.x,c.y,c.z,(float)charge.scale,2*charge.devastation()+(visible?1f:0f),.0625f+altitude,0f,0));
             double g=glare(p.getLookAngle().dot(v.normalize()),v.length()/charge.scale);
             if(g<=0||!visible)continue;
             var eye=p.getEyePosition().add(p.getLookAngle().scale(1.3));
@@ -173,10 +178,10 @@ final class Effects {
     }
     static double field(Vec3 v,long t){
         double peak=0;
-        for(var z:state.zones){
+        for(var z:state.zones.local(v)){
             double distance=v.distanceTo(z.at().center());
-            double radius=Charge.of(z.crystals()).fallout;
-            if(distance<radius)peak=Math.max(peak,(1-distance/radius)*(1-(t-z.born())/(double)LIFE));
+            double radius=z.charge().fallout;
+            if(distance<radius)peak=Math.max(peak,Math.max(Double.MIN_VALUE,(1-distance/radius)*z.peak(t)));
         }
         return peak;
     }
@@ -210,10 +215,11 @@ final class Effects {
     // then ease in over two cloud seconds. Each zone keeps its own clock.
     static int ashCount(Vec3 pos,long tick){
         double amount=0;
-        for(var z:state.zones){
-            Charge c=Charge.of(z.crystals());
+        for(var z:state.zones.weather(tick)){
+            Charge c=z.charge();
             long age=tick-z.born()-(long)Math.ceil(140*c.slow);
-            if(age<0||age>900*c.slow+c.ashReach()/2.)continue;
+            int duration=z.duration(c);
+            if(age<0||age>duration+c.ashReach()/2.)continue;
             // The cloud drifts east. Sample a widening plume at the observer,
             // without loading any chunks between the observer and the source.
             double dx=pos.x-z.at().x()-.5, dz=pos.z-z.at().z()-.5;
@@ -224,8 +230,8 @@ final class Effects {
             double fraction=(distance-.6*dx)/(.4*reach);
             if(fraction>=1)continue;
             long local=age-(long)Math.ceil(Math.max(0,distance-c.fallout)/2.);
-            if(local<0||local>=900*c.slow)continue;
-            double u=Math.min(1,Math.min(local+1,900*c.slow-local)/(40*c.slow));
+            if(local<0||local>=duration)continue;
+            double u=Math.min(1,Math.min(local+1,duration-local)/(40*c.slow));
             double edge=Math.clamp((fraction-.1)/.9,0.,1.);
             amount=Math.max(amount,u*u*(3-2*u)*(1-edge*edge*(3-2*edge)));
         }
@@ -239,7 +245,7 @@ final class Effects {
             if(w.getBlockState(q).getBlock()==Blocks.LIGHT)w.setBlock(q,Blocks.AIR.defaultBlockState(),2);
             return true;
         });
-        for(var z:state.zones)if(t-z.born()<=230*Charge.of(z.crystals()).slow)cloud(w,z.at().center(),(int)(t-z.born()),Charge.of(z.crystals()));
+        for(var z:state.zones.weather(t))if(t-z.born()<=230*z.charge().slow)cloud(w,z.at().center(),(int)(t-z.born()),z.charge());
         for(var p:w.players()){
             RadiationBoundary.check(p,t);
             double r=field(p.position(),t);
@@ -255,11 +261,11 @@ final class Effects {
                 if(count>0)
                     w.playSound(null,p.getX(),p.getEyeY(),p.getZ(),GEIGER.get(count-1),SoundSource.PLAYERS,.45f/(float)Math.pow(count,.23),1f);
                 if(t%20==5){
-                    String water=r>0&&p.isInWater()?" §cWater contaminated":"";
+                    String water=r>TRACE&&p.isInWater()?" §cWater contaminated":"";
                     p.sendOverlayMessage(Component.literal("§a☢ Local "+Sickness.rate(r)+"   §e"+Sickness.reading(p)+water));
                 }
             }
-            if(t%20==0)Sickness.update(p,r,t);
+            if(t%20==0)Sickness.update(p,r>TRACE?r:0,t);
         }
     }
 }

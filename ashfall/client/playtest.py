@@ -40,7 +40,7 @@ if wind:
     assert charge==200
     flags+=['-Dfx.movie=true']
     os.environ['ASH_WIDE']='1'
-structures=scene=='structures'
+structures=scene in ('structures','ash')
 survey=scene=='survey' or structures
 if survey: flags+=['-Dfx.movie=true','-Dfx.survey=true']
 flags.append(f'-Dfx.length={880 if ridge else life+1050 if backlog else 230 if control else life+245 if outside else 980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
@@ -143,7 +143,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             z.writestr(f,data)
         for p in classes.rglob('*.class'):z.write(p,p.relative_to(classes))
     with (report/'server.log').open('w') as log,(report/'client.log').open('w') as clog:
-        server=subprocess.Popen([jdk/'java','-Xmx8G','-jar','launcher.jar','nogui'],cwd=lab,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,text=True)
+        server=subprocess.Popen([jdk/'java','-Xmx8G','-Dashfall.compact='+os.getenv('ASH_COMPACT','false' if scene in ('single','ash','low') else 'true'),'-jar','launcher.jar','nogui'],cwd=lab,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,text=True)
         game=None
         try:
             def waitfor(msg,timeout):
@@ -225,7 +225,10 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 send(f'tp @a {x-.5} {y-1} {z-2.25} 0 2')
                 if game.wait(timeout=60):raise RuntimeError('gallery failed')
             elif structures:
-                from buildings import capture
+                if scene=='ash':
+                    from ash_test import capture
+                else:
+                    from buildings import capture
                 capture(lab,client,report,server,game,waitfor)
             elif survey:
                 from survey_run import film
