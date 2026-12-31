@@ -46,11 +46,19 @@ public class Trials implements ModInitializer,CarpetExtension {
         var base=ashBase;
         var pos=base.above();
         block(base,Blocks.STONE);
-        for(int i=1;i<=4;i++){
-            check(AshLayers.settle(w,base.getX(),base.getZ())&&AshLayers.contains(w,pos)
-                &&w.getBlockState(pos).getValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS)==i,"ash layer "+i);
-        }
-        check(!AshLayers.settle(w,base.getX(),base.getZ()),"ash capped at four layers");
+        var layers=net.minecraft.world.level.block.SnowLayerBlock.LAYERS;
+        check(AshLayers.settle(w,base.getX(),base.getZ())&&AshLayers.contains(w,pos),"first ash deposit");
+        for(int i=0;i<16;i++)check(!AshLayers.settle(w,base.getX(),base.getZ())
+            &&w.getBlockState(pos).getValue(layers)==1,"uniform ash "+i);
+        var drift=Blocks.SNOW.defaultBlockState().setValue(layers,4);
+        w.setBlock(pos,drift,2);
+        block(base.west(),Blocks.STONE);
+        w.setBlock(pos.west(),drift,2);
+        AshLayers.mark(w,pos.above(),true);
+        AshLayers.flatten(w,w.getChunkAt(pos));
+        check(!AshLayers.contains(w,pos.above()),"stale drift marker pruned");
+        check(w.getBlockState(pos).getValue(layers)==1&&w.getBlockState(pos.west()).getValue(layers)==4,
+            "old ash flattened without changing natural snow");
         block(pos,Blocks.AIR);
         check(!AshLayers.contains(w,pos),"clearing ash removes marker");
         block(pos,Blocks.SNOW);

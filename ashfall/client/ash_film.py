@@ -17,7 +17,7 @@ for tick in (510,max(frames)-5):
     assert (np.ptp(ground,axis=2)<25).mean()>.60, 'missing ash'
     assert (ground.min(axis=2)>200).mean()<.1, 'untinted ash'
     assert (frame[345:380,490:790].min(axis=2)>205).mean()>.15, 'snow lost its color'
-out=report.parent/'DoomsdayFoundry-0.4.25-Ash.mp4'
+out=report.parent/'DoomsdayFoundry-0.4.26-Ash.mp4'
 font=ImageFont.truetype('segoeuib.ttf',25)
 small=ImageFont.truetype('segoeui.ttf',23)
 cmd=['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','bgr24','-s','1280x792','-r','20',

@@ -41,7 +41,7 @@ if wind:
     flags+=['-Dfx.movie=true']
     os.environ['ASH_WIDE']='1'
 structures=scene in ('structures','ash')
-survey=scene=='survey' or structures
+survey=scene in ('survey','scale') or structures
 if survey: flags+=['-Dfx.movie=true','-Dfx.survey=true']
 flags.append(f'-Dfx.length={880 if ridge else life+1050 if backlog else 230 if control else life+245 if outside else 980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
 report=out/time.strftime(('ridge-' if ridge else 'backlog-' if backlog else 'visual-')+'%Y%m%d-%H%M%S')
@@ -230,6 +230,9 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 else:
                     from buildings import capture
                 capture(lab,client,report,server,game,waitfor)
+            elif scene=='scale':
+                from scale_run import film
+                film(lab,client,report,server,game,waitfor,charge,life)
             elif survey:
                 from survey_run import film
                 film(lab,client,report,server,game,waitfor,charge,life)
@@ -320,7 +323,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                     shutil.copy(config,report/('client.toml' if side==client else 'server.toml'))
             if (client/'screenshots').exists():shutil.copytree(client/'screenshots',report/'frames')
             if (client/'logs/latest.log').exists():shutil.copy(client/'logs/latest.log',report/'latest.log')
-    if structures:sys.exit(0)
+    if structures or scene=='scale':sys.exit(0)
     if sickness:
         host.shutdown()
         host.server_close()

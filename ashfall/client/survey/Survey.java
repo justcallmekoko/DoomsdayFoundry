@@ -469,6 +469,32 @@ public class Survey implements ModInitializer,CarpetExtension {
                 logs=l;leaves=b;
             }
         }
+        if(hit&&Files.exists(Path.of("scale.now"))){
+            var zone=state.zones.getFirst();
+            if(!finished){
+                var charge=zone.charge();
+                System.out.println("SCALE start "+zone.born()+" radius="+charge.devastation()+" edge="+charge.fringe()+" compact="+charge.compact);
+                finished=true;
+            }
+            if(state.scars.isEmpty()&&state.blasts.isEmpty()&&state.waves.isEmpty()&&state.deferred.isEmpty()){
+                if(orbit==0){
+                    System.out.println("SCALE complete "+w.getGameTime());
+                    orbit=-1;
+                }
+            }else if(w.getGameTime()%200==0)System.out.println("SCALE waiting "+state.deferred.size());
+            if(orbit==-1&&Files.exists(Path.of("orbit.now")))orbit=1;
+            if(orbit>0&&orbit<=240){
+                double u=(orbit++-1)/239.,a=-.48+u*.96;
+                double size=Math.max(54,zone.charge().devastation());
+                double r=size*(1.05-.59*u),dy=size*(1.32-.88*u);
+                w.players().getFirst().teleportTo(w,r*Math.sin(a),74+dy,365-r*Math.cos(a),Set.of(),(float)Math.toDegrees(a),(float)Math.toDegrees(Math.atan2(dy,r)),true);
+            }
+            if(w.getGameTime()%100==0&&!state.scars.isEmpty()){
+                var job=state.scars.getFirst();
+                System.out.println("SCALE progress "+job.chunk+"/"+job.order().size());
+            }
+            return;
+        }
         if(hit&&!finished&&state.scars.isEmpty()&&state.blasts.isEmpty()){
             finished=true;
             System.out.println("SURVEY sweep finished "+w.getGameTime());

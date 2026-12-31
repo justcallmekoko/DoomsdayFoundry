@@ -129,3 +129,9 @@ Run `python tests/survival/benchmark.py` after the server tests to use the curre
 Use `ASH_SCENE=single`, `ASH_U235_KG=64`, `ASH_FULL=20` and `ASH_COMPACT=false` with `python ashfall/client/playtest.py` to smoke-test the large footprint. This captures the opening seconds. Field tests check the 2,034-block radius, saved flight size, outer bands, missile limits, half-lives, ash layers and restart behavior. Older fixed-camera scenes and the 40 kg cover fixture use compact distances for comparison with prior recordings.
 
 Set `ASH_SCENE=ash` and `ASH_FULL=8` to capture the 3 kg weather test. Run `python ashfall/client/ash_film.py <report-directory>` for the video. The deposition clock runs at 60x. The white strip is ordinary snow. The last shot returns to the same spot after unloading the chunks.
+
+## Distant Horizons comparison
+
+Run `python ashfall/client/playtest.py` once per payload with `ASH_SCENE=scale`, `ASH_DH=1`, `ASH_LOD=256`, `ASH_COMPACT=false` and `ASH_U235_KG` set to 1, 10 and 20 respectively. Set `ASH_FULL` to 18, 20 and 24 for those shots. Capture at Y 90 on the same seed in a new world each time. The overhead shot waits for the crater, terrain, wave and deferred block queues to empty. The server can sprint between takes.
+
+Run `python ashfall/client/scale_film.py <first-report> <second-report> <third-report>` to validate the Distant Horizons setting, cache and completion times, then render the comparison. The video includes intense flashes. Ash tests also check repeated deposition, legacy drift cleanup and preservation of ordinary snow.

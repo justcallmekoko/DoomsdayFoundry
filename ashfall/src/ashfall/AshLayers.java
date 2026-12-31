@@ -10,7 +10,7 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.levelgen.Heightmap;
 import static ashfall.Ashfall.*;
 
-// Vanilla snow supplies collision and stacking. Only registered layers get
+// Vanilla snow supplies collision and removal. Only registered layers get
 // the companion's gray tint. The index is sparse and lives with the world.
 public final class AshLayers {
     private static int index(BlockPos pos){
@@ -40,6 +40,25 @@ public final class AshLayers {
     public static void removed(ServerLevel w,BlockPos pos){
         if(contains(w,pos))mark(w,pos,false);
     }
+    // Flatten legacy drifts before the chunk is sent. Iterate only marked snow.
+    public static void flatten(ServerLevel w,net.minecraft.world.level.chunk.LevelChunk chunk){
+        if(state==null||w.dimension()!=Level.OVERWORLD)return;
+        var c=chunk.getPos();
+        var entries=state.ash.get(c.pack());
+        if(entries==null)return;
+        var stale=new ArrayList<BlockPos>();
+        entries.forEach((row,bits)->{
+            for(int mask=bits;mask!=0;mask&=mask-1){
+                int n=(row<<3)+Integer.numberOfTrailingZeros(mask);
+                var pos=c.getBlockAt(n&15,n>>8,(n>>4)&15);
+                var s=chunk.getBlockState(pos);
+                if(!s.is(Blocks.SNOW))stale.add(pos);
+                else if(s.getValue(SnowLayerBlock.LAYERS)>1)
+                    w.setBlock(pos,Blocks.SNOW.defaultBlockState(),Block.UPDATE_CLIENTS|Block.UPDATE_KNOWN_SHAPE);
+            }
+        });
+        for(var pos:stale)mark(w,pos,false);
+    }
     public static void sync(ServerGamePacketListenerImpl connection,ServerLevel w,ChunkPos c){
         if(state==null||w.dimension()!=Level.OVERWORLD)return;
         var entries=state.ash.get(c.pack());
@@ -59,11 +78,7 @@ public final class AshLayers {
         var base=new BlockPos(x,y,z);
         if(!w.isInWorldBounds(base)||!w.getWorldBorder().isWithinBounds(base)||protectedAt(w,base,0))return false;
         var surface=chunk.getBlockState(base);
-        if(surface.is(Blocks.SNOW)){
-            if(!contains(w,base))return false;
-            int layers=surface.getValue(SnowLayerBlock.LAYERS);
-            return layers<4&&w.setBlock(base,surface.setValue(SnowLayerBlock.LAYERS,layers+1),2);
-        }
+        if(surface.is(Blocks.SNOW))return false;
         var pos=base.above();
         var snow=Blocks.SNOW.defaultBlockState();
         if(!w.isInWorldBounds(pos)||!surface.getFluidState().isEmpty()||surface.hasBlockEntity()
