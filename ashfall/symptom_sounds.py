@@ -37,10 +37,26 @@ if len(sys.argv)>1:
         chosen.append(ms)
         if len(chosen)==6:break
     assert len(chosen)==6,chosen
-    for i,ms in enumerate(chosen):
-        clip=x[(ms-2)*48:(ms+35)*48].copy()
-        clip[:48]*=np.linspace(0,1,48)
-        clip[-480:]*=np.linspace(1,0,480)
-        # Offset the transients within a game tick for sub-tick variation.
-        save('geiger_'+str(i),np.pad(clip,(i*384,0)))
-    print('Click offsets in milliseconds',chosen)
+    # A short, hollow detector-speaker response with a small low knock.
+    rng=np.random.default_rng(21)
+    taps=[]
+    for ms in chosen:
+        clip=x[(ms-2)*48:(ms+18)*48].copy()
+        start=np.argmax(abs(clip)>.12*max(abs(clip)))
+        clip=clip[max(0,start-8):][:720]
+        u=np.arange(len(clip))/rate
+        f=rng.uniform(2980,3300)
+        attack=clip/max(abs(clip))*np.exp(-u*490)
+        ring=np.sin(2*np.pi*u*f)*np.exp(-u*980)
+        body=np.sin(2*np.pi*u*415)*np.exp(-u*390)
+        tap=.45*attack+.76*ring+.32*body
+        taps.append(tap/max(abs(tap)))
+    # One packet can play up to eight irregularly spaced clicks in a 50 ms tick.
+    for count in range(1,9):
+        for i in range(6):
+            wave=np.zeros(3120)
+            offsets=np.sort(rng.integers(0,2400-(count-1)*130,count))+np.arange(count)*130
+            for j,at in enumerate(offsets):
+                tap=taps[i if j==0 else rng.integers(len(taps))]
+                wave[at:at+len(tap)]+=rng.uniform(.72,1)*tap
+            save(('geiger_' if count==1 else f'geiger{count}_')+str(i),wave)
