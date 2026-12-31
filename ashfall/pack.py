@@ -64,7 +64,7 @@ def vanilla(base):
 
 
 carriers=dict(vein='deepslate_emerald_ore',uranium='deepslate_emerald_ore',crystal='emerald',tainted='rotten_flesh',
-    counter='clock',receiver='compass',hood='leather_helmet',coat='leather_chestplate',
+    antirad='honey_bottle',counter='clock',receiver='compass',hood='leather_helmet',coat='leather_chestplate',
     pants='leather_leggings',boots='leather_boots',centrifuge='blast_furnace',pad='lodestone',
     engine='fire_charge',guidance='ender_eye',frame='iron_bars',warhead='nether_star',
     rocket='firework_rocket',missile='firework_rocket',icbm='end_rod',mirv='trident',
