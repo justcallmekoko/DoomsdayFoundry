@@ -80,6 +80,10 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             state.ready.add(key);
     }
     static void save(){if(data!=null)data.setDirty();}
+    public static boolean severeSickness(ServerPlayer p){
+        return state!=null&&!p.isCreative()&&!p.isSpectator()
+            &&Sickness.stage(state.dose.getOrDefault(p.getUUID(),0.))>=4;
+    }
     public static void consumeMedicine(ServerPlayer p,ItemStack stack){
         if(state==null||!id(stack).equals("antirad"))return;
         var key=p.getUUID();

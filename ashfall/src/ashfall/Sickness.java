@@ -16,6 +16,12 @@ final class Sickness {
         for(int i=1;i<markers.length;i++)markers[i]=Identifier.fromNamespaceAndPath("ashfall","sickness_"+i);
     }
     static int stage(double d){return d>65?5:d>=35?4:d>=24?3:d>=16?2:d>=8?1:0;}
+    // Called once per second outside all fields. Preserve the existing save scale.
+    static double recover(double dose){
+        int level=stage(dose);
+        if(level>=4)return dose;
+        return Math.max(0,dose-(level>=2?2.:35.)/MSV_PER_POINT);
+    }
     // Keep the original save scale. At 20 TPS each unprotected, dry field
     // sample adds one second of the local rate to the player's dose.
     static final double MSV_PER_POINT=100;
@@ -55,7 +61,7 @@ final class Sickness {
         if(!p.isAlive()||p.isCreative()||p.isSpectator()){sync(p,0);return;}
         var key=p.getUUID();
         double before=state.dose.getOrDefault(key,0.);
-        double d=Math.clamp(before+(r>0?Effects.uptake(r,Effects.suit(p),p.isInWater()):-.35),0,120);
+        double d=r>0?Math.min(120,before+Effects.uptake(r,Effects.suit(p),p.isInWater())):recover(before);
         if(d==0)state.dose.remove(key);else state.dose.put(key,d);
         if(d!=before)save();
         sync(p,d);
@@ -65,6 +71,9 @@ final class Sickness {
         if(level>=2)p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,60,0));
         if(level>=3)p.addEffect(new MobEffectInstance(MobEffects.NAUSEA,140,0));
         if(level>=3)sound(p,level>=4?"pulse_fast":"pulse",.085f+.025f*level);
-        if(level>=4&&t%60==0)p.hurtServer(p.level(),p.damageSources().magic(),level==5?4:1);
+        // Give the player time to finish a course of medicine at high doses.
+        // New exposure still accumulates throughout the five-second cooldown.
+        if(level>=4&&t%60==0&&!p.getCooldowns().isOnCooldown(Workshop.make("antirad")))
+            p.hurtServer(p.level(),p.damageSources().magic(),level==5?4:1);
     }
 }

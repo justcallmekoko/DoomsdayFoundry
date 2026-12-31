@@ -25,7 +25,7 @@ public class Trials implements ModInitializer,CarpetExtension {
     int tick;
     boolean ended,restart;
     ServerLevel w;
-    ServerPlayer p;
+    ServerPlayer p,untreated;
     static final BlockPos home=new BlockPos(0,230,0);
     static final Point impact=new Point(32,230,0);
     static final UUID pilot=UUID.fromString("403ed827-d929-4767-8955-542e33936987");
@@ -221,6 +221,46 @@ public class Trials implements ModInitializer,CarpetExtension {
             method.invoke(p.connection,to.x,to.y,to.z,p.getYRot(),p.getXRot(),true,false);
         }catch(ReflectiveOperationException e){throw new AssertionError(e);}
     }
+    void testRecovery(){
+        check(Math.abs(Sickness.recover(15)-14.65)<1e-9,"mild recovery at 35 mSv per second");
+        check(Sickness.recover(.2)==0,"mild recovery clears residual dose");
+        check(Math.abs(Sickness.recover(16)-15.98)<1e-9,"moderate recovery starts at 1.6 Sv");
+        double dose=30;
+        for(int i=0;i<600;i++)dose=Sickness.recover(dose);
+        check(Math.abs(dose-18)<1e-8,"3 Sv still moderate after ten minutes");
+        for(int i=0;i<160;i++)dose=Sickness.recover(dose);
+        check(dose==0,"recovery accelerates below 1.6 Sv");
+        check(Math.abs(Sickness.recover(34.99)-34.97)<1e-9,"moderate recovery just below severe");
+        for(double d:new double[]{35,65,65.01,120})check(Sickness.recover(d)==d,"no natural recovery at "+d);
+        state.dose.put(pilot,35.);
+        p.setHealth(10);
+        Sickness.update(p,0,20);
+        check(!p.canHealNaturally(),"no food spent on blocked health regeneration");
+        var food=new net.minecraft.world.food.FoodData();
+        food.setFoodLevel(20);
+        food.setSaturation(6);
+        for(int i=0;i<100;i++)food.tick(p);
+        check(p.getHealth()==10&&food.getFoodLevel()==20&&food.getSaturationLevel()==6,
+            "food ticks cannot heal or spend saturation during severe sickness");
+        p.healNaturally(6);
+        p.heal(6);
+        check(state.dose.get(pilot)==35&&p.getHealth()==10,"severe sickness blocks recovery and healing outside");
+        Sickness.update(p,.5,40);
+        check(state.dose.get(pilot)==35.5,"new exposure still adds dose");
+        make("antirad").finishUsingItem(w,p);
+        check(p.canHealNaturally(),"natural healing enabled after treatment");
+        p.healNaturally(3);
+        p.heal(3);
+        check(p.getHealth()==16&&state.dose.get(pilot)==5.5,"medicine restores healing below severe threshold");
+        for(int i=0;i<100;i++)food.tick(p);
+        check(p.getHealth()>16&&food.getSaturationLevel()<6,"food regeneration resumes and spends saturation after treatment");
+        Sickness.update(p,0,80);
+        check(Math.abs(state.dose.get(pilot)-5.15)<1e-8,"natural recovery resumes after medicine");
+        for(int t=0;t<100;t++)p.getCooldowns().tick();
+        p.removeAllEffects();
+        state.dose.remove(pilot);
+        p.setHealth(p.getMaxHealth());
+    }
     void testMedicine(){
         p.getInventory().clearContent();
         check(run(p,"craft antirad")==0,"medicine requires ingredients");
@@ -260,6 +300,11 @@ public class Trials implements ModInitializer,CarpetExtension {
             }
             check(p.getMaxHealth()==hp-(i==1?8:i==2?4:0),"health cap after dose "+i);
             check(p.getHealth()==hp-8,"treatment never damages or heals current hearts "+i);
+            if(i<=2){
+                Sickness.update(p,0,60);
+                p.heal(2);
+                check(p.getHealth()==hp-8&&severeSickness(p),"partial course still blocks healing "+i);
+            }
             if(i==1)check(Sickness.reading(p).equals("Dose 9.000 Sv"),"medicine reduces displayed dose by 3 Sv");
             check(bottle.getCount()==4-i,"one drink consumed");
             check(state.dose.getOrDefault(pilot,0.)==120-30*i,"severe exposure after dose "+i);
@@ -267,6 +312,7 @@ public class Trials implements ModInitializer,CarpetExtension {
             check(cooldowns.isOnCooldown(make("antirad"))&&!cooldowns.isOnCooldown(make("counter")),"shared medicine-only cooldown");
             cooldowns.tick();
         }
+        p.removeAllEffects();
         p.setHealth(hp);
         check(!state.dose.containsKey(pilot),"four doses clear maximum exposure");
         check(p.getInventory().countItem(Items.GLASS_BOTTLE)==3,"stacked drinks return bottles");
@@ -429,6 +475,20 @@ public class Trials implements ModInitializer,CarpetExtension {
             p.setYRot(-90);
             p.setXRot(0);
             check(has(p,"receiver"),"receiver in carried inventory");
+            // Control in clean air. Leave the main observer in the blast test.
+            var patient=new GameProfile(UUID.randomUUID(),"AshPatient");
+            var control=EntityPlayerMPFake.respawnFake(s,w,patient,ClientInformation.createDefault());
+            var bed=home.west(256);
+            control.fixStartingPosition=()->control.snapTo(Vec3.atBottomCenterOf(bed),0,0);
+            s.getPlayerList().placeNewPlayer(new FakeClientConnection(PacketFlow.SERVERBOUND),control,CommonListenerCookie.createInitial(patient,false));
+            block(bed.below(),Blocks.BEDROCK);
+            untreated=control;
+            control.setGameMode(GameType.SURVIVAL);
+            check(Effects.field(control.position(),w.getGameTime())==0,"untreated control outside radiation");
+            state.dose.put(control.getUUID(),35.);
+            control.setHealth(1);
+            control.heal(10);
+            check(control.getHealth()==1,"untreated control cannot heal");
             return;
         }
         buildRemote();
@@ -442,6 +502,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         p.setGameMode(GameType.SURVIVAL);
         testBoundary();
         block(home.west(),Blocks.CRAFTING_TABLE);
+        testRecovery();
         testMedicine();
         supply("counter");
         s.getCommands().performPrefixedCommand(p.createCommandSourceStack(),"ash craft counter");
@@ -956,6 +1017,7 @@ public class Trials implements ModInitializer,CarpetExtension {
                 check(w.getBlockState(remote).isAir()&&w.getBlockState(remote.east()).isAir(),"glass and wool broken on return");
                 check(w.getBlockState(remote.south(8)).is(Blocks.GLASS_PANE),"deferred pane behind wall survives");
                 check(w.getBlockState(remote.east(8)).is(Blocks.TINTED_GLASS),"deferred spawn protection");
+                check(!untreated.isAlive()&&!state.dose.containsKey(untreated.getUUID()),"untreated sickness fatal outside field");
                 check(!p.isAlive()&&!state.dose.containsKey(pilot),"unshielded observer killed and dose cleared "+p.position()+" health "+p.getHealth()+" dose "+state.dose.get(pilot));
                 check(Model.active.isEmpty(),"spent missile display cleanup");
                 check(state.zones.size()==5&&state.zones.stream().anyMatch(z->z.at().x()==4900),"all reentry impacts processed");

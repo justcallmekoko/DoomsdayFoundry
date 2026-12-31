@@ -19,7 +19,14 @@ for t,s,h in timeline:
 meter="CLINIC end meter" in server
 duration=56 if meter else 103
 if not meter:
-    assert stages==[0,1,2,3,4,5,4,0],stages
+    assert stages==[0,1,2,3,4,5,4,1,0],stages
+    samples={int(t):(float(dose),float(hp)) for t,dose,hp in re.findall(
+        r'CLINIC (\d+) dose=([\d.]+) max=[\d.]+ health=([\d.]+)',server)}
+    # The field is removed at tick 1520. Only the second drink permits healing.
+    assert samples[1520][0]==samples[1560][0]>65
+    assert 35<=samples[1580][0]==samples[1700][0]<65
+    assert all(0<samples[t+20][1]<=samples[t][1] for t in range(1520,1700,20))
+    assert samples[1740][0]<16 and samples[1880][1]>samples[1700][1]
     assert 'CLINIC end dose=0.0 max=20.0 bottles=3' in server
 assert 'Unknown sound event: ashfall' not in client
 frames={int(p.stem.split('-')[1]):p for p in (d/'frames').glob('take-*.png')}
@@ -54,11 +61,12 @@ notes=[
     (14,20,'Radiation sickness','The yellow icon appears beside Hunger.'),
     (22,27,'Weakness','Weakness now appears beside Hunger.'),
     (30,36,'Nausea','The view starts to twist.'),
+    (37,41,'Test setup','Temporary absorption hearts allow prolonged exposure.'),
     (42,49,'Severe exposure','Maximum health falls to eight hearts.'),
     (72,76,'Critical exposure','Six hearts remain. The heartbeat is faster.'),
     (76,81,'Treatment   /   1 of 3','The test field is off. Local radiation drops to zero.'),
-    (81,84,'Eight hearts','Medicine restores capacity. Health regenerates separately.'),
-    (84,91,'Treatment   /   2 of 3','The sickness icon clears below 800 mSv.'),
+    (81,84,'Eight hearts','Healing stays blocked until the dose falls below 3.5 Sv.'),
+    (84,91,'Treatment   /   2 of 3','Healing resumes. Mild exposure clears naturally.'),
     (92,97,'Treatment   /   3 of 3','The last drink clears the remaining dose.'),
     (98,103,'Recovery','Ten hearts available. Three empty bottles.')]
 if meter:
@@ -95,7 +103,7 @@ for a,b,title,body in notes:
 (d/'clinic.ass').write_text(ass)
 # The wave writer stores two 32-bit floats per sample at 48 kHz.
 offset=int((d/'audio-start.txt').read_text())/(48000*8)
-output=d.parent/('DoomsdayFoundry-0.4.21-Geiger.mp4' if meter else 'DoomsdayFoundry-0.4.21-Recovery.mp4')
+output=d.parent/('DoomsdayFoundry-0.4.22-Geiger.mp4' if meter else 'DoomsdayFoundry-0.4.22-Recovery.mp4')
 proc=subprocess.Popen(['ffmpeg','-v','error','-y','-f','image2pipe','-framerate','20','-vcodec','png','-i','-',
     '-ss',str(offset),'-i','game.wav','-t',str(duration),'-vf','ass=clinic.ass','-c:v','libx264','-preset','fast',
     '-crf','17','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart',output],stdin=subprocess.PIPE,cwd=d)

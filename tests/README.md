@@ -8,13 +8,13 @@ The receiver checks launch from one silo and salvage another. They verify signal
 
 The terrain cover test uses the same 40 kg payload and target columns for open ground, a seven-block hill and a 36-block ridge. It checks ground and tree damage, snow-covered trees, a higher burst, missing chunks and saved terrain profiles. The field log reports the number of block changes at each target. The 256-chunk survey compares two 5×5 plots on the rim and floor of a ravine. All 25 rim columns should change and all 25 sheltered columns should survive.
 
-Meter checks cover dose rate, SI prefix boundaries, low readings, existing saves and suit protection. Medicine checks cover crafting, interrupted use, bottle returns, cooldowns, healthy players and four doses at maximum exposure.
+Meter checks cover dose rate, SI prefix boundaries, low readings, existing saves and suit protection. Recovery checks cover mild and moderate decay, severe sickness in clean air, blocked healing, and treatment across the severity thresholds. Medicine checks cover crafting, interrupted use, bottle returns, cooldowns, healthy players and four doses at maximum exposure.
 
 The radiation boundary tests exercise the server movement handler, minecart entry, Geiger counter activation in either hand, absolute and relative teleports, partial and full suits, residual dose, emergency exits, overlapping zones and decay.
 
 ## Sickness recording
 
-Use `ASH_SCENE=sickness` and `ASH_FULL=10` with `python ashfall/client/playtest.py`. The disposable Survival world uses Peaceful difficulty. The test adds a field around the player and removes it after 72 seconds of exposure. The client holds Use for three drinks with the combined meter in the offhand. OpenAL Soft records only game sound to the report directory with music disabled.
+Use `ASH_SCENE=sickness` and `ASH_FULL=10` with `python ashfall/client/playtest.py`. The disposable Survival world uses Peaceful difficulty. The test adds a field around the player and removes it after 72 seconds of exposure. Temporary absorption hearts keep the observer alive through the prolonged exposure and expire before the first drink finishes. The client holds Use for three drinks with the combined meter in the offhand. OpenAL Soft records only game sound to the report directory with music disabled.
 
 Run `python ashfall/client/recovery.py <report-directory>` to verify stage changes, health caps, empty bottles, sound playback and recovery, then render the annotated video.
 

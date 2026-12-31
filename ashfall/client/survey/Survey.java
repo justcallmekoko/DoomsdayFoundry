@@ -333,6 +333,10 @@ public class Survey implements ModInitializer,CarpetExtension {
             if(age==140*RATES.length+10)System.out.println("CLINIC end meter");
             return;
         }
+        // A temporary absorption buffer keeps the observer alive long enough
+        // to demonstrate all five symptom stages before the first drink.
+        if(age==740)p.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+            net.minecraft.world.effect.MobEffects.ABSORPTION,800,3));
         if(age==80)state.zones.add(new Zone(new Point(p.blockPosition()),w.getGameTime()-1600,3));
         if(age==1520){state.zones.clear();hold(p,"antirad");}
         var dose=state.dose.getOrDefault(p.getUUID(),0.);
