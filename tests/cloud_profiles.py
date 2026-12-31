@@ -20,8 +20,11 @@ def check_depth():
     target.use()
     params=np.zeros(88,dtype='f4')
     params[:16]=params[16:32]=np.eye(4).flatten()
+    # Narrow the field of view to resolve the smaller cap at 14,000 blocks.
+    params[0]=params[5]=30
+    params[16]=params[21]=1/30
     scale=.8+8.2*64/184
-    params[32:36]=(0,-7800,-14000,51*(1+.5*scale))
+    params[32:36]=(0,-260,-14000,51*(1+.5*scale))
     params[47]=1
     params[48:52]=(1,72,2,384)
     params[56]=3.6
@@ -112,7 +115,7 @@ def sheet(tag,stage,values,limits,widths,tick,kind):
   dimen=(width*ss,H*ss)
   fbo=ctx.simple_framebuffer(dimen,components=4);fbo.use()
   u=min(1,max(0,(stage-2)/14))
-  zoom=1+36.5*u*u*(3-2*u)
+  zoom=1+.25*u*u*(3-2*u)
   middle=width*.5-ppm*scale*zoom*(min(stage,12)*.56+.28*max(stage-12,0))
   prog['unit'].value=ppm*scale*ss
   prog['middle'].value=middle*ss
@@ -123,7 +126,7 @@ def sheet(tag,stage,values,limits,widths,tick,kind):
   occupied=np.where((alpha>38).sum(axis=1)>ss*ppm*scale*zoom*1.6)[0]
   h=(H-occupied.min()/ss)/ppm
   assert previous<h<limits, (n,h)
-  if n==64 and stage==17: assert abs(h-10500)<210,h
+  if n==64 and stage==17: assert abs(h-350)<7,h
   previous=h
   print(n,round(h),int(alpha[:,0].max()),int(alpha[:,-1].max()))
   # Fuse the illuminated dust along the baseline into a continuous horizon.
@@ -131,7 +134,7 @@ def sheet(tag,stage,values,limits,widths,tick,kind):
   img.paste(tile,(start,top))
   mid=start+width//2
   pen.text((mid,top+H+48),f'{n} kg',font=font(35),fill='white',anchor='mm')
-  pen.text((mid,top+H+90),f'~{round(h/50)*50:,} blocks',font=font(25),fill=orange,anchor='mm')
+  pen.text((mid,top+H+90),f'~{round(h):,} blocks',font=font(25),fill=orange,anchor='mm')
   pen.text((mid,top+H+129),f'{(stage if stage<=7 else 3*stage)*(1+.5*scale):.1f} s',font=font(24,False),fill=dim,anchor='mm')
   start+=width
   fbo.release()
@@ -144,6 +147,6 @@ def sheet(tag,stage,values,limits,widths,tick,kind):
 
  g.line((pad,top+H,start-1,top+H),fill=orange,width=3)
  img.save(base/(tag+'.png'));img.resize((1180,int(1180*img.height/W)),Image.Resampling.LANCZOS).save(base/(tag+'-preview.png'))
-for tag,t,limit,kind in [('Mature30',17,19000,'Mature mushroom clouds'),('Rising30',5.8,3750,'Rising mushroom clouds')]:
- sheet(tag,t,[1,3,20,48,64,144,200],limit,[220,240,335,460,535,770,850],2000 if t==17 else 500,kind)
-sheet('Small30',17,[1,3,10,20],6800,[435,485,665,865],1000,'Smaller payloads')
+for tag,t,limit,kind in [('Mature31',17,650,'Mature mushroom clouds'),('Rising31',5.8,520,'Rising mushroom clouds')]:
+ sheet(tag,t,[1,3,20,48,64,144,200],limit,[220,240,335,460,535,770,850],100 if t==17 else 50,kind)
+sheet('Small31',17,[1,3,10,20],230,[435,485,665,865],25,'Smaller payloads')

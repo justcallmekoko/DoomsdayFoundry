@@ -150,7 +150,7 @@ float cloudStage(float t){
     if(t<=7.)return t;
     return t<51.?7.+(t-7.)*(10./44.):t/3.;
 }
-float cloudZoom(float stage){return mix(1.,10500./280.,smoothstep(2.,16.,stage));}
+float cloudZoom(float stage){return mix(1.,1.25,smoothstep(2.,16.,stage));}
 // Local thermal field shared by direct flame and scattered light.
 float heat(float n,float head,float radius,float ball,float t){
     t-=.49*max(0.,t-1.5); // Slower cooling after the initial luminous pulse.
