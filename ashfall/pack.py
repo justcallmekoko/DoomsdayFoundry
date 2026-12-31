@@ -74,6 +74,11 @@ carriers=dict(vein='deepslate_emerald_ore',uranium='deepslate_emerald_ore',cryst
 
 def assets(write):
     import foundry_art as art
+    sounds={}
+    for name in ('cough','breath','pulse','pulse_fast'):
+        write('assets/ashfall/sounds/'+name+'.ogg',(Path(__file__).with_name('sounds')/(name+'.ogg')).read_bytes())
+        sounds[name]=dict(sounds=['ashfall:'+name])
+    write('assets/ashfall/sounds.json',sounds)
     colors={k:v+'ff' if len(v)==6 else v for k,v in art.INK.items()}
     def texture(path,t):
         write('assets/ashfall/textures/'+path+'.png',png(t.rows,colors))
