@@ -106,7 +106,7 @@ public class Survey implements ModInitializer,CarpetExtension {
         try{
             int requested=Integer.parseInt(Files.readString(Path.of("catalog.now")));
             if(requested<=page)return;
-            if(requested<3){
+            if(requested<4){
                 int n=0;
                 var keys=Files.readAllLines(Path.of("page"+requested));
                 for(var e:w.getAllEntities())if(e instanceof Display.ItemDisplay item){

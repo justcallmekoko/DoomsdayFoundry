@@ -29,6 +29,7 @@ final class Guide {
     static int recipe(ServerPlayer p,String id){
         if(recipes.containsKey(id)){
             p.sendSystemMessage(Component.literal("§6"+describe(id)).append(action(id.equals("crystal")?"Spin / collect":"Craft","craft "+commandId(id),true)));
+            if(id.equals("antirad"))p.sendSystemMessage(Component.literal("Drink to remove up to 30 dose points. Wait 5 seconds between doses."));
             p.sendSystemMessage(Component.literal(id.equals("crystal")?"§7Use a deployed centrifuge. One minute per batch.":"§7Use near a crafting table.").append(action("Back","recipe",false)));
         }else{
             p.sendSystemMessage(Component.literal("§6Select a recipe to view its cost"));

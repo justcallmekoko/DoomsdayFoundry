@@ -1,6 +1,6 @@
 # DoomsdayFoundry
 
-A late-game survival mod for Minecraft Java 26.4.1. Mine uranium, build missiles or salvage hidden silos. Receivers skip known empty silos across server restarts. Shockwaves can kill exposed livestock and throw players back as they pass. Shockwaves can break glass and soft blocks when unloaded chunks return. Blasts scorch the ground, snap trees and slow regrowth. Mountains can shelter the far side while low hills let the wave pass. Survival players need a full hazmat suit to enter irradiated areas. A handheld Geiger counter detects radiation. Ash drifts far beyond the radioactive zone. Vanilla clients can join and accept the optional resource pack for custom veins, raw uranium, equipment, machines and missiles. The optional FX mod darkens the surroundings during the flash, briefly lights up terrain at night, casts shadows, keeps the scorch effect visible while terrain updates arrive and dims the sky as ash drifts in. With Distant Horizons, the glow and scorch marks follow distant slopes and ridges can hide the blast.
+A late-game survival mod for Minecraft Java 26.4.1. Mine uranium, build missiles or salvage hidden silos. Receivers skip known empty silos across server restarts. Shockwaves can kill exposed livestock and throw players back as they pass. Shockwaves can break glass and soft blocks when unloaded chunks return. Blasts scorch the ground, snap trees and slow regrowth. Mountains can shelter the far side while low hills let the wave pass. Survival players need a full hazmat suit to enter irradiated areas. A handheld Geiger counter detects radiation. Craftable medicine reduces accumulated exposure. Ash drifts far beyond the radioactive zone. Vanilla clients can join and accept the optional resource pack for custom veins, raw uranium, equipment, machines and missiles. The optional FX mod darkens the surroundings during the flash, briefly lights up terrain at night, casts shadows, keeps the scorch effect visible while terrain updates arrive and dims the sky as ash drifts in. With Distant Horizons, the glow and scorch marks follow distant slopes and ridges can hide the blast.
 
 ## Build
 
@@ -23,8 +23,8 @@ For the optional client, launch Minecraft 26.4.1 once and set `MINECRAFT_HOME` t
 Use server mod 0.4.8 or newer. Add these lines to `server.properties`, restart and accept the pack when joining. No client mod is needed. If you already serve a pack, merge the assets and use your own ZIP URL and SHA-1.
 
 ```properties
-resource-pack=https://raw.githubusercontent.com/justcallmekoko/DoomsdayFoundry/02a05d33e1879333dd5f88255ebb7e743a8cacc9/packs/foundry.zip
-resource-pack-sha1=f33dce99bb439ffb67f4cb32601d3d4ff9275004
+resource-pack=https://raw.githubusercontent.com/justcallmekoko/DoomsdayFoundry/51237c34e1fc0422716b863aac9f246a1d7126b9/packs/foundry.zip
+resource-pack-sha1=8fa76938c7747c368778f8e7bf966ae580b23d7e
 ```
 
 Add `require-resource-pack=true` to enable the worn hazmat suit. This requires everyone to accept the pack to join. With an optional pack, the suit has custom inventory icons and looks like leather when worn.

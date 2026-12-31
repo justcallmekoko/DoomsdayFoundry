@@ -23,6 +23,7 @@ final class Workshop {
     static {
         models.put("uranium",DEEPSLATE_EMERALD_ORE);
         models.put("tainted",ROTTEN_FLESH);
+        recipe("antirad",HONEY_BOTTLE,GLASS_BOTTLE,1,NETHER_WART,2,GOLDEN_CARROT,1,GLOWSTONE_DUST,2);
         recipe("counter",CLOCK,IRON_INGOT,4,REDSTONE,4,QUARTZ,2);
         recipe("receiver",COMPASS,COMPASS,1,ENDER_EYE,2,REDSTONE_BLOCK,2);
         recipe("hood",LEATHER_HELMET,LEATHER,5,HONEYCOMB,4,GLASS,2);
@@ -44,6 +45,7 @@ final class Workshop {
     static String label(String id){
         return switch(id){
             case "uranium"->"Raw uranium";
+            case "antirad"->"Anti-radiation medicine";
             case "counter"->"Geiger counter";
             case "receiver"->"Early warning receiver";
             case "crystal"->"Uranium-235 • 1 kg";
@@ -57,10 +59,16 @@ final class Workshop {
     static ItemStack make(String id){
         Item model=models.get(id);
         boolean armor=model==LEATHER_HELMET||model==LEATHER_CHESTPLATE||model==LEATHER_LEGGINGS||model==LEATHER_BOOTS;
-        // No vanilla crafting recipes take poisonous potatoes. Strip both food and use.
+        // No vanilla crafting recipes take poisonous potatoes. Only medicine has a use action.
         ItemStack s=new ItemStack(armor?model:POISONOUS_POTATO);
         s.remove(DataComponents.FOOD);
-        s.remove(DataComponents.CONSUMABLE);
+        if(id.equals("antirad")){
+            s.set(DataComponents.MAX_STACK_SIZE,16);
+            s.set(DataComponents.USE_REMAINDER,new ItemStack(HONEY_BOTTLE).get(DataComponents.USE_REMAINDER));
+            s.set(DataComponents.CONSUMABLE,net.minecraft.world.item.component.Consumables.DEFAULT_DRINK);
+            s.set(DataComponents.USE_COOLDOWN,new net.minecraft.world.item.component.UseCooldown(5,
+                Optional.of(Identifier.fromNamespaceAndPath("ashfall","antirad"))));
+        }else s.remove(DataComponents.CONSUMABLE);
         s.set(DataComponents.ITEM_MODEL,new ItemStack(model).get(DataComponents.ITEM_MODEL));
         s.set(DataComponents.CUSTOM_NAME,Component.literal("§bDoomsdayFoundry §7/ §f"+label(id)));
         CustomData.update(DataComponents.CUSTOM_DATA,s,t->t.putString("ashfall",id));

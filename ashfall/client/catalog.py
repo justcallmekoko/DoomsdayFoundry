@@ -39,13 +39,16 @@ def shoot(server,game,lab,client,report,waitfor):
     time.sleep(1)
     (client/'capture.now').touch()
     frame(90)
-    exhibit(2,'frame engine guidance warhead rocket missile icbm mirv pad deck'.split(),
+    exhibit(2,'uranium crystal centrifuge counter receiver hood coat pants boots antirad'.split(),
+            ['Raw uranium','U-235 (1 kg)','Centrifuge','Geiger counter','Early warning','Hazmat hood','Hazmat coat','Hazmat pants','Hazmat boots','Anti-rad'])
+    frame(142)
+    exhibit(3,'frame engine guidance warhead rocket missile icbm mirv pad deck'.split(),
             ['Frame','Engine','Guidance','Warhead','Rocket','Missile','ICBM','MIRV','Launch pad','Pad deck'])
     frame(235)
     x,y,z=map(int,re.search(r'VAULT (-?\d+) (-?\d+) (-?\d+)',(report/'server.log').read_text(errors='replace')).groups())
     send(f'tp @a {x+.5} {y+2.6} {z-5.5} 0 17')
     time.sleep(2)
-    page(3)
+    page(4)
     frame(330)
     send(f'tp @a {x+5.8} {y+2} {z-3.2} 48 20')
     if game.wait(timeout=60):raise RuntimeError('catalog failed')

@@ -8,6 +8,8 @@ The receiver checks launch from one silo and salvage another. They verify signal
 
 The terrain cover test uses the same 40 kg payload and target columns for open ground, a seven-block hill and a 36-block ridge. It checks ground and tree damage, snow-covered trees, a higher burst, missing chunks and saved terrain profiles. The field log reports the number of block changes at each target. The 256-chunk survey compares two 5×5 plots on the rim and floor of a ravine. All 25 rim columns should change and all 25 sheltered columns should survive.
 
+Medicine checks cover crafting, interrupted use, bottle returns, cooldowns, healthy players and four doses at maximum exposure.
+
 The radiation boundary tests exercise the server movement handler, minecart entry, Geiger counter activation in either hand, absolute and relative teleports, partial and full suits, residual dose, emergency exits, overlapping zones and decay.
 
 ## Visual tests
@@ -70,7 +72,7 @@ Run `ashfall/client/playtest.py` with `ASH_SCENE=gallery` and `ASH_FULL=8` for a
 
 Set `ASH_CENSUS=1` during the shadow control to count ore blocks in loaded Overworld chunks around the distant camera. The CENSUS entry in server.log combines normal and deepslate variants. It uses registered deposits to distinguish uranium from emerald ore. Results depend on the seed and local biomes.
 
-Run `ashfall/client/playtest.py` with `ASH_SCENE=catalog`, `ASH_FULL=8` and `ASH_PACK=1`. Check frames 90 and 235 for all item models, 330 for the silo and suits, and 470 for the machine and pad.
+Run `ashfall/client/playtest.py` with `ASH_SCENE=catalog`, `ASH_FULL=8` and `ASH_PACK=1`. Check frames 90, 142 and 235 for all item models, 330 for the silo and suits, and 470 for the machine and pad.
 
 ### Workshop walkthrough
 

@@ -34,10 +34,11 @@ print("Custom uranium, vanilla emeralds and pack fallback verified")
 if len(sys.argv)>3:
     catalog=Path(sys.argv[3])
     icons=[]
-    for frame in (90,235):
+    for frame in (90,235,142):
         page=capture(catalog,frame)
         for y in (201,467):
             for x in (210,425,640,855,1070):
+                if frame==142 and (x,y)!=(1070,467):continue
                 icon=page[y-70:y+70,x-70:x+70]
                 r,g,b=icon.transpose(2,0,1)
                 assert ((r>160)&(g<40)&(b>160)).mean()<.01, ("Missing model",frame,x,y)
@@ -45,4 +46,4 @@ if len(sys.argv)>3:
                 for other in icons:
                     assert difference(icon,other,0,0,140,140)>.04, ("Duplicate model",frame,x,y)
                 icons.append(icon)
-    print("Verified 20 distinct workshop displays")
+    print("Verified 21 distinct workshop displays")

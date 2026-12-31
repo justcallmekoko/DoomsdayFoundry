@@ -221,6 +221,49 @@ public class Trials implements ModInitializer,CarpetExtension {
             method.invoke(p.connection,to.x,to.y,to.z,p.getYRot(),p.getXRot(),true,false);
         }catch(ReflectiveOperationException e){throw new AssertionError(e);}
     }
+    void testMedicine(){
+        p.getInventory().clearContent();
+        check(run(p,"craft antirad")==0,"medicine requires ingredients");
+        for(int i=0;i<4;i++){
+            supply("antirad");
+            check(run(p,"craft antirad")==1,"craft medicine");
+        }
+        var bottle=p.getInventory().getItem(p.getInventory().getSelectedSlot());
+        check(id(bottle).equals("antirad")&&bottle.getCount()==4,"stack of four doses");
+        check(bottle.getMaxStackSize()==16,"medicine stacks to sixteen");
+        state.dose.put(pilot,120.);
+        new ItemStack(Items.HONEY_BOTTLE).finishUsingItem(w,p);
+        check(state.dose.get(pilot)==120,"ordinary honey cannot treat exposure");
+        var cooldowns=p.getCooldowns();
+        var hand=net.minecraft.world.InteractionHand.MAIN_HAND;
+        p.gameMode.useItem(p,w,bottle,hand);
+        check(p.isUsingItem(),"start drinking at full hunger");
+        p.releaseUsingItem();
+        check(bottle.getCount()==4&&state.dose.get(pilot)==120&&!cooldowns.isOnCooldown(bottle),"interrupted drink has no effect");
+        for(int i=1;i<=4;i++){
+            check(!cooldowns.isOnCooldown(bottle),"medicine ready");
+            var result=bottle.finishUsingItem(w,p);
+            if(i==4)check(result.is(Items.GLASS_BOTTLE),"last drink returns bottle");
+            else{
+                p.gameMode.useItem(p,w,bottle,hand);
+                check(!p.isUsingItem(),"early second drink refused");
+            }
+            check(bottle.getCount()==4-i,"one drink consumed");
+            check(state.dose.getOrDefault(pilot,0.)==120-30*i,"severe exposure after dose "+i);
+            for(int t=0;t<99;t++)cooldowns.tick();
+            check(cooldowns.isOnCooldown(make("antirad"))&&!cooldowns.isOnCooldown(make("counter")),"shared medicine-only cooldown");
+            cooldowns.tick();
+        }
+        check(!state.dose.containsKey(pilot),"four doses clear maximum exposure");
+        check(p.getInventory().countItem(Items.GLASS_BOTTLE)==3,"stacked drinks return bottles");
+        make("antirad").finishUsingItem(w,p);
+        check(!state.dose.containsKey(pilot),"healthy player cannot bank protection");
+        for(int t=0;t<100;t++)cooldowns.tick();
+        state.dose.put(pilot,4.);
+        make("antirad").finishUsingItem(w,p);
+        check(!state.dose.containsKey(pilot),"no negative exposure or stored protection");
+        p.getInventory().clearContent();
+    }
     void testBoundary(){
         long now=w.getGameTime();
         int radius=Charge.of(3).fallout;
@@ -371,6 +414,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         p.setGameMode(GameType.SURVIVAL);
         testBoundary();
         block(home.west(),Blocks.CRAFTING_TABLE);
+        testMedicine();
         supply("counter");
         s.getCommands().performPrefixedCommand(p.createCommandSourceStack(),"ash craft counter");
         check(has(p,"counter"),"registered /ash command");
@@ -378,7 +422,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(run(p,"craft warhead")==0,"no free warhead");
         for(String name:recipes.keySet()){
             var s1=make(name);
-            check(!s1.has(DataComponents.CONSUMABLE)&&s1.getItem()!=Items.PAPER&&s1.getItem()!=Items.ECHO_SHARD,"inert item "+name);
+            check(s1.has(DataComponents.CONSUMABLE)==name.equals("antirad")&&s1.getItem()!=Items.PAPER&&s1.getItem()!=Items.ECHO_SHARD,"item use rules "+name);
             check(id(s1).equals(name)&&s1.get(DataComponents.ITEM_MODEL)!=null,"item "+name);
             if(name.equals("crystal"))continue;
             p.getInventory().clearContent();
