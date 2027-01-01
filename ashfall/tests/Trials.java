@@ -698,6 +698,64 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(!state.dose.containsKey(pilot),"no negative exposure or stored protection");
         p.getInventory().clearContent();
     }
+    Zone pulse;
+    void testTorch(){
+        var pos=home.offset(5,20,5);
+        if(tick==10){
+            block(pos.below(),Blocks.STONE);
+            block(pos,Blocks.REDSTONE_TORCH);
+            block(pos.above(),Blocks.REDSTONE_LAMP);
+            check(Pulse.torch(w.getBlockState(pos)),"torch lit before outage");
+            var sky=new Point(pos.above(224));
+            // Force an already pending vanilla tick and the last 30 ticks of an outage.
+            pulse=new Zone(sky,w.getGameTime()-130,64,1,false,true,null,new Airburst(224));
+            state.zones.add(pulse);
+            w.scheduleTick(pos,Blocks.REDSTONE_TORCH,2);
+            Pulse.start(w,sky);
+        }
+        if(tick==25||tick==55){
+            check(Pulse.torch(w.getBlockState(pos))==(tick==55),"torch pulse "+tick);
+            check(w.getBlockState(pos.above()).getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT)==(tick==55),"lamp pulse "+tick);
+        }
+        if(tick==55){
+            state.zones.remove(pulse);
+            block(pos.above(),Blocks.AIR);
+            block(pos,Blocks.AIR);
+            block(pos.below(),Blocks.AIR);
+        }
+    }
+    void testAirburst(){
+        var c=Charge.atLaunch(64,true);
+        check(run(p,"heights 64")==1&&run(p,"heights 0")==0,"preset lookup");
+        var at=new Point(p.blockPosition());
+        int floor=Airburst.surface(w,at);
+        for(long kg:new long[]{1,3,64,144,Long.MAX_VALUE}){
+            var load=Charge.atLaunch(kg,true);
+            int mode=0;
+            for(String preset:List.of("low","high","extreme")){
+                var burst=new Airburst(Airburst.offset(preset,load));
+                check(burst.mode(load)==++mode&&burst.cue(load)/512==mode-1,"air preset and visual cue "+kg+" "+preset);
+            }
+            check(Airburst.offset("agl:73",load)==73,"fixed altitude independent of payload");
+        }
+        check(Airburst.offset("low",c)==16&&Airburst.offset("high",c)==96&&Airburst.offset("extreme",c)==224,"64 kg preset heights");
+        var mixed=new Flight(at,List.of(at,at,at),0,300,List.of(3L,64L,64L),true,List.of(-1,0,73));
+        var resolved=Airburst.resolve(w,gson.fromJson(gson.toJson(mixed),Flight.class));
+        check(resolved.targets().get(0).equals(at)&&resolved.targets().get(1).y()==floor&&resolved.targets().get(2).y()==floor+73,"mixed saved MIRV heights");
+        var high=new Airburst(96);
+        var extreme=new Airburst(224);
+        check(high.scar(c)<c.devastation()&&high.ash(c)<c.ashReach()&&high.fallout(c)<c.fallout,"reduced high footprint");
+        check(extreme.scar(c)==0&&extreme.ash(c)==0&&extreme.fallout(c)==0&&extreme.wave(c)<extreme.height(),"no extreme ground sweep");
+        var saved=state.zones;
+        try{
+            state.zones=new Fallout();
+            var sky=new Point(at.x(),floor+224,at.z());
+            var z=new Zone(sky,500,64,1,false,true,null,extreme);
+            state.zones.add(gson.fromJson(gson.toJson(z),Zone.class));
+            check(Pulse.jammed(p,500)&&Pulse.jammed(p,659)&&!Pulse.jammed(p,660),"electronics restored after pulse");
+            check(Effects.ashCount(p.position(),1100)==0&&Effects.field(p.position(),501)==0,"no extreme ground contamination");
+        }finally{state.zones=saved;}
+    }
     void testBurial(){
         var saved=state.zones;
         var c=new BlockPos(8,255,8);
@@ -1048,6 +1106,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         p=fake;
         move(home);
         p.setGameMode(GameType.SURVIVAL);
+        testAirburst();
         testBurial();
         testShelter();
         testBoundary();
@@ -1115,12 +1174,16 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(run(p,"launch missile "+(spawn.getX()+17)+" 100 "+spawn.getZ())==0&&has(p,"missile"),"protected boundary");
         server.setSpawnProtectionRadius(0);
         check(run(p,"launch missile 2049 230 -3")==0&&has(p,"missile"),"range failure costs nothing");
+        check(run(p,"launch missile 2048 agl:-1 -3")==0&&run(p,"launch missile 2048 agl:385 -3")==0&&has(p,"missile"),"invalid heights preserve missile");
         check(run(p,"launch missile 2048 230 -3")==1&&!has(p,"missile"),"inclusive range");
         give(p,"icbm");
         check(run(p,"launch icbm 0 999 0")==0&&run(p,"launch icbm 65537 150 -3")==0&&has(p,"icbm"),
             "ICBM altitude and horizontal limit");
         check(run(p,"launch icbm 65536 150 -3")==1,"inclusive ICBM range");
         var longFlight=state.flights.getLast();
+        give(p,"mirv");
+        check(run(p,"launch mirv 40 low 20 44 agl:73 20 48 extreme 20")==1&&state.flights.getLast().offsets().get(1)==73,"mixed altitude launch");
+        state.flights.removeLast();
         check(longFlight.duration()==11222&&w.getChunkSource().getChunkNow(4096,-1)==null,"long flight avoids loading target on launch");
         give(p,"mirv");
         check(run(p,"launch mirv 49152 120 -3 -49152 130 -3 0 140 49150")==0&&has(p,"mirv"),
@@ -1562,6 +1625,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         if(ended)return;
         try{
             if(++tick==5)setup(s);
+            if(!restart&&tick>=10&&tick<=55)testTorch();
             if(tick<(restart?35:70))return; // Let join protection expire.
             if(!restart){
                 check(Model.active.values().stream().anyMatch(g->g[0]!=null&&g[0].viewers.contains(p)&&g[0].parts.size()==6),"animated displays tracked");

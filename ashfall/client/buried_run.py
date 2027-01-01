@@ -3,7 +3,7 @@ import os,re,time,json
 
 def capture(lab,client,report,server,game,waitfor):
     case=int(os.environ['ASH_BURIAL'])
-    assert case in (1,2,3)
+    assert 1<=case<=6
     def send(cmd):
         print(cmd,file=server.stdin,flush=True)
     def log():return (report/'server.log').read_text(errors='replace')
@@ -22,7 +22,9 @@ def capture(lab,client,report,server,game,waitfor):
         if which=='vent':send(f'tp @a {x+6} {ground+52} {z-139.5} 0 8')
         if which=='wide':send(f'tp @a {x+.5} {ground+140} {z-422.5} 0 0')
         if which=='over':send(f'tp @a {x+.5} {ground+90} {z-17.5} 0 78')
-    view(['','tunnel','vent','wide'][case])
+    if case>3:
+        send(f'tp @a {x+.5} {ground+135} {z-475.5} 0 -4')
+    else:view(['','tunnel','vent','wide'][case])
     time.sleep(22 if case<3 else 42)
     (client/'capture.now').touch()
     takes={}
@@ -41,7 +43,7 @@ def capture(lab,client,report,server,game,waitfor):
     old=begin()
     waitfor('BURIAL outcome',80)
     assert f'BURIAL outcome {case} ' in log(),log()[-800:]
-    time.sleep([0,13,23,38][case])
+    time.sleep([0,13,23,38,33,33,20][case])
     end('blast',old)
     waitfor('BURIAL cleared',100)
     # Optional longer test. Keep the same observer until the live FX cloud has expired.
@@ -58,7 +60,7 @@ def capture(lab,client,report,server,game,waitfor):
         else:raise RuntimeError('cloud did not expire')
         del takes['probe']
         (report/'fade.txt').write_text('complete')
-    for name in [[],['inside','land'],['over','inside'],['over','inside']][case]:
+    for name in (['land'] if case>3 else [[],['inside','land'],['over','inside'],['over','inside']][case]):
         if name=='inside':send('effect give @a minecraft:night_vision 40 0 true')
         else:send('effect clear @a')
         view(name)

@@ -23,6 +23,12 @@ final class Guide {
         p.sendSystemMessage(Component.literal("§fLaunch §7• X Y Z per target")
             .append(action("Missile","launch missile ",true)).append(action("ICBM","launch icbm ",true))
             .append(action("MIRV ×3","launch mirv ",true)));
+        p.sendSystemMessage(Component.literal("§fY §7• exact Y or agl:N above surface (0–384)")
+            .append(action("Heights by kg","heights ",true)));
+        p.sendSystemMessage(Component.literal("§fPresets")
+            .append(action("Low","launch missile X low Z",true))
+            .append(action("High","launch missile X high Z",true))
+            .append(action("Extreme","launch missile X extreme Z",true)));
         p.sendSystemMessage(Component.literal("§7Range in blocks • Missile "+Ashfall.ranges.get("missile")
             +" • ICBM / silo "+Ashfall.ranges.get("icbm")+" • MIRV "+Ashfall.ranges.get("mirv")+" per target"));
         p.sendSystemMessage(Component.literal("§c/ash arm confirm • 10 seconds"));

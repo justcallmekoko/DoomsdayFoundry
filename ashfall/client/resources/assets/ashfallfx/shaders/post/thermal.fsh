@@ -169,7 +169,7 @@ vec4 medium(vec3 q,float t,float h,float radius,float fire,float ground,float se
     float lobes=noise3(vec3(q.xz*.145,head*.12-t*.3+seed));
     float rim=length(vec2(r-radius*.67,head+radius*(.22-lobes*.3)))-radius*(.27+.27*lobes);
     float stemR=radius*(.185+.25*sq(sat(q.y/h))+.13*exp(-abs(q.y)*.32));
-    float stem=max(r-stemR,max(q.y-h,-q.y-1.-min(ground,30.)));
+    float stem=max(r-stemR,max(q.y-h,-q.y-1.-(ground>40.?0.:min(ground,30.))));
     float ball=length(q-vec3(0,h*.77,0))-fire;
     float foot=length(vec2(r,3.5*(q.y+ground)))-min(t*11.,34.);
     float base=min(min(cap,rim),min(stem,ball));
@@ -262,7 +262,7 @@ void main(){
     // A short, damped camera jolt. Sample depth and colour at the same offset.
     for(int i=0;i<3;i++){
         if(float(i)>=visibility.w)break;
-        if(mod(altitude[i],128.)<65.)continue;
+        if(mod(altitude[i],2048.)<65.||mod(altitude[i],2048.)>67.)continue;
         float age=burst[i].w;
         float motion=settings.x*exp(-age*.78)/(1.+length(burst[i].xyz)/380.);
         uv+=motion*vec2(.006*(sin(age*43.)+.35*sin(age*77.)),.011*sin(age*55.));
@@ -316,7 +316,7 @@ void main(){
         vec3 center=burst[i].xyz;
         float dist=max(.01,length(center));
         vec3 light=center+scale*vec3(0,1.+min(10.,t*5.),0);
-        float underground=mod(altitude[i],128.);
+        float underground=mod(altitude[i],2048.);
         if(underground==65.){
             float glarePath=visibility[i]*smoothstep(dist-6.,dist+2.,limit);
             float aim=max(0.,dot(rd,center/dist));
@@ -367,9 +367,12 @@ void main(){
         // surface front from the same origin, speed and radius as the server.
         // A distant mesh without vanilla depth uses the burst ground plane.
         float extra=max(0.,scale-1.);
-        float burstHeight=underground==67.?0.:underground;
-        float scar=floor(altitude[i]/128.);
-        if(scar==0.)scar=floor(extra*(31.+9.*extra)+.5); // older server
+        float encoded=mod(underground,512.);
+        float burstHeight=encoded==67.?0.:(encoded>67.?encoded-3.:encoded);
+        bool elevated=underground>=512.;
+        bool extreme=underground>=1024.;
+        float scar=floor(altitude[i]/2048.);
+        if(scar==0.&&!elevated)scar=floor(extra*(31.+9.*extra)+.5); // older server
         float plane=center.y-burstHeight;
         if(scar>1. && (horizon.x>0.?hit:(rd.y<-.001 && plane<0.))){
             float groundDist=plane/min(-.001,rd.y);
@@ -468,9 +471,38 @@ void main(){
             halo=max(halo,visibility[i]*openRay*smoothstep(.01,.42,facing)
                 *(1.-smoothstep(radius*.82,radius*1.6,angle))*(1.-smoothstep(3.,10.,t)));
         }
+        if(elevated && facing>0. && seconds<20.){
+            // Thin condensate shells and two spreading horizontal pressure rings.
+            float beam=dot(center,rd);
+            vec3 nearest=beam*rd-center;
+            float ray=length(nearest);
+            float path=smoothstep(beam-12.,beam+12.,limit);
+            float ripple=sin(atan(nearest.y,nearest.x)*13.+seconds*1.5);
+            float edge=abs(ray-front-ripple*1.2);
+            float rim=exp(-edge/(1.6+.012*front))*exp(-seconds*.23);
+            float disk=0.;
+            for(int k=0;k<2;k++){
+                float r=front*(.9-.24*float(k));
+                float y=center.y-float(k)*scale*5.;
+                float l=y/(abs(rd.y)<.0001?.0001:rd.y);
+                float d=length(rd.xz*l-center.xz);
+                float waveDist=abs(d-r+sin(d*.037+seconds*2.)*1.7);
+                if(l>0.&&l<limit)disk+=exp(-waveDist/(3.+r*.024))*exp(-seconds*.125);
+            }
+            float energy=settings.x*visibility[i]*smoothstep(.1,1.,seconds);
+            rgb+=energy*(rim*path*vec3(.46,.61,.8)+disk*vec3(.53,.64,.78));
+            if(extreme){
+                float core=exp(-sq(ray/(scale*(5.+14.*(1.-exp(-seconds*2.))))));
+                float veil=exp(-ray/(scale*80.))*exp(-seconds*.28);
+                vec3 aurora=vec3(.28,.51,1.)*veil+vec3(1.,.72,.39)*core*exp(-seconds*.26)*6.;
+                rgb+=path*aurora*settings.x*visibility[i];
+                emission+=path*aurora*settings.x*visibility[i];
+            }
+        }
+        if(extreme)continue;
         float stage=cloudStage(t);
         if(stage>=45.)continue;
-        vec4 cloud=volume(rd,center/scale,stage,limit/scale,j,burstHeight/scale,phase[i],hit?1.:0.);
+        vec4 cloud=volume(rd,center/scale,stage,limit/scale,j,elevated?65.:burstHeight/scale,phase[i],hit?1.:0.);
         if(underground==67.){
             float soil=cloud.a*(1.-smoothstep(7.,20.,stage));
             cloud.rgb=mix(cloud.rgb,cloud.rgb*vec3(.86,.57,.32)+vec3(.055,.026,.009)*cloud.a,soil*.78);
@@ -484,7 +516,7 @@ void main(){
             vec3 offset=(rd*dot(rd,center)-center)/scale;
             float x=length(offset.xz),y=offset.y;
             float width=1.+dist/(scale*530.);
-            float groundOffset=burstHeight/scale;
+            float groundOffset=elevated?65.:burstHeight/scale;
             float skirt=exp(-length(vec2(x/80.,(y+groundOffset)/13.))/width);
             skirt*=1.-smoothstep(23.,40.,groundOffset);
             float shaft=exp(-length(vec2(x/27.,(y-12.)/48.))/sqrt(width));

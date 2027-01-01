@@ -419,6 +419,7 @@ public class Survey implements ModInitializer,CarpetExtension {
         frame++;
     }
     Point testSite;
+    int airMode;
     void burial(ServerLevel w){
         if(testSite==null){
             int mode;
@@ -436,6 +437,16 @@ public class Survey implements ModInitializer,CarpetExtension {
                 if(score>best){best=score;cx=x;cz=z;}
             }
             int ground=Burial.surface(w,cx,cz);
+            if(mode>3){
+                airMode=mode-3;
+                cx=0;cz=365;
+                var preset=List.of("low","high","extreme").get(airMode-1);
+                int offset=Airburst.offset(preset,Charge.of(64));
+                ground=Airburst.surface(w,new Point(cx,ground,cz));
+                testSite=new Point(cx,ground+offset,cz);
+                System.out.println("BURIAL site "+testSite.y()+" ground="+ground+" x="+cx+" z="+cz);
+                return;
+            }
             int y=ground-(mode==1?48:mode==2?36:8);
             testSite=new Point(cx,y,cz);
             // Same observation gallery in each run, with a single bent vent in the second.
@@ -457,13 +468,14 @@ public class Survey implements ModInitializer,CarpetExtension {
             System.out.println("BURIAL site "+y+" ground="+ground+" x="+cx+" z="+cz);
         }
         if(!staged&&Files.exists(Path.of("fire.now"))){
-            state.flights.add(new Flight(testSite,List.of(testSite),w.getGameTime(),200,List.of(64L)));
+            var offsets=airMode==0?null:List.of(testSite.y()-Airburst.surface(w,testSite));
+            state.flights.add(new Flight(testSite,List.of(testSite),w.getGameTime(),200,List.of(64L),true,offsets));
             staged=true;
         }
         if(!state.zones.isEmpty()&&!hit){
             hit=true;
             var zone=state.zones.getFirst();
-            System.out.println("BURIAL outcome "+(zone.burial()==null?0:zone.burial().mode())
+            System.out.println("BURIAL outcome "+(zone.air()!=null?zone.air().mode(zone.charge())+3:zone.burial()==null?0:zone.burial().mode())
                 +" kg="+zone.crystals()+" outlet="+zone.plume()+" tick="+zone.born());
         }
         if(hit&&!finished&&state.blasts.isEmpty()){

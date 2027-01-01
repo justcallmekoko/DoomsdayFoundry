@@ -175,3 +175,7 @@ Run `python ashfall/client/buried_film.py <contained> <vented> <breakthrough>` w
 ## Client modpack
 
 After building the client and server, run `python tests/client_pack.py` to assemble the pack, download the pinned mods from Modrinth, check both hashes and inspect the instance in a temporary directory. Add `--launch` to open a disposable game client and connect to a loopback server. This skips first-run screens in the test instance only. It uses the local Minecraft installation and server test libraries.
+
+## Airburst comparison
+
+Use the underground setup with `ASH_BURIAL` set to 4, 5 and 6 for the low, high and extreme airburst fixtures. Keep `ASH_U235_KG=64`, `ASH_DH=1`, `ASH_LOD=256`, `ASH_FULL=20` and `ASH_COMPACT=false`. Run `python ashfall/client/buried_film.py --air <low> <high> <extreme>` with the three report folders. The comparison expects X=0, Z=365 and a surface at Y=63. It verifies the server outcome, height and renderer for each take and ends with synchronized crops.

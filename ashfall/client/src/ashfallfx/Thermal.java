@@ -40,7 +40,7 @@ public final class Thermal {
         }
     }
     record Burst(Vec3 pos,long tick,boolean visible,float altitude,float scale,Terrain terrain){
-        int life(){return altitude==65?180:altitude==66?900:Math.round(2700*(1+.5f*scale));}
+        int life(){return altitude>=1024?420:altitude==65?180:altitude==66?900:Math.round(2700*(1+.5f*scale));}
     }
     static final List<Burst> live=new ArrayList<>(LIMIT);
     static WeakReference<ClientLevel> world=new WeakReference<>(null);
@@ -136,7 +136,7 @@ public final class Thermal {
             target=(float)Math.sqrt(p.yDist()/36f);
             return true;
         }
-        if(p.particle()==ParticleTypes.END_ROD&&p.count()==0&&(p.xDist()==.03125f||p.xDist()>=.8f&&p.xDist()<=9f)&&p.zDist()>=.0625f&&p.zDist()<=67.0625f&&p.zDist()%1f==.0625f
+        if(p.particle()==ParticleTypes.END_ROD&&p.count()==0&&(p.xDist()==.03125f||p.xDist()>=.8f&&p.xDist()<=9f)&&p.zDist()>=.0625f&&p.zDist()<=1535.0625f&&p.zDist()%1f==.0625f
             &&p.xMaxSpeed()==0&&(p.yDist()>=0&&p.yDist()<=8193&&p.yDist()%1==0)){
             if(!Double.isFinite(p.x()+p.y()+p.z()))return false;
             Burst b=new Burst(new Vec3(p.x(),p.y(),p.z()),level.getGameTime(),p.yDist()%2==1,p.zDist()-.0625f,p.xDist()==.03125f?1:p.xDist(),new Terrain());
@@ -220,7 +220,7 @@ public final class Thermal {
             bytes.putFloat(live.size()).putFloat(REDUCED?0:state.optionsRenderState.screenEffectScale)
                 .putFloat(live.size()>1?Math.min(SAMPLES,48):SAMPLES).putFloat(RenderSystem.getDevice().getDeviceInfo().isZZeroToOne()?1:2)
                 .putFloat(16f*mc.options.getEffectiveRenderDistance());
-            for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).altitude+128*live.get(i).terrain.scar:0);
+            for(int i=0;i<LIMIT;i++)bytes.putFloat(i<live.size()?live.get(i).altitude+2048*live.get(i).terrain.scar:0);
             // Fourth component is free. Scale the flash fill with sky darkness.
             bytes.putFloat(Math.clamp(mc.level.getSkyDarken()/11f,0f,1f));
             // Keep each cloud's turbulence stable when the camera or sort order changes.

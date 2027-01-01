@@ -16,7 +16,7 @@ import static ashfall.Ashfall.*;
 final class Scour {
     Point origin;
     int radius,chunk,column;
-    boolean changedChunk;
+    boolean changedChunk,airborne;
     Integer scorch; // Absent on old saves and shockwave scans.
     long born;
     transient List<ChunkPos> order;
@@ -115,6 +115,10 @@ final class Scour {
             while(column<256){
                 int x=c.getBlockX(column&15),z=c.getBlockZ(column>>4);
                 if(done==null||!done.get(column)){
+                    if(airborne){
+                        int top=w.getHeight(Heightmap.Types.WORLD_SURFACE,x,z)-1;
+                        if(origin.pos().distSqr(new BlockPos(x,top,z))>front*front)return false;
+                    }
                     int edits=strip(w,x,z);
                     if(edits<0){
                         source.addTicketWithRadius(Effects.LOAD,missing,0);

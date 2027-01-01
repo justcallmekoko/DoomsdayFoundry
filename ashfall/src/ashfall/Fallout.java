@@ -34,6 +34,7 @@ final class Fallout extends ArrayList<Zone> {
         revision=modCount;
         for(var zone:this){
             int r=zone.radius();
+            if(r==0)r=Pulse.RADIUS;
             int x=zone.at().x(),z=zone.at().z();
             for(int i=(x-r)>>9;i<=(x+r)>>9;i++)
                 for(int j=(z-r)>>9;j<=(z+r)>>9;j++)

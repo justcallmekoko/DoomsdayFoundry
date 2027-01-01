@@ -67,16 +67,20 @@ final class Effects {
         boolean ready=true;
         if(left<240)for(int i=0;i<f.targets().size();i++)
             ready&=ready(w,f.targets().get(i),time,f.charge(i).chunks());
-        if(left<=0)Model.finish(f);
+        var flight=f;
+        if(left<240&&ready)f=Airburst.resolve(w,f);
+        if(left<=0)Model.finish(flight);
         if(left<=0&&!ready)return false;
         if(left<=0){
             for(int i=0;i<f.targets().size();i++)new Blast(f.targets().get(i),f.load(i)).strike(w,f.charge(i));
             return true;
         }
-        if(left%20==0)for(var p:w.players())if(has(p,"receiver")){
+        if(left%20==0)for(var p:w.players())if(has(p,"receiver")&&!Pulse.jammed(p,time)){
             for(int i=0;i<f.targets().size();i++)if(f.targets().get(i).center().distanceTo(p.position())<f.charge(i).warning()){
                 var t=f.targets().get(i);
-                p.sendOverlayMessage(Component.literal("§c⚠ Impact • "+left/20+"s • "+t.pos().toShortString()));
+                int offset=f.offsets()==null?-1:f.offsets().get(i);
+                String target=offset<0?t.pos().toShortString():t.x()+", agl:"+offset+", "+t.z();
+                p.sendOverlayMessage(Component.literal("§c⚠ Impact • "+left/20+"s • "+target));
                 w.playSound(null,p.blockPosition(),SoundEvents.BELL_BLOCK,SoundSource.PLAYERS,.7f,1.6f);
                 break;
             }
@@ -89,7 +93,7 @@ final class Effects {
         int index=0;
         for(var t:f.targets()){
             var head=path(f,t,u);
-            Model.render(w,f,index++,head,path(f,t,u+.001).subtract(head));
+            Model.render(w,flight,index++,head,path(f,t,u+.001).subtract(head));
             if(w.players().stream().anyMatch(p->p.position().distanceToSqr(head)<240*240)){
                 var tail=path(f,t,u+.001).subtract(head).normalize().scale(-1);
                 particles(w,SMALL_FLAME,head.add(tail.scale(2.85)),7,.1,.02);
@@ -126,11 +130,12 @@ final class Effects {
     static void flash(ServerLevel w,Vec3 c,Charge charge,Burial burial){
         w.playSound(null,c.x,c.y,c.z,SoundEvents.GENERIC_EXPLODE,SoundSource.BLOCKS,8,.55f);
         fallback(w,EXPLOSION_EMITTER,c,4,1,0);
-        int ground=w.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+        int ground=w.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,
             BlockPos.containing(c).getX(),BlockPos.containing(c).getZ());
-        float altitude=(float)Math.clamp(Math.floor(c.y)-ground,0,64);
+        int height=Math.clamp((int)Math.floor(c.y)-ground,0,1000);
+        float altitude=new Airburst(height).cue(charge);
         if(burial!=null)altitude=64+burial.mode();
-        int scar=burial==null?charge.devastation():burial.scar(charge);
+        int scar=burial==null?new Airburst(height).scar(charge):burial.scar(charge);
         for(var p:w.players()){
             var v=c.subtract(p.getEyePosition());
             // Distant observers need only the cloud cue. No extra terrain load or flash rays.
@@ -251,7 +256,7 @@ final class Effects {
             if(local<0||local>=duration)continue;
             double u=Math.min(1,Math.min(local+1,duration-local)/(40*c.slow));
             double edge=Math.clamp((fraction-.1)/.9,0.,1.);
-            amount=Math.max(amount,u*u*(3-2*u)*(1-edge*edge*(3-2*edge)));
+            amount=Math.max(amount,(z.air()!=null&&z.air().mode(c)==2?.35:1)*u*u*(3-2*u)*(1-edge*edge*(3-2*edge)));
         }
         return (int)Math.ceil(36*amount);
     }
@@ -280,7 +285,7 @@ final class Effects {
                     p.getX(),p.getY()+12,p.getZ(),-.125f,flakes,.125f,0,0));
                 if(flakes>0&&w.canSeeSky(p.blockPosition().above()))w.sendParticles(p,WHITE_ASH,false,false,p.getX(),p.getY()+6,p.getZ(),flakes,6,3,6,.025);
             }
-            if(holdingCounter(p)){
+            if(holdingCounter(p)&&!Pulse.jammed(p,t)){
                 int count=clicks(r,p.getRandom());
                 if(count>0)
                     w.playSound(null,p.getX(),p.getEyeY(),p.getZ(),GEIGER.get(count-1),SoundSource.PLAYERS,.45f/(float)Math.pow(count,.23),1f);

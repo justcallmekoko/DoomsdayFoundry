@@ -32,7 +32,10 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         Vec3 center(){return Vec3.atCenterOf(pos());}
         double range(Point b){return Math.hypot((double)x-b.x,(double)z-b.z);}
     }
-    record Flight(Point start,List<Point> targets,long launch,int duration,List<Long> charges,boolean large){
+    record Flight(Point start,List<Point> targets,long launch,int duration,List<Long> charges,boolean large,List<Integer> offsets){
+        Flight(Point start,List<Point> targets,long launch,int duration,List<Long> charges,boolean large){
+            this(start,targets,launch,duration,charges,large,null);
+        }
         Flight(Point start,List<Point> targets,long launch,int duration,List<Long> charges){
             this(start,targets,launch,duration,charges,Charge.LARGE);
         }
@@ -40,16 +43,21 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         long load(int i){return charges==null?3:charges.get(i);}
         Flight(Point start,List<Point> targets,long launch,int duration){this(start,targets,launch,duration,null);}
     }
-    record Zone(Point at,long born,long crystals,double initial,boolean legacy,boolean large,Burial burial){
+    record Zone(Point at,long born,long crystals,double initial,boolean legacy,boolean large,Burial burial,Airburst air){
+        Zone(Point at,long born,long crystals,double initial,boolean legacy,boolean large,Burial burial){
+            this(at,born,crystals,initial,legacy,large,burial,null);
+        }
         Zone(Point at,long born,long crystals,double initial,boolean legacy,boolean large){
             this(at,born,crystals,initial,legacy,large,null);
         }
         int radius(){
+            if(air!=null)return air.fallout(charge());
             if(burial==null||burial.mode()==Burial.BREAK)return charge().fallout;
             return burial.mode()==Burial.SEALED?Math.min(burial.size()*3,burial.roof()-at.y()-1):burial.reach(charge());
         }
         Point plume(){return burial==null?at:burial.outlet();}
         int ashRange(Charge c){
+            if(air!=null)return air.ash(c);
             return burial==null||burial.mode()==Burial.BREAK?c.ashReach():burial.mode()==Burial.VENT?radius()*3:0;
         }
         Zone(Point at,long born,long crystals,double initial,boolean legacy){
@@ -65,7 +73,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         double dangerRadius(long now){
             return radius()*Math.max(0,1-Effects.TRACE/peak(now));
         }
-        int duration(Charge c){return legacy?(int)Math.ceil(900*c.slow):c.ashDuration();}
+        int duration(Charge c){return legacy?(int)Math.ceil(900*c.slow):c.ashDuration()/(air!=null&&air.mode(c)==2?4:1);}
     }
     static class State {
         Set<Long> deposits=new HashSet<>(),pads=new HashSet<>(),machines=new HashSet<>();
@@ -249,7 +257,20 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         String[] a=line.trim().toLowerCase(Locale.ROOT).split("\\s+");
         String id=a.length>1?a[1]:"";
         if(id.equals("u235")||id.equals("u-235"))id="crystal";
+        if(Set.of("launch","scan","status").contains(a[0])&&Pulse.jammed(p,w.getGameTime()))
+            return reply(p,"Electronics offline. Try again shortly.",false);
         switch(a[0]){
+            case "heights":{
+                try{
+                    long kg=Long.parseLong(id);
+                    if(kg>0&&a.length==2){
+                        var charge=Charge.of(kg);
+                        return reply(p,kg+" kg above surface • Low "+Airburst.offset("low",charge)
+                            +" • High "+Airburst.offset("high",charge)+" • Extreme "+Airburst.offset("extreme",charge)+" blocks",true);
+                    }
+                }catch(NumberFormatException ignored){}
+                return reply(p,"Use /df heights followed by whole kg.",false);
+            }
             case "recipe":
                 return Guide.recipe(p,id);
             case "craft":{
@@ -379,6 +400,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         if(!vault&&!state.pads.contains(q.asLong()))return reply(p,"Deploy a pad kit first.",false);
         boolean salvage=a[0].equals("salvage");
         String kind=salvage?"site":a.length>1?a[1]:"";
+        var offsets=new ArrayList<Integer>();
         var loads=new ArrayList<Long>();
         var item=selected(p,kind);
         boolean found=kind.equals("site");
@@ -392,15 +414,18 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
                 return reply(p,"Use one X Y Z triple, or three for MIRV. Check the eight-flight limit and pending terrain jobs.",false);
             try{
                 for(int i=2;i<a.length;i+=3){
-                    Point b=new Point(Integer.parseInt(a[i]),Integer.parseInt(a[i+1]),Integer.parseInt(a[i+2]));
                     long load=found?3:amount(item,targets.size());
+                    int agl=Airburst.offset(a[i+1],Charge.of(load));
+                    offsets.add(agl);
+                    Point b=new Point(Integer.parseInt(a[i]),agl<0?Integer.parseInt(a[i+1]):64+agl,Integer.parseInt(a[i+2]));
+                    var check=b.pos().atY(agl<0?b.y():64);
                     loads.add(load);
                     max=Math.max(max,origin.range(b));
-                    if(max>range||!w.isInWorldBounds(b.pos())||protectedAt(w,b.pos(),Charge.of(load).margin())||!w.getWorldBorder().isWithinBounds(b.pos())||!w.mayInteract(p,b.pos()))
+                    if(max>range||!w.isInWorldBounds(check)||protectedAt(w,b.pos(),Charge.of(load).margin())||!w.getWorldBorder().isWithinBounds(b.pos())||!w.mayInteract(p,check))
                         return reply(p,"Target outside range ("+range+"), world or allowed area.",false);
                     targets.add(b);
                 }
-            }catch(NumberFormatException e){return reply(p,"Use integer coordinates.",false);}
+            }catch(NumberFormatException e){return reply(p,"Use X Y Z. Y accepts an integer, agl:0 through agl:384, low, high or extreme.",false);}
         }
         if(found){
             for(int i=1;i<=4;i++)if(!w.mayInteract(p,q.above(i)))return reply(p,"Protected silo.",false);
@@ -410,7 +435,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         if(salvage){
             for(String part:List.of("frame","engine","guidance","crystal"))give(p,part);
         }else{
-            state.flights.add(new Flight(origin,targets,w.getGameTime(),300+(int)(max/6),loads));
+            state.flights.add(new Flight(origin,targets,w.getGameTime(),300+(int)(max/6),loads,Charge.LARGE,offsets.stream().allMatch(h->h<0)?null:offsets));
             Effects.ignite(w,q);
         }
         save();

@@ -75,12 +75,20 @@ final class Blast {
     }
     void strike(ServerLevel w,Charge y){
         var center=origin.center();
-        burial=Burial.detect(w,origin,y);
-        state.zones.add(new Zone(origin,w.getGameTime(),crystals,1,false,!y.compact,burial));
+        int h=origin.y()-Airburst.surface(w,origin);
+        Airburst air=h>0?new Airburst(h):null;
+        burial=air==null?Burial.detect(w,origin,y):null;
+        state.zones.add(new Zone(origin,w.getGameTime(),crystals,air!=null&&air.mode(y)==2?.25:1,false,!y.compact,burial,air));
         Wildlife.publish(state.zones);
         if(burial!=null){
             state.blasts.add(this);
             burial.start(w,origin,y,w.getGameTime());
+            return;
+        }
+        if(air!=null){
+            air.start(w,origin,y,w.getGameTime());
+            if(air.mode(y)!=3)state.blasts.add(this);
+            Effects.flash(w,center,y);
             return;
         }
         state.scars.add(Scour.terrain(origin,y,w.getGameTime()));
