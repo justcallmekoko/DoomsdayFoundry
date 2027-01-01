@@ -1,6 +1,6 @@
 package ashfall.mixin;
 
-import ashfall.Ashfall;
+import ashfall.Wildlife;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -17,6 +17,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class CropGrowth {
     @Inject(method="randomTick",at=@At("HEAD"),cancellable=true)
     private void checkGrowth(BlockState state, ServerLevel level, BlockPos pos, RandomSource random, CallbackInfo ci){
-        if(Ashfall.irradiated(level,pos))ci.cancel();
+        if(Wildlife.suppress(level,pos))ci.cancel();
     }
 }

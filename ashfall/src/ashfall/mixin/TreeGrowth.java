@@ -1,6 +1,6 @@
 package ashfall.mixin;
 
-import ashfall.Ashfall;
+import ashfall.Wildlife;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -17,6 +17,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class TreeGrowth {
     @Inject(method="growTree",at=@At("HEAD"),cancellable=true)
     private void checkGrowth(ServerLevel level, ChunkGenerator generator, BlockPos pos, BlockState state, RandomSource random, CallbackInfoReturnable<Boolean> ci){
-        if(Ashfall.irradiated(level,pos))ci.setReturnValue(false);
+        if(Wildlife.suppress(level,pos))ci.setReturnValue(false);
     }
 }

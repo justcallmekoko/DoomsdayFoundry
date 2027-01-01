@@ -1,6 +1,6 @@
 package ashfall.mixin;
 
-import ashfall.Ashfall;
+import ashfall.Wildlife;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -14,6 +14,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class Fertilizer {
     @Inject(method="growCrop",at=@At("HEAD"),cancellable=true)
     private static void checkGrowth(ItemStack stack, Level level, BlockPos pos, CallbackInfoReturnable<Boolean> ci){
-        if(Ashfall.irradiated(level,pos))ci.setReturnValue(false);
+        if(Wildlife.suppress(level,pos))ci.setReturnValue(false);
     }
 }

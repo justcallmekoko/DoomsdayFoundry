@@ -16,6 +16,8 @@ abstract class AshChunk {
         var old=ci.getReturnValue();
         if(((LevelChunk)(Object)this).getLevel() instanceof ServerLevel world)
             ashfall.Shelter.changed(world,pos,old,replacement);
+        if(old!=null&&old.is(Blocks.WATER)&&((LevelChunk)(Object)this).getLevel() instanceof ServerLevel w)
+            AshLayers.waterChanged(w,pos,replacement);
         if(old!=null&&old.is(Blocks.SNOW)&&!replacement.is(Blocks.SNOW)
             &&((LevelChunk)(Object)this).getLevel() instanceof ServerLevel w)AshLayers.removed(w,pos);
     }

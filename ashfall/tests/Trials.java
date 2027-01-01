@@ -104,6 +104,88 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(AshLayers.settle(w,base.getX(),base.getZ(),now,24),"ash ready to save");
         check(!AshLayers.settle(w,120000,90000)&&w.getChunkSource().getChunkNow(7500,5625)==null,"ash cannot load distant terrain");
     }
+    void testAshEcology(){
+        var saved=state.zones;
+        long now=w.getGameTime();
+        var q=ashBase.north(9).above();
+        var pool=q.east(5);
+        var cow=EntityTypes.COW.create(w,EntitySpawnReason.COMMAND);
+        var v=new Point(q).center();
+        cow.snapTo(v,0,0);
+        cow.tickCount=Math.floorMod(-cow.getId(),20);
+        try{
+            state.zones=new Fallout();
+            state.zones.add(new Zone(new Point(q.west(400)),now-500,3));
+            block(q.below(),Blocks.STONE);
+            block(pool.below(),Blocks.STONE);
+            block(pool,Blocks.WATER);
+            block(pool.above(2),Blocks.GLASS);
+            block(q.above(2),Blocks.GLASS);
+            float hp=cow.getHealth();
+            Wildlife.tick(cow);
+            check(cow.getHealth()==hp&&!Wildlife.suppress(w,q),"roof protects livestock and plants from falling ash");
+            check(AshLayers.water(w,pool,now)==0,"covered water stays clean");
+            block(pool.above(2),Blocks.AIR);
+            block(q.above(2),Blocks.AIR);
+            check(Effects.field(v,now)==0&&Wildlife.blocked(EntityTypes.COW,w,EntitySpawnReason.NATURAL,q),
+                "ash closes habitat outside primary field");
+            check(Wildlife.suppress(w,q),"dense ash stops growth");
+            var wheat=q.west(2);
+            block(wheat.below(),Blocks.FARMLAND);
+            block(wheat,Blocks.WHEAT);
+            check(!BoneMealItem.growCrop(new ItemStack(Items.BONE_MEAL),w,wheat),"ash blocks fertilizing wheat");
+            block(wheat.above(2),Blocks.GLASS);
+            check(BoneMealItem.growCrop(new ItemStack(Items.BONE_MEAL),w,wheat),"protected wheat grows in ash storm");
+            block(wheat.above(2),Blocks.AIR);
+            Wildlife.tick(cow);
+            check(cow.getHealth()<hp&&!Wildlife.tainted(cow,now),"ash hurts animals before meat threshold");
+            Wildlife.tick(cow);
+            cow.snapTo(v.add(0,0,500),0,0);
+            check(Wildlife.tainted(cow,now)&&!Wildlife.tainted(cow,now+24000),"animal carries dose away and recovers");
+            cow.snapTo(v,0,0);
+            AshLayers.rainOnWater(w,pool.getX(),pool.getZ(),now);
+            check(AshLayers.waterSample(pool)!=0,"ash sweep records exposed water");
+            state.zones.clear();
+            var beef=cow.spawnAtLocation(w,new ItemStack(Items.BEEF,2));
+            check(id(beef.getItem()).equals("tainted")&&beef.getItem().getCount()==2,"tainted meat after ash clears");
+            beef.discard();
+            double wet=AshLayers.water(w,pool,now);
+            check(wet>Effects.TRACE&&AshLayers.water(w,pool,now+24000)==wet/2,"water activity persists and halves");
+            check(irradiated(w,pool)&&!irradiated(w,q),"contaminated water is local");
+            block(pool,Blocks.AIR);
+            block(pool,Blocks.WATER);
+            check(AshLayers.water(w,pool,now)==0,"fresh water after replacement");
+            check(AshLayers.settle(w,q.getX(),q.getZ(),now,36),"ecology deposit");
+            check(Wildlife.suppress(w,q)&&Wildlife.blocked(EntityTypes.COW,w,EntitySpawnReason.NATURAL,q),"ground ash affects crops and spawning");
+            cow.damageCooldownTime=0;
+            hp=cow.getHealth();
+            Wildlife.tick(cow);
+            check(cow.getHealth()<hp,"ground ash damages livestock");
+            check(AshLayers.deposits(w,v.add(-2,0,0),now)>Effects.TRACE,"nearby deposit crosses packed row");
+            block(q,Blocks.AIR);
+            check(AshLayers.settle(w,q.getX(),q.getZ(),now-36000,36),"aged ash deposit");
+            int paused=0;
+            for(int i=0;i<128;i++)if(Wildlife.suppressAt(w,q,now+i))paused++;
+            check(paused>0&&paused<128,"light ash slows growth");
+            block(q,Blocks.AIR);
+            check(!Wildlife.suppress(w,q)&&!Wildlife.blocked(EntityTypes.COW,w,EntitySpawnReason.NATURAL,q),"cleanup reopens habitat");
+            AshLayers.wet(pool,now,24);
+            block(pool.below(),Blocks.WATER);
+            check(AshLayers.water(w,pool.below(),now)==AshLayers.water(w,pool,now),"submerged water reads exposed column");
+            block(pool.below(),Blocks.GLASS);
+            block(pool.below(2),Blocks.WATER);
+            check(AshLayers.water(w,pool.below(2),now)==0,"sealed lower source isolated");
+            block(pool.below(2),Blocks.AIR);
+            check(state.animalDose.containsKey(cow.getUUID()),"animal history present");
+            cow.discard();
+            check(!state.animalDose.containsKey(cow.getUUID()),"discard removes animal dose");
+            state.animalDose.put(new java.util.UUID(0,38),new Wildlife.Dose(2,now));
+        }finally{
+            state.zones=saved;
+            state.animalDose.remove(cow.getUUID());
+            cow.discard();
+        }
+    }
     void testWildlife(){
         var saved=state.zones;
         state.zones=new Fallout();
@@ -1089,6 +1171,8 @@ public class Trials implements ModInitializer,CarpetExtension {
             check(!state.deposits.isEmpty()&&state.pads.size()==1&&state.machines.size()==1,"world hardware and mined record");
             check(state.dose.containsKey(pilot)&&state.zones.size()==1,"dose and zone restored");
             check(state.batches.size()==1,"batch restored");
+            check(AshLayers.waterSample(ashBase.north(9).above().east(5))!=0
+                &&state.animalDose.get(new java.util.UUID(0,38)).value()==2,"water and animal contamination restored");
             check((state.ashActivity.getOrDefault(ashBase.above().asLong(),0L)&63)==24,"ash activity restored");
             check(AshLayers.contains(w,ashBase.above())&&w.getBlockState(ashBase.above()).is(Blocks.SNOW)
                 &&AshLayers.contains(w,ashBase.east().above(6)),"ash depth and markers restored");
@@ -1392,6 +1476,7 @@ public class Trials implements ModInitializer,CarpetExtension {
             check(r>Effects.field(c.add(d+1,0,0),w.getGameTime())&&r>Effects.field(c.add(d,0,0),w.getGameTime()+500),"gradient "+d);
         }
         testAsh();
+        testAshEcology();
         testDecay();
         testWildlife();
         var original=state.zones;

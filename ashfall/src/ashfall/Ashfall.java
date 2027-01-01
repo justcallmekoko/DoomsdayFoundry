@@ -84,6 +84,8 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         Map<Long,Map<Integer,Integer>> ash=new HashMap<>();
         // Per deposited layer, keep the game tick and six bits of plume density.
         Map<Long,Long> ashActivity=new HashMap<>();
+        Map<Long,long[]> waterActivity=new HashMap<>();
+        Map<UUID,Wildlife.Dose> animalDose=new HashMap<>();
         Map<UUID,Double> dose=new HashMap<>();
         List<Scour> scars=new ArrayList<>();
         List<Shockwave> waves=new ArrayList<>();
@@ -223,11 +225,11 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
     }
     public static boolean irradiated(Level level,BlockPos q){
         return level instanceof ServerLevel w && w.dimension()==Level.OVERWORLD &&
-            state!=null && !state.zones.isEmpty() && Shelter.hazard(w,Vec3.atCenterOf(q),w.getGameTime())>0;
+            state!=null && AshLayers.local(w,Vec3.atCenterOf(q),w.getGameTime())>Effects.TRACE;
     }
     public static void taint(ServerLevel w,Entity e,net.minecraft.world.entity.item.ItemEntity drop){
         if(drop!=null&&state!=null&&w.dimension()==Level.OVERWORLD&&Effects.meat.contains(drop.getItem().getItem())
-                &&Shelter.hazard(w,e.position(),w.getGameTime())>0){
+                &&(Shelter.hazard(w,e.position(),w.getGameTime())>0||Wildlife.tainted(e,w.getGameTime()))){
             drop.setItem(make("tainted").copyWithCount(drop.getItem().getCount()));
         }
     }
@@ -246,6 +248,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         BlockPos best=null;
         for(var q:BlockPos.betweenClosed(a.offset(-4,-3,-4),a.offset(4,3,4))){
             if(w.getBlockState(q).getBlock()==b && w.mayInteract(p,q)
+                &&(b!=WATER||AshLayers.source(w.getBlockState(q)))
                 &&(b!=BLAST_FURNACE||state.machines.contains(q.asLong()))
                 &&(b!=LODESTONE||Sites.pad(w,q))
                 &&(best==null||q.distSqr(a)<best.distSqr(a)))best=q.immutable();
@@ -325,7 +328,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
                 if(id.equals("water")){
                     if(!has(p,"counter"))return reply(p,"Carry a counter.",false);
                     var water=near(p,WATER);
-                    return reply(p,water==null?"No water nearby.":"Dose rate at water • "+Sickness.rate(Shelter.reading(w,Vec3.atCenterOf(water),w.getGameTime())),water!=null);
+                    return reply(p,water==null?"No water nearby.":"Dose rate at water • "+Sickness.rate(AshLayers.local(w,Vec3.atCenterOf(water),w.getGameTime())),water!=null);
                 }
                 return scan(p,id);
             case "salvage":case "launch":return launch(p,a);

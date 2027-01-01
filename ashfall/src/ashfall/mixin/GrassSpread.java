@@ -1,6 +1,6 @@
 package ashfall.mixin;
 
-import ashfall.Ashfall;
+import ashfall.Wildlife;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
@@ -15,6 +15,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class GrassSpread {
     @Inject(method="canPropagate",at=@At("HEAD"),cancellable=true)
     private static void checkGrowth(BlockState state, LevelReader world, BlockPos pos, CallbackInfoReturnable<Boolean> ci){
-        if(world instanceof Level level && Ashfall.irradiated(level,pos))ci.setReturnValue(false);
+        if(world instanceof Level level && Wildlife.suppress(level,pos))ci.setReturnValue(false);
     }
 }

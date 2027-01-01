@@ -237,8 +237,11 @@ final class Effects {
     // The FX shader rises on t = age / (20 * slow). Wait for a developed cap,
     // then ease in over two cloud seconds. Each zone keeps its own clock.
     static int ashCount(Vec3 pos,long tick){
+        return ashCount(pos,tick,state.zones.weather(tick));
+    }
+    static int ashCount(Vec3 pos,long tick,List<Zone> storms){
         double amount=0;
-        for(var z:state.zones.weather(tick)){
+        for(var z:storms){
             Charge c=z.charge();
             long age=tick-z.born()-(long)Math.ceil(140*c.slow);
             int duration=z.duration(c);
@@ -290,13 +293,14 @@ final class Effects {
             }
             if(!meter&&t%20!=0)continue;
             double field=Shelter.reading(w,p.position(),t);
-            double r=field+AshLayers.exposure(w,p.position(),t,flakes);
+            double wet=p.isInWater()?AshLayers.water(w,p.blockPosition(),t):0;
+            double r=field+AshLayers.exposure(w,p.position(),t,flakes)+wet;
             if(meter){
                 int count=clicks(r,p.getRandom());
                 if(count>0)
                     w.playSound(null,p.getX(),p.getEyeY(),p.getZ(),GEIGER.get(count-1),SoundSource.PLAYERS,.45f/(float)Math.pow(count,.23),1f);
                 if(t%20==5){
-                    String water=field>TRACE&&p.isInWater()?" §cWater contaminated":"";
+                    String water=field+wet>TRACE&&p.isInWater()?" §cWater contaminated":"";
                     p.sendOverlayMessage(Component.literal("§a☢ Local "+Sickness.rate(r)+"   §e"+Sickness.reading(p)+water));
                 }
             }
