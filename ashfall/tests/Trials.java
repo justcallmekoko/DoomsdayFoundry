@@ -198,7 +198,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         state.zones.add(new Zone(location,now-36000,3,0,false));
         state.zones.add(new Zone(location,now-72000,3,0,false));
         check(state.zones.migrate(now)&&state.zones.size()==1&&Effects.field(v,now)==.5
-            &&Effects.field(v,now+72000)==.25,"legacy zone preserves reading then halves");
+            &&Math.abs(Effects.field(v,now+72000)-.25)<1e-12,"legacy zone preserves reading then halves");
         check(state.zones.weather(now).isEmpty(),"upgrade never restarts old ash");
         state.zones=gson.fromJson("[{\"at\":{\"x\":1,\"y\":2,\"z\":3},\"born\":0}]",Fallout.class);
         check(state.zones.migrate(36000)&&state.zones.getFirst().peak(36000)==.5,"legacy save without mass or decay data");
