@@ -68,7 +68,7 @@ carriers=dict(vein='deepslate_emerald_ore',uranium='deepslate_emerald_ore',cryst
     pants='leather_leggings',boots='leather_boots',centrifuge='blast_furnace',pad='lodestone',
     engine='fire_charge',guidance='ender_eye',frame='iron_bars',warhead='nether_star',
     rocket='firework_rocket',missile='firework_rocket',icbm='end_rod',mirv='trident',
-    deck='polished_blackstone',nozzle='reinforced_deepslate',body='quartz_block',
+    computer='redstone_block',deck='polished_blackstone',nozzle='reinforced_deepslate',body='quartz_block',
     collar='iron_block',nose='redstone_block')
 
 

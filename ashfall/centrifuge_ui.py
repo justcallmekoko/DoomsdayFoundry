@@ -81,7 +81,51 @@ def panel(write,png,roots,model):
     write('assets/ashfall/font/centrifuge.json',dict(providers=[
         dict(type='space',advances={chr(0xe000):-5}),
         dict(type='bitmap',file='ashfall:font/centrifuge.png',ascent=10,height=88,chars=[chr(0xe001)])]))
-    write('assets/ashfall/lang/en_us.json',{'ashfall.menu.centrifuge':'%s'})
+    write('assets/ashfall/lang/en_us.json',{'ashfall.menu.centrifuge':'%s','ashfall.menu.loader':'%s','ashfall.map.tile':'%s'})
+    # Nine separately tinted subpixels per clickable map cell. Each bitmap's
+    # advance is its rightmost opaque column + one, so rewind before the next.
+    dots=[['.']*81 for _ in range(9)]
+    for n in range(9):
+        for y in range(3):
+            for x in range(3):dots[n//3*3+y][n*9+n%3*3+x]='f'
+    write('assets/ashfall/textures/font/map.png',png(dots,colors))
+    write('assets/ashfall/font/map.json',dict(providers=[
+        dict(type='space',advances={chr(0xe020+i):-v for i,v in enumerate([4,7,10,1])}),
+        dict(type='bitmap',file='ashfall:font/map.png',ascent=8,height=9,chars=[''.join(chr(0xe010+i) for i in range(9))])]))
+    canvas=[['b']*170 for _ in range(70)]
+    rect(3,3,170,14,'a')
+    for x in range(6,170):
+        if abs(x-88)>35:
+            for y in range(6,14):
+                if (x+y)%10<5:rect(x,y,1,1,'g')
+    text(88,6,'LAUNCHER','f')
+    text(36,32,'INSERT','f')
+    text(36,43,'MISSILE','g')
+    text(139,32,'ONE','f')
+    text(139,43,'ROCKET','g')
+    for i in range(7):
+        rect(62+i,37+i,2,14-2*i,'g')
+        rect(112-i,37+i,2,14-2*i,'g')
+    rect(72,28,32,32,'a')
+    rect(75,31,26,26,'g')
+    rect(77,33,22,22,'a')
+    rect(80,36,16,16,'.')
+    rect(6,67,164,2,'c')
+    write('assets/ashfall/textures/font/loader.png',png(canvas,colors))
+    write('assets/ashfall/font/loader.json',dict(providers=[
+        dict(type='space',advances={chr(0xe000):-5}),
+        dict(type='bitmap',file='ashfall:font/loader.png',ascent=10,height=70,chars=[chr(0xe001)])]))
+    canvas=[['a']*16 for _ in range(16)]
+    rect(4,4,14,14,'c')
+    rect(5,5,12,9,'l')
+    rect(6,6,10,7,'j')
+    rect(10,6,1,7,'o')
+    rect(6,9,10,1,'o')
+    rect(12,7,2,2,'g')
+    for x in (6,8,10,12,15):rect(x,15,1,2,'g' if x==15 else 'e')
+    write('assets/ashfall/textures/block/computer.png',png(canvas,colors))
+    write('assets/ashfall/models/block/computer.json',dict(parent='minecraft:block/cube_all',
+        textures={'all':'ashfall:block/computer'}))
     # The vanilla glass carriers keep a usable fallback without a resource pack.
     def sprite(key,carrier,pixels):
         path='item/ui/'+key
