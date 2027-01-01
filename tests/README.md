@@ -192,6 +192,6 @@ The Survival fixture places the observer 400 blocks downwind of a 96-block field
 
 ### Wiki recipe screenshots
 
-After the client build, run `python ashfall/client/playtest.py` with `ASH_SCENE=recipes`. The disposable server sends a vanilla crafting screen with the costs and result from each workshop recipe. Slot positions are illustrative. The centrifuge has its own label.
+After the client build, run `python ashfall/client/playtest.py` with `ASH_SCENE=recipes`. The disposable server supplies ingredients in Survival. A capture-only client clicks them into a real table, takes each output and waits for server confirmation. The counter uses shift-click. Set `ASH_PACK=0` to test without the pack. The centrifuge batch is tested separately on the server.
 
 Run `python ashfall/client/recipe_panels.py <capture-directory>` on the printed directory. Review the PNGs in `panels` for overlays and correct stack counts before copying them to the wiki root. Keep the test at 1280 × 720 and GUI scale 3.

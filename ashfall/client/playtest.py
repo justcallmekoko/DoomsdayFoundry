@@ -23,7 +23,7 @@ if recipes:flags.append('-Dfx.recipes=true')
 catalog=scene=='catalog' or workshop or recipes
 gallery=scene=='gallery' or catalog
 burial=scene=="burial"
-packed=recipes or burial or sickness or workshop or (gallery and os.getenv('ASH_PACK')=='1')
+packed=(recipes and os.getenv("ASH_PACK","1")=="1") or burial or sickness or workshop or (gallery and os.getenv('ASH_PACK')=='1')
 telephoto=scene=='telephoto'
 control=scene=='shadow_control'
 outside=scene=='outside' or telephoto or control
@@ -150,13 +150,17 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 call=b'float sunPass=flashShadow(pos+normal*.19,dir);'
                 assert data.count(call)==1
                 data=data.replace(call,b'float sunPass=1.;')
+            if recipes and f=='fabric.mod.json':
+                data=json.dumps(dict(schemaVersion=1,id='gridcapture',name='Grid capture',version='1.0.0',
+                    environment='client',mixins=['ashfallfx.mixins.json'])).encode()
             if f=='ashfallfx.mixins.json':
                 cfg=json.loads(data)
                 if gallery:cfg['client']=['Capture','Hidden']
                 else:cfg['client']+=['Capture','Hidden','AshTiming']
                 data=json.dumps(cfg).encode()
             z.writestr(f,data)
-        for p in classes.rglob('*.class'):z.write(p,p.relative_to(classes))
+        for p in classes.rglob('*.class'):
+            if not recipes or p.stem in ('Capture','Hidden'):z.write(p,p.relative_to(classes))
     with (report/'server.log').open('w') as log,(report/'client.log').open('w') as clog:
         server=subprocess.Popen([jdk/'java','-Xmx14G' if scene=='scale' and charge>=64 else '-Xmx8G','-Dashfall.compact='+os.getenv('ASH_COMPACT','false' if scene in ('single','ash','low') else 'true'),'-jar','launcher.jar','nogui'],cwd=lab,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT,text=True)
         game=None
@@ -210,9 +214,9 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             elif recipes:
                 import re
                 keys=re.findall(r'recipe\("(\w+)"',(here.parent/'src/ashfall/Workshop.java').read_text(encoding='utf-8'))
+                keys.remove("crystal")
                 assert len(keys)==len(set(keys)) and keys
-                # Let the offline server chat notice clear the result slot.
-                time.sleep(23)
+                time.sleep(4)
                 for i,key in enumerate(keys):
                     (lab/f'recipe-{i}').touch()
                     for _ in range(200):
@@ -220,6 +224,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                         if game.poll()!=None:raise RuntimeError('Recipe capture exited')
                         time.sleep(.1)
                     else:raise RuntimeError('Missing recipe '+key)
+                    waitfor('RECIPE '+key+' {',10)
                 time.sleep(.5)
                 (client/'finish.now').touch()
                 assert game.wait(timeout=25)==0

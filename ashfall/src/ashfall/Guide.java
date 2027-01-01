@@ -37,10 +37,25 @@ final class Guide {
     static int recipe(ServerPlayer p,String id){
         if(recipes.containsKey(id)){
             p.sendSystemMessage(Component.literal("§6"+describe(id)).append(action(id.equals("crystal")?"Spin / collect":"Craft","craft "+commandId(id),true)));
-            if(id.equals("purifier"))p.sendSystemMessage(Component.literal("Hold an untreated bucket and carry the purifier and one charcoal. Use /df purify."));
+            if(Table.armor.containsKey(id)){
+                var slots=Table.pattern(id);
+                for(int row=0;row<3;row++){
+                    var line=Component.literal("§7");
+                    for(int col=0;col<3;col++){
+                        var stack=slots.get(3*row+col);
+                        if(col>0)line.append("  |  ");
+                        if(stack.isEmpty())line.append("—");
+                        else line.append(stack.getCount()+" × ").append(stack.getHoverName());
+                    }
+                    p.sendSystemMessage(line);
+                }
+            }
+            if(id.equals("purifier"))p.sendSystemMessage(Component.literal("Combine the purifier, an untreated bucket and one charcoal at a table. The purifier stays in the grid."));
+            if(id.equals("warhead"))p.sendSystemMessage(Component.literal("All canisters in the grid go into one warhead. Add more by combining it with canisters."));
             if(id.equals("counter"))p.sendSystemMessage(Component.literal("Hold in either hand for local dose rate and personal dose. Units scale automatically."));
             if(id.equals("antirad"))p.sendSystemMessage(Component.literal("Removes up to 3 Sv. Wait 5 seconds between drinks. At 3.5 Sv or more, keep treating until below 3.5 Sv to resume healing."));
-            p.sendSystemMessage(Component.literal(id.equals("crystal")?"§7Use a deployed centrifuge. One minute per batch.":"§7Use near a crafting table.").append(action("Back","recipe",false)));
+            p.sendSystemMessage(Component.literal(id.equals("crystal")?"§7Right-click the centrifuge to start. Collect after one minute.":
+                Table.armor.containsKey(id)?"§7Match these rows at a crafting table.":"§7Place the stacks anywhere in a crafting table.").append(action("Back","recipe",false)));
         }else{
             p.sendSystemMessage(Component.literal("§6Select a recipe to view its cost"));
             var row=Component.empty();

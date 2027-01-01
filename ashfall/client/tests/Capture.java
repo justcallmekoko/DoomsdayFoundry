@@ -22,14 +22,37 @@ abstract class Capture {
     @Unique private void recipeFrame(){
         var mc=Minecraft.getInstance();
         if(new java.io.File(mc.gameDirectory,"finish.now").exists()){mc.stop();return;}
-        if(mc.player==null||mc.player.containerMenu.containerId!=82||mc.gui.screen()==null)return;
+        if(mc.player==null||!(mc.player.containerMenu instanceof net.minecraft.world.inventory.CraftingMenu menu)
+            ||mc.gui.screen()==null||mc.gameMode==null)return;
+        mc.gui.toastManager().clear();
+        long tick=mc.level.getGameTime();
+        if(tick<start)return;
+        var pick=net.minecraft.world.inventory.ContainerInput.PICKUP;
+        if(!menu.getSlot(19).hasItem()&&menu.getCarried().isEmpty()){
+            for(int i=0;i<9;i++)if(menu.getSlot(i+10).hasItem()){
+                start=tick+3;
+                mc.gameMode.handleContainerInput(menu.containerId,i+10,0,pick,mc.player);
+                mc.gameMode.handleContainerInput(menu.containerId,i+1,0,pick,mc.player);
+                return;
+            }
+        }
         var stack=mc.player.containerMenu.getSlot(0).getItem();
         var tag=stack.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
         if(tag==null)return;
         String id=tag.copyTag().getStringOr("ashfall","");
         if(!recipeId.equals(id)){recipeId=id;captures=0;}
-        if(!id.isEmpty()&&++captures==12)
+        if(id.isEmpty())return;
+        if(++captures==12)
             Screenshot.grab(mc.gameDirectory,"recipe-"+id+".png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+        if(captures==18){
+            start=tick+3;
+            if(id.equals("counter")){
+                mc.gameMode.handleContainerInput(menu.containerId,0,0,net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,mc.player);
+            }else{
+                mc.gameMode.handleContainerInput(menu.containerId,0,0,pick,mc.player);
+                mc.gameMode.handleContainerInput(menu.containerId,19,0,pick,mc.player);
+            }
+        }
     }
     @Unique private void recordFrame(){
         var mc=Minecraft.getInstance();

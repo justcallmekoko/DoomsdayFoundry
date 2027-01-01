@@ -542,30 +542,53 @@ public class Survey implements ModInitializer,CarpetExtension {
             System.out.println("BURIAL cleared "+w.getGameTime());
         }
     }
-    // Documentation only. Show the actual inventory costs in a vanilla menu
-    // on the disposable client, without registering shaped crafting recipes.
+    // The client moves these stacks from its inventory via ordinary clicks.
     int recipePage;
+    boolean waitingForCraft;
     void recipes(ServerPlayer player){
         var entries=new ArrayList<>(Workshop.recipes.entrySet());
+        entries.removeIf(e->e.getKey().equals("crystal"));
         if(recipePage>=entries.size()||!Files.exists(Path.of("recipe-"+recipePage)))return;
         var recipe=entries.get(recipePage);
-        var slots=new ArrayList<>(Collections.nCopies(46,ItemStack.EMPTY));
-        slots.set(0,Workshop.make(recipe.getKey()));
-        int[] cells=switch(recipe.getValue().size()){
-            case 2->new int[]{4,6};
-            case 3->new int[]{4,5,6};
-            case 4->new int[]{1,2,4,5};
-            default->throw new AssertionError(recipe);
-        };
-        int i=0;
-        for(var part:recipe.getValue().entrySet()){
-            var stack=part.getKey() instanceof String key?Workshop.make(key):new ItemStack((net.minecraft.world.item.Item)part.getKey());
-            slots.set(cells[i++],stack.copyWithCount(part.getValue()));
+        var key=recipe.getKey();
+        if(waitingForCraft){
+            var menu=(net.minecraft.world.inventory.CraftingMenu)player.containerMenu;
+            if(key.equals("counter")){
+                if(!Workshop.has(player,key))return;
+            }else if(!Workshop.id(menu.getSlot(19).getItem()).equals(key))return;
+            if(menu.getInputGridSlots().stream().anyMatch(slot->slot.hasItem())||!menu.getCarried().isEmpty())
+                throw new AssertionError("Unspent ingredients "+key);
+            System.out.println("RECIPE "+key+" "+recipe.getValue());
+            recipePage++;
+            waitingForCraft=false;
+            return;
         }
-        player.connection.send(new net.minecraft.network.protocol.game.ClientboundOpenScreenPacket(
-            82,net.minecraft.world.inventory.MenuType.CRAFTING,recipe.getKey().equals("crystal")?net.minecraft.network.chat.Component.literal("Centrifuge"):net.minecraft.network.chat.Component.translatable("container.crafting")));
-        player.connection.send(new net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket(82,++recipePage,slots,ItemStack.EMPTY));
-        System.out.println("RECIPE "+recipe.getKey()+" "+recipe.getValue());
+        var w=player.level();
+        if(recipePage==0){
+            player.setGameMode(GameType.SURVIVAL);
+            var bench=player.blockPosition().west();
+            w.setBlockAndUpdate(bench,CRAFTING_TABLE.defaultBlockState());
+            player.openMenu(w.getBlockState(bench).getMenuProvider(w,bench));
+        }
+        player.getInventory().clearContent();
+        var slots=new ArrayList<>(Collections.nCopies(9,ItemStack.EMPTY));
+        if(Table.armor.containsKey(key))slots=new ArrayList<>(Table.pattern(key));
+        else{
+            int[] cells=switch(recipe.getValue().size()){
+                case 2->new int[]{3,5};
+                case 3->new int[]{3,4,5};
+                case 4->new int[]{0,1,3,4};
+                default->throw new AssertionError(recipe);
+            };
+            int i=0;
+            for(var part:recipe.getValue().entrySet()){
+                var stack=part.getKey() instanceof String tag?Workshop.make(tag):new ItemStack((net.minecraft.world.item.Item)part.getKey());
+                slots.set(cells[i++],stack.copyWithCount(part.getValue()));
+            }
+        }
+        for(int i=0;i<9;i++)player.getInventory().setItem(i+9,slots.get(i));
+        player.containerMenu.broadcastFullState();
+        waitingForCraft=true;
     }
     public void onTick(MinecraftServer s){
         var w=s.overworld();

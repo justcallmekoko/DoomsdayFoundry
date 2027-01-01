@@ -104,6 +104,137 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(AshLayers.settle(w,base.getX(),base.getZ(),now,24),"ash ready to save");
         check(!AshLayers.settle(w,120000,90000)&&w.getChunkSource().getChunkNow(7500,5625)==null,"ash cannot load distant terrain");
     }
+    void testTable(){
+        var inv=p.getInventory();
+        inv.clearContent();
+        var bench=home.west();
+        p.openMenu(w.getBlockState(bench).getMenuProvider(w,bench));
+        var menu=(net.minecraft.world.inventory.CraftingMenu)p.containerMenu;
+        var grid=menu.getInputGridSlots();
+        var out=menu.getResultSlot();
+        var pick=net.minecraft.world.inventory.ContainerInput.PICKUP;
+        for(var recipe:recipes.entrySet()){
+            int i=0;
+            String key=recipe.getKey();
+            if(Table.armor.containsKey(key)){
+                var totals=new HashMap<Object,Integer>();
+                for(var stack:Table.pattern(key)){
+                    if(!stack.isEmpty())totals.merge(stack.getItem(),stack.getCount(),Integer::sum);
+                    grid.get(i++).set(stack);
+                }
+                check(totals.equals(recipe.getValue()),"armor totals "+key);
+            }else for(var entry:recipe.getValue().entrySet()){
+                var stack=entry.getKey() instanceof String tag?make(tag):new ItemStack((Item)entry.getKey());
+                grid.get(i++).set(stack.copyWithCount(entry.getValue()));
+            }
+            if(key.equals("crystal")){
+                check(!out.hasItem(),"no instant centrifuge bypass");
+                for(var slot:grid)slot.set(ItemStack.EMPTY);
+                continue;
+            }
+            check(id(out.getItem()).equals(key),"table preview "+key);
+            menu.clicked(0,0,pick,p);
+            check(id(menu.getCarried()).equals(key)&&grid.stream().noneMatch(slot->slot.hasItem())&&!out.hasItem(),"table take "+key);
+            menu.setCarried(ItemStack.EMPTY);
+        }
+        grid.get(0).set(new ItemStack(Items.OAK_LOG));
+        check(out.getItem().is(Items.OAK_PLANKS),"vanilla recipe preview");
+        menu.clicked(0,0,pick,p);
+        check(menu.getCarried().getCount()==4&&!grid.getFirst().hasItem(),"vanilla crafting intact");
+        menu.setCarried(ItemStack.EMPTY);
+        grid.get(4).set(new ItemStack(Items.IRON_INGOT,3));
+        grid.get(2).set(new ItemStack(Items.REDSTONE,9));
+        grid.get(8).set(new ItemStack(Items.QUARTZ,5));
+        check(!out.hasItem(),"short stack blocks craft");
+        grid.get(1).set(new ItemStack(Items.IRON_INGOT,6));
+        grid.get(3).set(new ItemStack(Items.DIRT));
+        check(!out.hasItem(),"extra ingredient invalidates preview");
+        grid.get(3).set(ItemStack.EMPTY);
+        check(id(out.getItem()).equals("counter"),"split stack preview");
+        menu.clicked(0,0,net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,p);
+        check(selected(p,"counter").getCount()==2&&grid.get(4).getItem().getCount()==1
+            &&grid.get(2).getItem().getCount()==1&&grid.get(8).getItem().getCount()==1&&!out.hasItem(),"shift click repeats and preserves surplus");
+        for(var slot:grid)slot.set(ItemStack.EMPTY);
+        var first=make("icbm");
+        stamp(first,List.of(10L));
+        var a=make("warhead");
+        var b=make("warhead");
+        stamp(a,List.of(2L));
+        stamp(b,List.of(9L));
+        grid.get(1).set(a);
+        grid.get(3).set(b);
+        grid.get(5).set(first);
+        grid.get(6).set(make("guidance").copyWithCount(2));
+        grid.get(7).set(new ItemStack(Items.NETHERITE_INGOT));
+        menu.clicked(0,0,pick,p);
+        var multi=menu.getCarried();
+        check(id(multi).equals("mirv")&&amount(multi,0)==10&&amount(multi,1)==2&&amount(multi,2)==9,"grid preserves load order");
+        menu.setCarried(ItemStack.EMPTY);
+        grid.get(0).set(make("crystal").copyWithCount(64));
+        grid.get(1).set(make("crystal").copyWithCount(3));
+        grid.get(2).set(new ItemStack(Items.OBSIDIAN,16));
+        grid.get(3).set(new ItemStack(Items.NETHER_STAR));
+        menu.clicked(0,0,pick,p);
+        check(amount(menu.getCarried(),0)==67,"all grid canisters used");
+        grid.get(0).set(menu.getCarried());
+        menu.setCarried(ItemStack.EMPTY);
+        grid.get(1).set(make("crystal").copyWithCount(5));
+        menu.clicked(0,0,pick,p);
+        check(amount(menu.getCarried(),0)==72,"loose load addition");
+        menu.setCarried(ItemStack.EMPTY);
+        var bucket=new ItemStack(Items.WATER_BUCKET);
+        net.minecraft.world.item.component.CustomData.update(DataComponents.CUSTOM_DATA,bucket,t->t.putLong("df_water",1234L));
+        grid.get(0).set(bucket);
+        grid.get(2).set(make("purifier"));
+        grid.get(4).set(new ItemStack(Items.CHARCOAL,2));
+        menu.clicked(0,0,pick,p);
+        check(menu.getCarried().is(Items.WATER_BUCKET)&&!Water.untreated(menu.getCarried())
+            &&grid.get(2).hasItem()&&grid.get(4).getItem().getCount()==1,"table filter keeps tool");
+        menu.setCarried(ItemStack.EMPTY);
+        p.closeContainer();
+        check(has(p,"purifier"),"close returns purifier");
+        check(run(p,"recipe coat")==1,"table armor pattern guide");
+        inv.clearContent();
+        var floor=home.east(2).below();
+        var machine=floor.above();
+        var old=w.getBlockState(floor);
+        block(floor,Blocks.STONE);
+        block(machine,Blocks.AIR);
+        inv.setSelectedItem(make("centrifuge"));
+        clickTop(floor);
+        check(state.machines.contains(machine.asLong())&&w.getBlockState(machine).is(Blocks.BLAST_FURNACE)
+            &&!has(p,"centrifuge"),"place centrifuge kit");
+        supply("crystal");
+        clickTop(machine);
+        check(state.batches.getOrDefault(machine.asLong(),0L)==w.getGameTime()+1200,"right click starts timed batch");
+        clickTop(machine);
+        check(!has(p,"crystal"),"no early collection");
+        state.batches.put(machine.asLong(),w.getGameTime());
+        clickTop(machine);
+        check(has(p,"crystal")&&!state.batches.containsKey(machine.asLong()),"right click collects batch");
+        state.machines.remove(machine.asLong());
+        block(machine,Blocks.AIR);
+        w.setBlockAndUpdate(floor,old);
+        inv.clearContent();
+        var center=home.east(3);
+        var saved=new HashMap<BlockPos,net.minecraft.world.level.block.state.BlockState>();
+        for(var q:BlockPos.betweenClosed(center.offset(-1,0,-1),center.offset(1,0,1))){
+            saved.put(q.immutable(),w.getBlockState(q));
+            saved.put(q.below(),w.getBlockState(q.below()));
+            block(q,Blocks.AIR);
+            block(q.below(),Blocks.STONE);
+        }
+        inv.setSelectedItem(make("pad"));
+        clickTop(center.below());
+        check(Sites.pad(w,center)&&!has(p,"pad"),"right click places whole pad");
+        state.pads.remove(center.asLong());
+        saved.forEach((q,s)->w.setBlockAndUpdate(q,s));
+        inv.clearContent();
+    }
+    void clickTop(BlockPos q){
+        var hit=new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(q).add(0,.5,0),Direction.UP,q,false);
+        p.gameMode.useItemOn(p,w,p.getMainHandItem(),net.minecraft.world.InteractionHand.MAIN_HAND,hit);
+    }
     void testWater(){
         var saved=state.zones;
         state.zones=new Fallout();
@@ -1314,6 +1445,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         block(home.west(),Blocks.CRAFTING_TABLE);
         testRecovery();
         testMedicine();
+        testTable();
         supply("counter");
         s.getCommands().performPrefixedCommand(p.createCommandSourceStack(),"ash craft counter");
         check(has(p,"counter"),"registered /ash command");

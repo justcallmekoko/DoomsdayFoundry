@@ -313,16 +313,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
                 boolean pad=id.equals("pad");
                 if(!pad&&!id.equals("centrifuge"))return reply(p,"Deploy pad or centrifuge.",false);
                 BlockPos center=p.blockPosition().relative(p.getDirection(),3);
-                int r=pad?1:0;
-                for(var q:BlockPos.betweenClosed(center.offset(-r,0,-r),center.offset(r,0,r)))
-                    if(!w.isInWorldBounds(q)||!w.mayInteract(p,q)||!w.getBlockState(q).isAir()||w.getBlockState(q.below()).isAir())
-                        return reply(p,"Clear a flat, supported site three blocks ahead.",false);
-                if(!pay(p,Map.of(id,1)))return reply(p,"Craft the kit first.",false);
-                for(var q:BlockPos.betweenClosed(center.offset(-r,0,-r),center.offset(r,0,r)))
-                    w.setBlockAndUpdate(q,(pad?(q.equals(center)?LODESTONE:POLISHED_BLACKSTONE):BLAST_FURNACE).defaultBlockState());
-                (pad?state.pads:state.machines).add(center.asLong());
-                save();
-                return reply(p,"Deployed "+label(id)+" at "+center.toShortString(),true);
+                return deploy(p,id,center);
             }
             case "scan":
                 if(id.equals("water")){
@@ -346,9 +337,48 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             default:return Guide.open(p);
         }
     }
+    private static int deploy(ServerPlayer p,String id,BlockPos center){
+        var w=p.level();
+        boolean pad=id.equals("pad");
+        int r=pad?1:0;
+        for(var q:BlockPos.betweenClosed(center.offset(-r,0,-r),center.offset(r,0,r)))
+            if(!w.isInWorldBounds(q)||!w.getWorldBorder().isWithinBounds(q)||!w.mayInteract(p,q)||!w.getBlockState(q).isAir()||w.getBlockState(q.below()).isAir())
+                return reply(p,"Clear a flat, supported site.",false);
+        if(!pay(p,Map.of(id,1)))return reply(p,"Craft the kit first.",false);
+        for(var q:BlockPos.betweenClosed(center.offset(-r,0,-r),center.offset(r,0,r)))
+            w.setBlockAndUpdate(q,(pad?(q.equals(center)?LODESTONE:POLISHED_BLACKSTONE):BLAST_FURNACE).defaultBlockState());
+        (pad?state.pads:state.machines).add(center.asLong());
+        save();
+        return reply(p,"Deployed "+label(id)+" at "+center.toShortString(),true);
+    }
+    public static boolean useWorkshop(ServerPlayer p,net.minecraft.world.phys.BlockHitResult hit,boolean place){
+        var w=p.level();
+        var q=hit.getBlockPos();
+        if(state==null||w.dimension()!=Level.OVERWORLD||!p.mayBuild()||!p.isAlive()||p.isSpectator()
+            ||!w.mayInteract(p,q)||!w.getWorldBorder().isWithinBounds(q))return false;
+        if(!place){
+            if(!w.getBlockState(q).is(BLAST_FURNACE)||!state.machines.contains(q.asLong()))return false;
+            refine(p,q);
+            return true;
+        }
+        String kit=Workshop.id(p.getMainHandItem());
+        if((kit.equals("centrifuge")||kit.equals("pad"))&&hit.getDirection()==net.minecraft.core.Direction.UP
+            &&!w.getBlockState(q).is(CRAFTING_TABLE)){
+            var center=q.above();
+            int r=kit.equals("pad")?1:0;
+            if(!w.getEntitiesOfClass(LivingEntity.class,new net.minecraft.world.phys.AABB(center).inflate(r,0,r)).isEmpty())
+                reply(p,"Clear the site first.",false);
+            else deploy(p,kit,center);
+            return true;
+        }
+        return false;
+    }
     static int refine(ServerPlayer p){
         var q=near(p,BLAST_FURNACE);
         if(q==null||!state.machines.contains(q.asLong()))return reply(p,"Stand beside a deployed centrifuge.",false);
+        return refine(p,q);
+    }
+    private static int refine(ServerPlayer p,BlockPos q){
         long now=p.level().getGameTime(),key=q.asLong();
         Long ready=state.batches.get(key);
         if(ready==null){

@@ -11,7 +11,7 @@ frames = sorted((report / 'frames').glob('recipe-*.png'))
 keys = re.findall(r'RECIPE (\w+) \{', (report / 'server.log').read_text(errors='replace'))
 assert keys and sorted(keys) == [f.stem[7:] for f in frames]
 for frame in frames:
-    name = frame.name.replace('-crystal.', '-u235.')
+    name = frame.name
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', frame, '-vf',
                     'crop=528:216:375:111', out / name], check=True)
 print(len(frames), 'recipe panels in', out)
