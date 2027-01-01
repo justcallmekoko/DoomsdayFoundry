@@ -142,6 +142,7 @@ def build(out):
             data=obj if isinstance(obj,bytes) else json.dumps(obj,indent=2).encode()
             pack.writestr(zipfile.ZipInfo(name),data,compress_type=zipfile.ZIP_DEFLATED)
         write("pack.mcmeta",{"pack":{"description":"DoomsdayFoundry | Workshop","min_format":[104,0],"max_format":[104,0]}})
+        write("pack.png",(Path(__file__).with_name("resources")/"icon.png").read_bytes())
         assets(write)
     digest=hashlib.sha1(path.read_bytes()).hexdigest()
     (out/"resource-pack-sha1.txt").write_text(digest+"\n")
