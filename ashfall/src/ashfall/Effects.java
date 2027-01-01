@@ -225,8 +225,12 @@ final class Effects {
     }
     // Sample a Poisson count each tick. Compress the range for audible contrast
     // and cap the burst at eight clicks, keeping the packet rate at most 20/s.
+    // A small changing ambient meter floor, separate from hazardous dose.
+    static double background(long tick){
+        return (.1+.025*Math.sin(tick/77.)+.015*Math.cos(tick/31.))/360000000.;
+    }
     static int clicks(double field,net.minecraft.util.RandomSource random){
-        double mean=.01+4.8*Math.sqrt(Math.clamp(field,0.,1.));
+        double mean=.0125+4.8*Math.sqrt(Math.clamp(field,0.,1.));
         double limit=Math.exp(-mean),product=1;
         for(int n=0;n<GEIGER.size();n++){
             product*=random.nextDouble();
@@ -293,7 +297,7 @@ final class Effects {
             }
             if(!meter&&t%20!=0)continue;
             double field=Shelter.reading(w,p.position(),t);
-            double wet=p.isInWater()?AshLayers.water(w,p.blockPosition(),t):0;
+            double wet=p.isInWater()?Water.carried(w,p.blockPosition(),t):0;
             double r=field+AshLayers.exposure(w,p.position(),t,flakes)+wet;
             if(meter){
                 int count=clicks(r,p.getRandom());
@@ -301,7 +305,7 @@ final class Effects {
                     w.playSound(null,p.getX(),p.getEyeY(),p.getZ(),GEIGER.get(count-1),SoundSource.PLAYERS,.45f/(float)Math.pow(count,.23),1f);
                 if(t%20==5){
                     String water=field+wet>TRACE&&p.isInWater()?" §cWater contaminated":"";
-                    p.sendOverlayMessage(Component.literal("§a☢ Local "+Sickness.rate(r)+"   §e"+Sickness.reading(p)+water));
+                    p.sendOverlayMessage(Component.literal("§a☢ Local "+Sickness.rate(r+background(t))+"   §e"+Sickness.reading(p)+water));
                 }
             }
             if(t%20==0)Sickness.update(p,r>TRACE?r:0,t);

@@ -17,7 +17,7 @@ final class Guide {
         p.sendSystemMessage(Component.literal("§fU-235 • enter whole kg or all")
             .append(action("Warhead","craft warhead ",true)).append(action("Add to held","load ",true)));
         p.sendSystemMessage(Component.literal("§fScan").append(action("Uranium","scan ore",false))
-            .append(action("Water","scan water",false)).append(action("Silo","scan site",false)));
+            .append(action("Water","scan water",false)).append(action("Purify","purify",false)).append(action("Silo","scan site",false)));
         p.sendSystemMessage(Component.literal("§fSilo").append(action("Salvage","salvage",true))
             .append(action("Launch","launch site ",true)));
         p.sendSystemMessage(Component.literal("§fLaunch §7• X Y Z per target")
@@ -37,6 +37,7 @@ final class Guide {
     static int recipe(ServerPlayer p,String id){
         if(recipes.containsKey(id)){
             p.sendSystemMessage(Component.literal("§6"+describe(id)).append(action(id.equals("crystal")?"Spin / collect":"Craft","craft "+commandId(id),true)));
+            if(id.equals("purifier"))p.sendSystemMessage(Component.literal("Hold an untreated bucket and carry the purifier and one charcoal. Use /df purify."));
             if(id.equals("counter"))p.sendSystemMessage(Component.literal("Hold in either hand for local dose rate and personal dose. Units scale automatically."));
             if(id.equals("antirad"))p.sendSystemMessage(Component.literal("Removes up to 3 Sv. Wait 5 seconds between drinks. At 3.5 Sv or more, keep treating until below 3.5 Sv to resume healing."));
             p.sendSystemMessage(Component.literal(id.equals("crystal")?"§7Use a deployed centrifuge. One minute per batch.":"§7Use near a crafting table.").append(action("Back","recipe",false)));

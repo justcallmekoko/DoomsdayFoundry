@@ -23,6 +23,7 @@ final class Workshop {
     static {
         models.put("uranium",DEEPSLATE_EMERALD_ORE);
         models.put("tainted",ROTTEN_FLESH);
+        recipe("purifier",HEAVY_CORE,IRON_INGOT,4,COPPER_INGOT,3,GLASS,2,CHARCOAL,2);
         recipe("antirad",HONEY_BOTTLE,GLASS_BOTTLE,1,NETHER_WART,2,GOLDEN_CARROT,1,GLOWSTONE_DUST,2);
         recipe("counter",CLOCK,IRON_INGOT,4,REDSTONE,4,QUARTZ,2);
         recipe("receiver",COMPASS,COMPASS,1,ENDER_EYE,2,REDSTONE_BLOCK,2);
@@ -44,6 +45,7 @@ final class Workshop {
     }
     static String label(String id){
         return switch(id){
+            case "purifier"->"Water purifier";
             case "uranium"->"Raw uranium";
             case "antirad"->"Anti-radiation medicine";
             case "counter"->"Geiger counter + dosimeter";

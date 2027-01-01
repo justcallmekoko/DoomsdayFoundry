@@ -247,8 +247,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         var a=p.blockPosition();
         BlockPos best=null;
         for(var q:BlockPos.betweenClosed(a.offset(-4,-3,-4),a.offset(4,3,4))){
-            if(w.getBlockState(q).getBlock()==b && w.mayInteract(p,q)
-                &&(b!=WATER||AshLayers.source(w.getBlockState(q)))
+            if((w.getBlockState(q).getBlock()==b||b==WATER&&AshLayers.source(w.getBlockState(q))) && w.mayInteract(p,q)
                 &&(b!=BLAST_FURNACE||state.machines.contains(q.asLong()))
                 &&(b!=LODESTONE||Sites.pad(w,q))
                 &&(best==null||q.distSqr(a)<best.distSqr(a)))best=q.immutable();
@@ -278,6 +277,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             }
             case "recipe":
                 return Guide.recipe(p,id);
+            case "purify":return Water.purify(p);
             case "craft":{
                 if(!recipes.containsKey(id))return reply(p,"See /ash recipe",false);
                 if(id.equals("crystal"))return refine(p);
@@ -328,7 +328,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
                 if(id.equals("water")){
                     if(!has(p,"counter"))return reply(p,"Carry a counter.",false);
                     var water=near(p,WATER);
-                    return reply(p,water==null?"No water nearby.":"Dose rate at water • "+Sickness.rate(AshLayers.local(w,Vec3.atCenterOf(water),w.getGameTime())),water!=null);
+                    return reply(p,water==null?"No water nearby.":"Dose rate at water • "+Sickness.rate(Water.rate(w,water,w.getGameTime())+Effects.background(w.getGameTime())),water!=null);
                 }
                 return scan(p,id);
             case "salvage":case "launch":return launch(p,a);

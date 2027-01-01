@@ -56,7 +56,7 @@ public final class Wildlife {
     static boolean suppressAt(ServerLevel w,BlockPos pos,long t){
         var v=Vec3.atCenterOf(pos);
         if(Shelter.hazard(w,v,t)>0)return true;
-        double r=AshLayers.exposure(w,v,t,Effects.ashCount(v,t));
+        double r=AshLayers.exposure(w,v,t,Effects.ashCount(v,t))+Water.irrigation(w,pos,t);
         if(r<=Effects.TRACE)return false;
         // A sapling can reach both the random tick and tree hooks in one
         // attempt. Use one roll per location per tick to avoid double penalties.

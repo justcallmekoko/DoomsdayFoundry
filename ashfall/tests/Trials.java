@@ -104,6 +104,96 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(AshLayers.settle(w,base.getX(),base.getZ(),now,24),"ash ready to save");
         check(!AshLayers.settle(w,120000,90000)&&w.getChunkSource().getChunkNow(7500,5625)==null,"ash cannot load distant terrain");
     }
+    void testWater(){
+        var saved=state.zones;
+        state.zones=new Fallout();
+        var pool=p.blockPosition().above(12);
+        var farm=pool.east(6);
+        long now=w.getGameTime();
+        try{
+            p.getInventory().clearContent();
+            block(pool,Blocks.WATER);
+            for(int i=1;i<=3;i++)w.setBlock(pool.east(i),Blocks.WATER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,i),2);
+            block(farm,Blocks.FARMLAND);
+            block(farm.above(),Blocks.WHEAT);
+            check(Water.irrigation(w,farm.above(),now)==0,"clean stream irrigation");
+            AshLayers.wet(pool,now,36);
+            double r=AshLayers.water(w,pool,now);
+            check(Water.carried(w,pool.east(3),now)==r,"dirty water moves downstream");
+            check(Water.irrigation(w,farm.above(),now)==r&&Wildlife.suppress(w,farm.above()),"contaminated stream blocks growth");
+            var wheat=Blocks.WHEAT.defaultBlockState().setValue(net.minecraft.world.level.block.CropBlock.AGE,7);
+            var harvest=net.minecraft.world.level.block.Block.getDrops(wheat,w,farm.above(),null,p,ItemStack.EMPTY);
+            check(harvest.stream().anyMatch(s->id(s).equals("tainted")),"unsafe wheat harvest");
+            check(harvest.stream().noneMatch(s->s.is(Items.WHEAT)),"unsafe wheat cannot make bread");
+            for(var item:List.of(Items.COD,Items.SALMON,Items.TROPICAL_FISH,Items.PUFFERFISH)){
+                var fish=Water.catchItem(w,pool.above(),new ItemStack(item));
+                check(id(fish).equals("tainted")&&!fish.has(DataComponents.FOOD)&&!fish.has(DataComponents.CONSUMABLE),"unsafe fish "+item);
+            }
+            var treasure=new ItemStack(Items.NAME_TAG);
+            check(Water.catchItem(w,pool,treasure)==treasure,"fishing treasure intact");
+            var rod=new ItemStack(Items.FISHING_ROD);
+            p.setItemSlot(EquipmentSlot.MAINHAND,rod);
+            var nibble=net.minecraft.world.entity.projectile.FishingHook.class.getDeclaredField("nibble");
+            nibble.setAccessible(true);
+            boolean caught=false;
+            for(int i=0;i<12&&!caught;i++){
+                var hook=new net.minecraft.world.entity.projectile.FishingHook(p,w,0,0);
+                hook.snapTo(new Point(pool).center(),0,0);
+                w.addFreshEntity(hook);
+                nibble.setInt(hook,12);
+                hook.retrieve(rod);
+                for(var drop:w.getEntities(EntityTypes.ITEM,hook.getBoundingBox().inflate(1),e->true)){
+                    if(id(drop.getItem()).equals("tainted"))caught=true;
+                    drop.discard();
+                }
+            }
+            check(caught,"reeled fish inedible");
+            block(pool.east(),Blocks.STONE);
+            check(Water.carried(w,pool.east(3),now)==0,"dam isolates flow");
+            var bucket=((net.minecraft.world.level.block.LiquidBlock)Blocks.WATER).pickupBlock(p,w,pool,w.getBlockState(pool));
+            check(bucket.is(Items.WATER_BUCKET)&&Water.sample(bucket)!=0&&w.getBlockState(pool).isAir(),"scoop unsafe source");
+            var target=pool.west(2);
+            var item=(BucketItem)Items.WATER_BUCKET;
+            check(item.emptyContents(p,w,target,null),"pour water bucket");
+            item.checkExtraContent(p,w,bucket,target);
+            check(AshLayers.water(w,target,now)==r,"bucket carries activity");
+            block(target,Blocks.AIR);
+            block(target,Blocks.OAK_SLAB);
+            check(item.emptyContents(p,w,target,null),"waterlog slab");
+            item.checkExtraContent(p,w,bucket,target);
+            var wet=((net.minecraft.world.level.block.SimpleWaterloggedBlock)Blocks.OAK_SLAB).pickupBlock(p,w,target,w.getBlockState(target));
+            check(Water.untreated(wet)&&AshLayers.waterSample(target)==0,"waterlogged slab retains bucket contamination");
+            block(target,Blocks.AIR);
+            p.setItemSlot(EquipmentSlot.MAINHAND,bucket);
+            block(target,Blocks.CAULDRON);
+            var hit=new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(target),Direction.UP,target,false);
+            check(w.getBlockState(target).useItemOn(bucket,w,p,net.minecraft.world.InteractionHand.MAIN_HAND,hit)
+                ==net.minecraft.world.InteractionResult.FAIL&&w.getBlockState(target).is(Blocks.CAULDRON),"cauldron rejects untreated bucket");
+            block(target,Blocks.AIR);
+            check(run(p,"purify")==0&&Water.sample(bucket)!=0,"purifier required");
+            give(p,"purifier");
+            check(run(p,"purify")==0&&Water.sample(bucket)!=0,"charcoal required");
+            p.getInventory().add(new ItemStack(Items.CHARCOAL));
+            check(run(p,"purify")==1&&has(p,"purifier")&&Water.sample(bucket)==0,"filter reusable");
+            check(run(p,"purify")==0,"clean bucket rejected");
+            block(target,Blocks.AIR);
+            item.emptyContents(p,w,target,null);
+            item.checkExtraContent(p,w,bucket,target);
+            check(AshLayers.water(w,target,now)==0&&Water.catchItem(w,target,new ItemStack(Items.COD)).is(Items.COD),"purified pond and catch");
+            AshLayers.wet(target,now-20000,2);
+            var aged=Water.scoop(w,target);
+            double actual=AshLayers.water(w,target,now);
+            check(Math.abs(AshLayers.activity(Water.sample(aged),now)-actual)<actual*.0001,"bucket preserves fractional contamination");
+            check(Math.abs(AshLayers.activity(Water.sample(aged),now+24000)-actual/2)<actual*.0001,"bucket remains on decay clock");
+            block(target,Blocks.AIR);
+        }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+        finally{
+            for(int i=0;i<=6;i++){block(pool.east(i).above(),Blocks.AIR);block(pool.east(i),Blocks.AIR);}
+            state.zones=saved;
+            p.getInventory().clearContent();
+        }
+    }
     void testAshEcology(){
         var saved=state.zones;
         long now=w.getGameTime();
@@ -1527,7 +1617,8 @@ public class Trials implements ModInitializer,CarpetExtension {
             }
             double cps=sum/1000.;
             check(lowest==0&&highest<=8&&cps>previous,"variable clicks at "+rate+" Sv/h: "+cps);
-            if(rate==0)check(cps<.4,"sparse background");
+            if(rate==0)check(cps>.15&&cps<.4&&Effects.background(0)>0&&Effects.background(0)<Effects.TRACE
+                &&Effects.background(0)!=Effects.background(100),"sparse background");
             if(rate==300)check(cps>80&&cps<95,"dense Geiger crackle");
             previous=cps;
         }
@@ -1737,6 +1828,13 @@ public class Trials implements ModInitializer,CarpetExtension {
         if(ended)return;
         try{
             if(++tick==5)setup(s);
+            if(!restart&&tick==60){
+                var inv=p.getInventory();
+                var backup=new ArrayList<ItemStack>();
+                for(int i=0;i<inv.getContainerSize();i++)backup.add(inv.getItem(i).copy());
+                testWater();
+                for(int i=0;i<inv.getContainerSize();i++)inv.setItem(i,backup.get(i));
+            }
             if(!restart&&tick>=10&&tick<=55)testTorch();
             if(tick<(restart?35:70))return; // Let join protection expire.
             if(!restart){

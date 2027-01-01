@@ -123,7 +123,7 @@ public final class AshLayers {
         return dust+ground*Shelter.transmission(w,BlockPos.containing(pos));
     }
     static double local(ServerLevel w,Vec3 pos,long now){
-        return Shelter.reading(w,pos,now)+exposure(w,pos,now,Effects.ashCount(pos,now))+water(w,BlockPos.containing(pos),now);
+        return Shelter.reading(w,pos,now)+exposure(w,pos,now,Effects.ashCount(pos,now))+Water.carried(w,BlockPos.containing(pos),now);
     }
     // Sample exposed source blocks independently of snow. A roof prevents
     // fresh contamination but cannot clean a previously exposed source.
@@ -170,7 +170,7 @@ public final class AshLayers {
         return true;
     }
     static boolean source(net.minecraft.world.level.block.state.BlockState s){
-        return s.is(Blocks.WATER)&&s.getFluidState().isSource();
+        return s.getFluidState().isSourceOfType(net.minecraft.tags.FluidTags.WATER);
     }
     public static void waterChanged(ServerLevel w,BlockPos pos,net.minecraft.world.level.block.state.BlockState next){
         if(state==null||w.dimension()!=Level.OVERWORLD||!w.getServer().isSameThread()||source(next))return;
