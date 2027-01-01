@@ -23,11 +23,11 @@ public final class RadiationBoundary {
     public static boolean deny(ServerPlayer p,ServerLevel w,Vec3 to,boolean teleport){
         if(!active(p,w))return false;
         long now=w.getGameTime();
-        double destination=Effects.hazard(to,now);
+        double destination=Shelter.hazard(w,to,now);
         if(destination<=0||Effects.suit(p)==4)return false;
         if(p.level()==w){
             if(p.position().equals(to))return false;
-            double current=Effects.hazard(p.position(),now);
+            double current=Shelter.hazard(w,p.position(),now);
             if(!teleport&&current>0)return false;
             if(teleport&&destination<current&&connected(p.position(),to,now))return false;
         }
@@ -65,13 +65,14 @@ public final class RadiationBoundary {
             lastPositions.remove(p);
             return;
         }
+        var w=p.level();
         var last=lastPositions.get(p);
         var pos=p.position();
-        boolean inside=Effects.hazard(pos,now)>0;
+        boolean inside=Shelter.hazard(w,pos,now)>0;
         // Catch rides and server-driven movement that bypass player packets.
         // Re-evaluate the previous position against the current zones so a new
         // blast never sends a player back to an equally contaminated spot.
-        if(inside&&Effects.suit(p)!=4&&last!=null&&Effects.hazard(last,now)==0){
+        if(inside&&Effects.suit(p)!=4&&last!=null&&Shelter.hazard(w,last,now)==0){
             p.stopRiding();
             p.connection.teleport(last.x,last.y,last.z,p.getYRot(),p.getXRot());
             return;

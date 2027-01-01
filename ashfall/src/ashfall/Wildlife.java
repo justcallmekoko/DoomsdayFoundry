@@ -29,7 +29,7 @@ public final class Wildlife {
     public static void tick(LivingEntity e){
         if((e.tickCount+e.getId())%20!=0||!animal(e.getType())||!(e.level() instanceof ServerLevel w)
             ||w.dimension()!=Level.OVERWORLD||state==null||state.zones.isEmpty()||!e.isAlive()||e.isInvulnerable())return;
-        double r=Effects.hazard(e.position(),w.getGameTime());
+        double r=Shelter.hazard(w,e.position(),w.getGameTime());
         if(r>0)e.hurtServer(w,w.damageSources().magic(),(float)(.05+.95*Math.sqrt(r)));
     }
 }

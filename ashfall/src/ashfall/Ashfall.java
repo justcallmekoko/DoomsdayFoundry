@@ -137,7 +137,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         return state.flights.size()>=8||pending>72;
     }
     public void onServerClosed(MinecraftServer server){drain();Sites.refresh(server.overworld());}
-    public static void closed(){Wildlife.publish(null);RadiationBoundary.clear();OreViews.viewers.clear();OreViews.retiring.clear();Model.active.clear();state=null;data=null;Sites.deposits.clear();Sites.openSites.clear();}
+    public static void closed(){Shelter.clear();Wildlife.publish(null);RadiationBoundary.clear();OreViews.viewers.clear();OreViews.retiring.clear();Model.active.clear();state=null;data=null;Sites.deposits.clear();Sites.openSites.clear();}
     public void onTick(MinecraftServer server){
         if(state==null)return;
         var w=server.overworld();
@@ -202,11 +202,11 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
     }
     public static boolean irradiated(Level level,BlockPos q){
         return level instanceof ServerLevel w && w.dimension()==Level.OVERWORLD &&
-            state!=null && !state.zones.isEmpty() && Effects.hazard(Vec3.atCenterOf(q),w.getGameTime())>0;
+            state!=null && !state.zones.isEmpty() && Shelter.hazard(w,Vec3.atCenterOf(q),w.getGameTime())>0;
     }
     public static void taint(ServerLevel w,Entity e,net.minecraft.world.entity.item.ItemEntity drop){
         if(drop!=null&&state!=null&&w.dimension()==Level.OVERWORLD&&Effects.meat.contains(drop.getItem().getItem())
-                &&Effects.hazard(e.position(),w.getGameTime())>0){
+                &&Shelter.hazard(w,e.position(),w.getGameTime())>0){
             drop.setItem(make("tainted").copyWithCount(drop.getItem().getCount()));
         }
     }
@@ -291,7 +291,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
                 if(id.equals("water")){
                     if(!has(p,"counter"))return reply(p,"Carry a counter.",false);
                     var water=near(p,WATER);
-                    return reply(p,water==null?"No water nearby.":"Dose rate at water • "+Sickness.rate(Effects.field(Vec3.atCenterOf(water),w.getGameTime())),water!=null);
+                    return reply(p,water==null?"No water nearby.":"Dose rate at water • "+Sickness.rate(Shelter.reading(w,Vec3.atCenterOf(water),w.getGameTime())),water!=null);
                 }
                 return scan(p,id);
             case "salvage":case "launch":return launch(p,a);

@@ -161,3 +161,7 @@ From the repository root, run `python tests/cloud_profiles.py` with ModernGL, Nu
 ## Wildlife
 
 The field suite checks natural and generated animal spawn rules, passive categories, deliberate spawning, overlapping fallout, the recovery threshold and distance-dependent animal damage. Run `python bootstrap.py --test` from the repository root.
+
+## Fallout shelters
+
+The field suite builds a farm inside an active zone. It checks player dose and entry, growth, livestock damage, food, water, different wall materials, roof depth, breaches, repairs, hatches, interior partitions, an airlock and unloaded terrain. Run `python bootstrap.py --test`.

@@ -698,6 +698,123 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(!state.dose.containsKey(pilot),"no negative exposure or stored protection");
         p.getInventory().clearContent();
     }
+    void testShelter(){
+        var saved=state.zones;
+        var old=p.position();
+        state.zones=new Fallout();
+        var c=new BlockPos(8,260,8);
+        var eye=Vec3.atCenterOf(c);
+        var now=w.getGameTime();
+        var first=c.offset(-4,-2,-4);
+        var last=c.offset(4,5,4);
+        var hatch=c.above(4);
+        var wall=c.east(3).above();
+        var crop=c.west();
+        var water=c.north();
+        var pen=c.south().above();
+        var animal=EntityTypes.COW.create(w,EntitySpawnReason.COMMAND);
+        animal.snapTo(Vec3.atCenterOf(pen),0,0);
+        animal.tickCount=Math.floorMod(-animal.getId(),20);
+        var hp=animal.getHealth();
+        try{
+            state.zones.add(new Zone(new Point(c),now,3));
+            check(Shelter.reading(w,eye,now)==1,"uncovered field unchanged");
+            for(var q:BlockPos.betweenClosed(first,last)){
+                if(Math.abs(q.getX()-8)>2||Math.abs(q.getZ()-8)>2||q.getY()<260||q.getY()>263)
+                    w.setBlock(q,Blocks.STONE.defaultBlockState(),2);
+            }
+            block(crop,Blocks.FARMLAND);
+            block(crop.above(),Blocks.WHEAT);
+            block(water,Blocks.WATER);
+            block(pen.below(),Blocks.GRASS_BLOCK);
+            block(c.above(3),Blocks.TORCH);
+            check(Shelter.reading(w,eye,now)==0,"double stone seals shelter");
+            check(!RadiationBoundary.deny(p,w,eye,true),"unsuited player can enter clean shelter");
+            p.snapTo(eye,0,0);
+            check(RadiationBoundary.deny(p,w,eye.add(6,0,0),false),"suit needed to leave shelter into fallout");
+            check(!irradiated(w,pen.below())&&!irradiated(w,crop.above()),"protected pasture and crops");
+            check(BoneMealItem.growCrop(new ItemStack(Items.BONE_MEAL),w,crop.above()),"indoor wheat accepts fertilizer");
+            check(!Wildlife.blocked(EntityTypes.COW,w,EntitySpawnReason.NATURAL,pen),"passive spawn shielded");
+            animal.baseTick();
+            check(animal.getHealth()==hp,"livestock safe indoors");
+            var beef=animal.spawnAtLocation(w,new ItemStack(Items.BEEF));
+            check(beef!=null&&beef.getItem().is(Items.BEEF),"sheltered food stays edible");
+            beef.discard();
+            Effects.exposure(w,now+20-now%20);
+            check(!state.dose.containsKey(pilot),"sheltered player takes no dose");
+            check(Shelter.reading(w,Vec3.atCenterOf(water),now)==0,"clean indoor water");
+            block(wall,Blocks.AIR);
+            double thin=Shelter.reading(w,eye,now);
+            check(thin>Effects.TRACE&&thin<1,"one stone layer attenuates");
+            block(wall.east(),Blocks.GLASS);
+            check(Shelter.reading(w,eye,now)>thin,"glass admits more fallout than stone");
+            block(wall.east(),Blocks.IRON_BLOCK);
+            check(!irradiated(w,c),"one iron layer seals");
+            block(wall.east(),Blocks.AIR);
+            check(irradiated(w,c)&&irradiated(w,water),"breach exposes room and water");
+            block(wall,Blocks.STONE);
+            block(wall.east(),Blocks.STONE);
+            check(!irradiated(w,c),"repair restores seal immediately");
+            var door=Blocks.IRON_DOOR.defaultBlockState();
+            var top=net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER;
+            var upper=net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF;
+            var open=net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN;
+            w.setBlock(wall.below(),door,2);
+            w.setBlock(wall,door.setValue(upper,top),2);
+            block(wall.east(),Blocks.AIR);
+            block(wall.east().below(),Blocks.AIR);
+            check(!irradiated(w,c),"closed iron door seals exit");
+            w.setBlock(wall.below(),door.setValue(open,true),2);
+            w.setBlock(wall,door.setValue(upper,top).setValue(open,true),2);
+            double shallow=Shelter.reading(w,eye,now);
+            check(shallow>Effects.TRACE&&shallow<1,"open iron door leaks");
+            block(hatch.above(2),Blocks.STONE);
+            check(Shelter.reading(w,eye,now)<shallow,"extra underground cover reduces leakage");
+            block(hatch.above(2),Blocks.AIR);
+            w.setBlock(wall.below(),door,2);
+            w.setBlock(wall,door.setValue(upper,top),2);
+            check(!irradiated(w,c),"closing door restores protection");
+            // Split the room with a weak internal wall and close a wooden door.
+            for(int z=-2;z<=2;z++)for(int y=0;y<4;y++)block(c.offset(1,y,z),Blocks.OAK_PLANKS);
+            var inner=Blocks.OAK_DOOR.defaultBlockState();
+            w.setBlock(c.east(),inner,2);
+            w.setBlock(c.east().above(),inner.setValue(upper,top),2);
+            check(!irradiated(w,c)&&!irradiated(w,c.east(2)),"internal partition does not leak");
+            w.setBlock(wall.below(),door.setValue(open,true),2);
+            w.setBlock(wall,door.setValue(upper,top).setValue(open,true),2);
+            check(irradiated(w,c)&&irradiated(w,c.east(2)),"weak inner door admits fallout from open airlock");
+            for(int z=-2;z<=2;z++)for(int y=0;y<4;y++)block(c.offset(1,y,z),Blocks.IRON_BLOCK);
+            w.setBlock(c.east(),door,2);
+            w.setBlock(c.east().above(),door.setValue(upper,top),2);
+            check(!irradiated(w,c)&&irradiated(w,c.east(2)),"iron airlock protects occupied room");
+            w.setBlock(wall.below(),door,2);
+            w.setBlock(wall,door.setValue(upper,top),2);
+            check(!irradiated(w,c.east(2)),"closed airlock clears");
+            block(hatch.above(),Blocks.AIR);
+            var lid=Blocks.IRON_TRAPDOOR.defaultBlockState();
+            w.setBlock(hatch,lid,2);
+            check(!irradiated(w,c),"closed iron hatch");
+            w.setBlock(hatch,lid.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN,true),2);
+            check(irradiated(w,c)&&irradiated(w,crop.above()),"open vent exposes crops");
+            check(!BoneMealItem.growCrop(new ItemStack(Items.BONE_MEAL),w,crop.above()),"unsealed wheat rejects fertilizer");
+            animal.baseTick();
+            check(animal.getHealth()<hp,"open hatch exposes livestock");
+            w.setBlock(hatch,lid,2);
+            state.zones.add(new Zone(new Point(c.east()),now,3));
+            check(!irradiated(w,c)&&!irradiated(w,water),"hatch seals against overlapping zones");
+            block(hatch,Blocks.AIR);
+            check(Shelter.reading(w,eye,now)==1,"vertical shaft admits full field");
+            check(!w.getChunkSource().hasChunk(8000,8000)
+                &&Shelter.transmission(w,new BlockPos(128000,60,128000))==1
+                &&!w.getChunkSource().hasChunk(8000,8000),"checks never load distant chunks");
+        }finally{
+            state.zones=saved;
+            p.snapTo(old,0,0);
+            for(var q:BlockPos.betweenClosed(first,last))w.setBlock(q,Blocks.AIR.defaultBlockState(),2);
+            Shelter.clear();
+            RadiationBoundary.clear();
+        }
+    }
     void testBoundary(){
         long now=w.getGameTime();
         int radius=Charge.of(3).fallout;
@@ -876,6 +993,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         p=fake;
         move(home);
         p.setGameMode(GameType.SURVIVAL);
+        testShelter();
         testBoundary();
         block(home.west(),Blocks.CRAFTING_TABLE);
         testRecovery();

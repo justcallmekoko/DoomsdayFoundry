@@ -12,6 +12,7 @@ abstract class WaveLoad {
     @Shadow @Final private ServerLevel level;
     @Inject(method="onFullChunkStatusChange",at=@At("RETURN"))
     private void resume(ChunkPos pos,FullChunkStatus status,CallbackInfo ci){
+        ashfall.Shelter.chunkChanged(level,pos.pack());
         if(status.isOrAfter(FullChunkStatus.FULL))Ashfall.chunkLoaded(level,pos.pack());
     }
 }

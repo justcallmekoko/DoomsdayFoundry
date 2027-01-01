@@ -260,7 +260,7 @@ final class Effects {
         for(var z:state.zones.weather(t))if(t-z.born()<=2700*z.charge().slow)cloud(w,z.at().center(),(int)(t-z.born()),z.charge());
         for(var p:w.players()){
             RadiationBoundary.check(p,t);
-            double r=field(p.position(),t);
+            double r=Shelter.reading(w,p.position(),t);
             if(t%4==0){
                 int flakes=ashCount(p.position(),t);
                 // A stationary white ash cue carries local cloud density even under a canopy.
