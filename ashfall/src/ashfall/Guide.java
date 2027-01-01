@@ -50,7 +50,8 @@ final class Guide {
                     p.sendSystemMessage(line);
                 }
             }
-            if(id.equals("pad"))p.sendSystemMessage(Component.literal(LaunchPanel.BUILD+" Hold a missile and right-click the controller."));
+            if(id.equals("pad"))p.sendSystemMessage(Component.literal(LaunchPanel.BUILD+" Right-click the pad to load. Link a launch computer to fire."));
+            if(id.equals("computer"))p.sendSystemMessage(Component.literal("Connect to one pad edge directly or by powered dust. Repeat every 15 dust. Right-click for the map."));
             if(id.equals("purifier"))p.sendSystemMessage(Component.literal("Combine the purifier, an untreated bucket and one charcoal at a table. The purifier stays in the grid."));
             if(id.equals("warhead"))p.sendSystemMessage(Component.literal("All canisters in the grid go into one warhead. Add more by combining it with canisters."));
             if(id.equals("counter"))p.sendSystemMessage(Component.literal("Hold in either hand for local dose rate and personal dose. Units scale automatically."));

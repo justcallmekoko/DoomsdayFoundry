@@ -77,6 +77,9 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
     }
     static class State {
         Set<Long> deposits=new HashSet<>(),pads=new HashSet<>(),machines=new HashSet<>();
+        Set<Long> computers=new HashSet<>();
+        Map<Long,String> mounted=new HashMap<>();
+        transient Map<Long,Launcher> mounts=new HashMap<>();
         Set<Long> silentSites=new HashSet<>();
         Map<Long,Long> lights=new HashMap<>(),batches=new HashMap<>();
         Map<Long,String> centrifugeSlots=new HashMap<>(),unreadableSlots=new HashMap<>();
@@ -169,7 +172,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         drain();
         long t=w.getGameTime();
         OreViews.flush(t);
-        if(t%5==0)OreViews.tick(w);
+        if(t%5==0){OreViews.tick(w);Launcher.render(w);}
         for(var p:server.getPlayerList().getPlayers())Book.sync(p,false);
         if(t%20==0)for(var player:server.getPlayerList().getPlayers())
             Workshop.update(player,server.isResourcePackRequired());
@@ -315,7 +318,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             }
             case "deploy":{
                 boolean pad=id.equals("pad");
-                if(!pad&&!id.equals("centrifuge"))return reply(p,"Deploy pad or centrifuge.",false);
+                if(!pad&&!id.equals("centrifuge")&&!id.equals("computer"))return reply(p,"Deploy pad, computer or centrifuge.",false);
                 BlockPos center=p.blockPosition().relative(p.getDirection(),3);
                 return deploy(p,id,center);
             }
@@ -355,13 +358,13 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
                 return reply(p,LaunchPanel.BUILD,false);
         }
         if(!has(p,id))return reply(p,"Craft the controller or kit first.",false);
-        if(!w.setBlockAndUpdate(center,(pad?LODESTONE:BLAST_FURNACE).defaultBlockState()))
+        if(!w.setBlockAndUpdate(center,(pad?LODESTONE:id.equals("computer")?REDSTONE_BLOCK:BLAST_FURNACE).defaultBlockState()))
             return reply(p,"Could not install here.",false);
         if(!pay(p,Map.of(id,1))){
             w.setBlockAndUpdate(center,AIR.defaultBlockState());
             return reply(p,"Missing item.",false);
         }
-        (pad?state.pads:state.machines).add(center.asLong());
+        (pad?state.pads:id.equals("computer")?state.computers:state.machines).add(center.asLong());
         save();
         return reply(p,"Deployed "+label(id)+" at "+center.toShortString(),true);
     }
@@ -371,8 +374,12 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         if(state==null||w.dimension()!=Level.OVERWORLD||!p.mayBuild()||!p.isAlive()||p.isSpectator()
             ||!w.mayInteract(p,q)||!w.getWorldBorder().isWithinBounds(q))return false;
         if(!place){
-            if(w.getBlockState(q).is(LODESTONE)&&LaunchPanel.registered(w,q)){
+            if(w.getBlockState(q).is(REDSTONE_BLOCK)&&state.computers.contains(q.asLong())){
                 LaunchPanel.open(p,q);
+                return true;
+            }
+            if(w.getBlockState(q).is(LODESTONE)&&LaunchPanel.registered(w,q)){
+                Launcher.open(p,q);
                 return true;
             }
             if(!w.getBlockState(q).is(BLAST_FURNACE)||!state.machines.contains(q.asLong()))return false;
@@ -380,7 +387,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             return true;
         }
         String kit=Workshop.id(p.getMainHandItem());
-        if((kit.equals("centrifuge")||kit.equals("pad"))&&hit.getDirection()==net.minecraft.core.Direction.UP
+        if((kit.equals("centrifuge")||kit.equals("pad")||kit.equals("computer"))&&hit.getDirection()==net.minecraft.core.Direction.UP
             &&!w.getBlockState(q).is(CRAFTING_TABLE)){
             var center=q.above();
             deploy(p,kit,center);
@@ -446,11 +453,14 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         return best;
     }
     static int launch(ServerPlayer p,String[] a){
-        return launch(p,a,near(p,LODESTONE),false);
+        if(a[0].equals("salvage"))return launch(p,a,near(p,LODESTONE),null,false);
+        var computer=PadLink.nearest(p);
+        if(computer==null)return reply(p,"Use a connected launch computer.",false);
+        return launch(p,a,PadLink.find(p.level(),computer),computer,false);
     }
-    static int launch(ServerPlayer p,String[] a,BlockPos q,boolean review){
+    static int launch(ServerPlayer p,String[] a,BlockPos q,BlockPos computer,boolean review){
         var w=p.level();
-        if(q==null||!Sites.pad(w,q))return reply(p,"Stand by an intact pad.",false);
+        if(q==null||!Sites.pad(w,q))return reply(p,"Check the pad frame and computer connection.",false);
         var origin=new Point(q);
         boolean vault=q.equals(Sites.vault(w.getSeed(),q.getX()>>9,q.getZ()>>9));
         if(!vault&&!state.pads.contains(q.asLong()))return reply(p,"Install a launch pad controller first.",false);
@@ -458,9 +468,13 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         String kind=salvage?"site":a.length>1?a[1]:"";
         var offsets=new ArrayList<Integer>();
         var loads=new ArrayList<Long>();
-        var item=selected(p,kind);
+        if(!salvage&&!PadLink.valid(p,computer,q))return reply(p,"Launch computer disconnected.",false);
+        var mount=Launcher.at(w,q);
+        var item=mount.getItem(0);
         boolean found=kind.equals("site");
         if(found&&(!vault||!Sites.loaded(w,q)))return reply(p,"No intact site missile.",false);
+        if(!found&&(item.isEmpty()||!kind.equals(Workshop.id(item))))return reply(p,"Load the matching missile on the pad first.",false);
+        if(!found&&!mount.clear())return reply(p,"Clear the pad overhead.",false);
         if(!found&&Sites.loaded(w,q))return reply(p,"Launch or salvage the existing missile first.",false);
         List<Point> targets=new ArrayList<>();
         int range=ranges.getOrDefault(kind,0);
@@ -490,7 +504,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         if(found){
             for(int i=1;i<=4;i++)w.setBlockAndUpdate(q.above(i),AIR.defaultBlockState());
             state.silentSites.add(q.asLong());
-        }else if(!pay(p,Map.of(kind,1)))return reply(p,"Missing "+kind,false);
+        }else mount.take();
         if(salvage){
             for(String part:List.of("frame","engine","guidance","crystal"))give(p,part);
         }else{

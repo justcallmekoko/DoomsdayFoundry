@@ -34,8 +34,12 @@ abstract class Capture {
     }
     @Unique private int buildPhase;
     @Unique private void panelFrame(Minecraft mc){
-        if(mc.player==null||mc.level.getGameTime()<start||captures>=4)return;
+        if(mc.player==null||mc.level.getGameTime()<start||captures>=6)return;
         if(mc.gui.screen()==null){
+            if(buildPhase==4){
+                Screenshot.grab(mc.gameDirectory,"panel-mounted.png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+                buildPhase++;
+            }
             if(buildPhase<2&&mc.player.getXRot()==45f){
                 mc.gui.toastManager().clear();
                 if(start==0){start=mc.level.getGameTime()+36;return;}
@@ -46,18 +50,43 @@ abstract class Capture {
             return;
         }
         mc.gui.toastManager().clear();
+        if(mc.player.containerMenu instanceof net.minecraft.world.inventory.ChestMenu menu){
+            if(buildPhase==2){
+                Screenshot.grab(mc.gameDirectory,"panel-loader.png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+                mc.gameMode.handleContainerInput(menu.containerId,54,0,net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,mc.player);
+                buildPhase++;
+                start=mc.level.getGameTime()+14;
+            }else if(buildPhase==3&&menu.getSlot(13).hasItem()){
+                Screenshot.grab(mc.gameDirectory,"panel-loaded.png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+                buildPhase++;
+                start=mc.level.getGameTime()+36;
+            }
+            return;
+        }
         var screen=mc.gui.screen();
         var queue=new java.util.ArrayDeque<net.minecraft.client.gui.components.events.GuiEventListener>(screen.children());
         while(!queue.isEmpty()){
             var widget=queue.remove();
             if(widget instanceof net.minecraft.client.gui.components.events.ContainerEventHandler group)
                 queue.addAll(group.children());
-            if(widget instanceof net.minecraft.client.gui.components.EditBox edit&&captures==0)
+            if(widget instanceof net.minecraft.client.gui.components.FocusableTextWidget map&&map.getHeight()>75&&buildPhase==5){
+                int x=map.getX()+map.getWidth()/2+63,y=map.getY()+map.getHeight()/2+9;
+                var click=new net.minecraft.client.input.MouseButtonEvent(x,y,new net.minecraft.client.input.MouseButtonInfo(1,0));
+                Screenshot.grab(mc.gameDirectory,"panel-before.png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+                if(!map.mouseClicked(click,false))throw new AssertionError("Map click rejected");
+                buildPhase++;
+                start=mc.level.getGameTime()+15;
+                return;
+            }
+            if(widget instanceof net.minecraft.client.gui.components.EditBox edit&&captures==2)
+            {
+                if(edit.getValue().isBlank())throw new AssertionError("Missing map selection");
                 edit.setValue("1200 low -480");
+            }
             if(widget instanceof net.minecraft.client.gui.components.AbstractButton b&&
-                b.getMessage().getString().equals(captures<2?"Review targets":"Confirm launch")){
+                b.getMessage().getString().equals(captures<2?"Coordinates":captures<4?"Review targets":"Confirm launch")){
                 if(captures%2==1){
-                    Screenshot.grab(mc.gameDirectory,captures==1?"panel-targets.png":"panel-review.png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+                    Screenshot.grab(mc.gameDirectory,captures==1?"panel-map.png":captures==3?"panel-targets.png":"panel-review.png",mc.gameRenderer.mainRenderTarget(),1,c->{});
                     mc.execute(()->b.onPress(new net.minecraft.client.input.KeyEvent(257,0,0,false)));
                 }
                 captures++;

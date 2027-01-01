@@ -112,6 +112,7 @@ final class OreViews {
         var current=viewers.computeIfAbsent(p,k->new HashMap<>());
         var next=new HashMap<BlockPos,Surface>();
         for(long pos:state.machines)face(w,p,next,BlockPos.of(pos),BLAST_FURNACE,"centrifuge");
+        for(long pos:state.computers)face(w,p,next,BlockPos.of(pos),REDSTONE_BLOCK,"computer");
         for(long pos:state.pads)pad(w,p,next,BlockPos.of(pos),false);
         pad(w,p,next,Sites.vault(w.getSeed(),p.getBlockX()>>9,p.getBlockZ()>>9),true);
         var center=p.chunkPosition();

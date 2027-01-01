@@ -53,7 +53,10 @@ final class Model {
     static void render(ServerLevel w,Flight f,int index,Vec3 head,Vec3 forward){
         var group=active.computeIfAbsent(f,k->new Model[f.targets().size()]);
         if(group[index]==null)group[index]=new Model(w);
-        var m=group[index];
+        group[index].show(w,head,forward,false);
+    }
+    void show(ServerLevel w,Vec3 head,Vec3 forward,boolean parked){
+        var m=this;
         m.viewers.removeIf(p->{
             if(!w.players().contains(p))return true;
             if(p.position().distanceToSqr(head)<240*240)return false;
@@ -65,6 +68,7 @@ final class Model {
         for(var p:w.players()){
             if(p.position().distanceToSqr(head)>=240*240)continue;
             boolean fresh=m.viewers.add(p);
+            if(!fresh&&parked)continue;
             for(var b:m.parts){
                 if(fresh){
                     p.connection.send(new ClientboundAddEntityPacket(b.getId(),b.getUUID(),head.x,head.y,head.z,pitch,yaw,b.getType(),0,Vec3.ZERO,yaw));

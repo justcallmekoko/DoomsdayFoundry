@@ -145,7 +145,7 @@ public final class Centrifuge extends AbstractContainerMenu {
         return item;
     }
     private static ItemStack icon(Item item,String name){return named(new ItemStack(item),name);}
-    private static ItemStack decoration(Item item,String name,String image){
+    static ItemStack decoration(Item item,String name,String image){
         var stack=icon(item,name);
         if(image.equals("panel"))stack.set(DataComponents.TOOLTIP_DISPLAY,
             new net.minecraft.world.item.component.TooltipDisplay(false,true,new LinkedHashSet<>()));

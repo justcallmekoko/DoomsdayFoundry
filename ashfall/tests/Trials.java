@@ -115,7 +115,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         var grid=menu.getInputGridSlots();
         var output=menu.getResultSlot();
         var pick=net.minecraft.world.inventory.ContainerInput.PICKUP;
-        check(Book.PAGES.size()==20&&Book.PAGES.stream().noneMatch(x->x.name().equals("crystal")),"book has table recipes only");
+        check(Book.PAGES.size()==21&&Book.PAGES.stream().noneMatch(x->x.name().equals("crystal")),"book has table recipes only");
         for(var page:Book.PAGES){
             inv.clearContent();
             for(var slot:grid)slot.set(ItemStack.EMPTY);
@@ -349,31 +349,59 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(Sites.pad(w,center)&&!has(p,"pad"),"install controller in ring");
         inv.setSelectedItem(make("missile"));
         clickTop(center);
+        check(p.containerMenu instanceof Launcher.Menu,"pad opens loading slot");
+        p.containerMenu.clicked(54+inv.getSelectedSlot(),0,shiftSpin,p);
+        p.closeContainer();
+        check(!has(p,"missile")&&state.mounted.containsKey(center.asLong()),"mounted one missile");
+        state.mounts.remove(center.asLong());
+        check(id(Launcher.at(w,center).getItem(0)).equals("missile"),"restore mounted stack");
+        check(run(p,"launch missile 500 low 500")==0,"cannot bypass computer");
+        var terminal=center.south(2);
+        block(terminal.below(),Blocks.STONE);
+        block(terminal,Blocks.AIR);
+        inv.setSelectedItem(make("computer"));
+        clickTop(terminal.below());
+        check(center.equals(PadLink.find(w,terminal)),"direct pad link");
+        clickTop(terminal);
         var console=LaunchPanel.sessions.get(p);
-        check(console!=null&&console.pos().equals(center),"controller opens target dialog");
-        var review="panel "+console.token()+" review 1000 100 1000";
-        check(run(p,review)==1&&has(p,"missile"),"preview does not launch");
-        String confirm="panel "+LaunchPanel.sessions.get(p).token()+" confirm";
+        check(console!=null&&console.pos.equals(center),"computer linked");
+        check(run(p,"panel "+console.token+" world")==1&&console.chart.step()>10000,"world overview");
+        check(run(p,"panel "+console.token+" home")==1&&run(p,"panel "+console.token+" pick 2 1")==1,"map selection");
+        check(run(p,"panel "+console.token+" in")==1&&console.chart.step()==4,"map zoom");
+        check(run(p,"panel "+console.token+" review 1000 100 1000")==1,"preview does not launch");
+        String confirm="panel "+console.token+" confirm";
         block(center.east(),Blocks.AIR);
-        check(run(p,confirm)==0&&has(p,"missile"),"frame broken during review");
+        check(run(p,confirm)==0&&state.mounted.containsKey(center.asLong()),"broken ring blocks confirmation");
         block(center.east(),Blocks.POLISHED_BLACKSTONE);
-        check(run(p,confirm)==0&&has(p,"missile"),"stale confirmation rejected");
-        clickTop(center);
-        check(LaunchPanel.sessions.containsKey(p),"repair restores panel");
+        check(run(p,confirm)==0,"stale confirmation rejected");
+        clickTop(terminal);
         var again=LaunchPanel.sessions.get(p);
-        check(run(p,"panel "+again.token()+" review 1200 high 0")==1,"repair allows review");
-        var second=LaunchPanel.sessions.get(p);
-        inv.setSelectedItem(make("mirv"));
-        check(run(p,"panel "+second.token()+" confirm")==0&&has(p,"mirv"),"held item must match reviewed item");
-        clickTop(center);
+        check(run(p,"panel "+again.token+" review 1200 high 0")==1,"repair allows review");
+        var mount=Launcher.at(w,center);
+        mount.take();
+        mount.setItem(0,make("mirv"));
+        mount.commit();
+        check(run(p,"panel "+again.token+" confirm")==0,"changed missile blocks confirmation");
+        clickTop(terminal);
         var multiple=LaunchPanel.sessions.get(p);
-        check(run(p,"panel "+multiple.token()+" review 1200 high 0 1300 100 20 1400 low 40")==1&&has(p,"mirv"),"review three targets");
-        var reviewed=LaunchPanel.sessions.get(p);
-        check(run(p,"panel "+reviewed.token()+" edit")==1&&has(p,"mirv"),"edit leaves missile intact");
+        check(run(p,"panel "+multiple.token+" review 1200 high 0 1300 100 20 1400 low 40")==1,"review three targets");
+        check(run(p,"panel "+multiple.token+" edit")==1,"edit leaves missile intact");
+        check(run(p,"panel "+multiple.token+" review 1200 high 0 1300 100 20 1400 low 40")==1,"review before disconnect");
+        String detached="panel "+multiple.token+" confirm";
+        block(terminal,Blocks.AIR);
+        check(run(p,detached)==0&&state.mounted.containsKey(center.asLong()),"unplugged computer cannot launch");
+        check(!state.computers.contains(terminal.asLong()),"computer removed");
         block(center,Blocks.AIR);
-        check(!state.pads.contains(center.asLong())&&!LaunchPanel.sessions.containsKey(p),"removing controller unregisters pad");
+        check(!state.mounted.containsKey(center.asLong())&&!state.pads.contains(center.asLong())&&!LaunchPanel.sessions.containsKey(p),"removing controller unregisters pad");
         saved.forEach((q,s)->w.setBlockAndUpdate(q,s));
         inv.clearContent();
+    }
+    void loadPad(BlockPos hub,String key){
+        var stack=selected(p,key);
+        var mount=Launcher.at(w,hub);
+        check(mount.isEmpty()&&!stack.isEmpty(),"load "+key);
+        mount.setItem(0,stack.split(1));
+        mount.commit();
     }
     void clickTop(BlockPos q){
         var hit=new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(q).add(0,.5,0),Direction.UP,q,false);
@@ -1189,7 +1217,36 @@ public class Trials implements ModInitializer,CarpetExtension {
         p.getInventory().clearContent();
     }
     Zone pulse;
+    void testCircuit(){
+        var pc=home.offset(-10,25,6);
+        var pad=pc.east(20);
+        if(tick==10){
+            for(var q:BlockPos.betweenClosed(pad.offset(-1,0,-1),pad.offset(1,0,1)))
+                block(q,q.equals(pad)?Blocks.LODESTONE:Blocks.POLISHED_BLACKSTONE);
+            state.pads.add(pad.asLong());
+            state.computers.add(pc.asLong());
+            block(pc,Blocks.REDSTONE_BLOCK);
+            for(int i=1;i<=18;i++){
+                block(pc.east(i).below(),Blocks.STONE);
+                block(pc.east(i),Blocks.REDSTONE_WIRE);
+            }
+            check(PadLink.find(w,pc)==null,"dust limit");
+            w.setBlockAndUpdate(pc.east(16),Blocks.REPEATER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING,Direction.WEST));
+        }
+        if(tick==25){
+            check(pad.equals(PadLink.find(w,pc)),"repeater restores signal after 15 dust");
+            block(pc.east(4),Blocks.AIR);
+            check(PadLink.find(w,pc)==null,"cut cable");
+            block(pc.east(4),Blocks.REDSTONE_WIRE);
+            w.setBlockAndUpdate(pc.east(16),Blocks.REPEATER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.RepeaterBlock.FACING,Direction.EAST));
+            check(PadLink.find(w,pc)==null,"reversed repeater");
+            for(var q:BlockPos.betweenClosed(pc.offset(0,-1,-1),pad.offset(1,0,1)))block(q,Blocks.AIR);
+        }
+    }
     void testTorch(){
+        testCircuit();
         var pos=home.offset(5,20,5);
         if(tick==10){
             block(pos.below(),Blocks.STONE);
@@ -1553,6 +1610,7 @@ public class Trials implements ModInitializer,CarpetExtension {
             check(!state.deposits.isEmpty()&&state.pads.size()==1&&state.machines.size()==1,"world hardware and mined record");
             check(state.dose.containsKey(pilot)&&state.zones.size()==1,"dose and zone restored");
             check(state.batches.size()==1,"batch restored");
+            check(!state.computers.isEmpty()&&state.mounted.size()==1&&id(Launcher.at(w,BlockPos.of(state.pads.iterator().next())).getItem(0)).equals("icbm"),"computer and installed missile survive restart");
             check(AshLayers.waterSample(ashBase.north(9).above().east(5))!=0
                 &&state.animalDose.get(new java.util.UUID(0,38)).value()==2,"water and animal contamination restored");
             check((state.ashActivity.getOrDefault(ashBase.above().asLong(),0L)&63)==24,"ash activity restored");
@@ -1666,27 +1724,29 @@ public class Trials implements ModInitializer,CarpetExtension {
         for(var q:BlockPos.betweenClosed(hub.offset(-1,0,-1),hub.offset(1,0,1)))
             if(!q.equals(hub))block(q,Blocks.POLISHED_BLACKSTONE);
         check(run(p,"deploy pad")==1,"deploy pad");
+        block(hub.east(2),Blocks.REDSTONE_BLOCK);
+        state.computers.add(hub.east(2).asLong());
         var server=(net.minecraft.server.dedicated.DedicatedServer)s;
         server.setSpawnProtectionRadius(16);
         var spawn=w.getRespawnData().pos();
         check(protectedAt(w,spawn.east(42),26)&&!protectedAt(w,spawn.east(43),26),"spawn blast margin");
-        give(p,"missile");
-        check(run(p,"launch missile "+(spawn.getX()+17)+" 100 "+spawn.getZ())==0&&has(p,"missile"),"protected boundary");
+        give(p,"missile");loadPad(hub,"missile");
+        check(run(p,"launch missile "+(spawn.getX()+17)+" 100 "+spawn.getZ())==0&&state.mounted.containsKey(hub.asLong()),"protected boundary");
         server.setSpawnProtectionRadius(0);
-        check(run(p,"launch missile 2049 230 -3")==0&&has(p,"missile"),"range failure costs nothing");
-        check(run(p,"launch missile 2048 agl:-1 -3")==0&&run(p,"launch missile 2048 agl:385 -3")==0&&has(p,"missile"),"invalid heights preserve missile");
+        check(run(p,"launch missile 2049 230 -3")==0&&state.mounted.containsKey(hub.asLong()),"range failure costs nothing");
+        check(run(p,"launch missile 2048 agl:-1 -3")==0&&run(p,"launch missile 2048 agl:385 -3")==0&&state.mounted.containsKey(hub.asLong()),"invalid heights preserve missile");
         check(run(p,"launch missile 2048 230 -3")==1&&!has(p,"missile"),"inclusive range");
-        give(p,"icbm");
-        check(run(p,"launch icbm 0 999 0")==0&&run(p,"launch icbm 65537 150 -3")==0&&has(p,"icbm"),
+        give(p,"icbm");loadPad(hub,"icbm");
+        check(run(p,"launch icbm 0 999 0")==0&&run(p,"launch icbm 65537 150 -3")==0&&state.mounted.containsKey(hub.asLong()),
             "ICBM altitude and horizontal limit");
         check(run(p,"launch icbm 65536 150 -3")==1,"inclusive ICBM range");
         var longFlight=state.flights.getLast();
-        give(p,"mirv");
+        give(p,"mirv");loadPad(hub,"mirv");
         check(run(p,"launch mirv 40 low 20 44 agl:73 20 48 extreme 20")==1&&state.flights.getLast().offsets().get(1)==73,"mixed altitude launch");
         state.flights.removeLast();
         check(longFlight.duration()==11222&&w.getChunkSource().getChunkNow(4096,-1)==null,"long flight avoids loading target on launch");
-        give(p,"mirv");
-        check(run(p,"launch mirv 49152 120 -3 -49152 130 -3 0 140 49150")==0&&has(p,"mirv"),
+        give(p,"mirv");loadPad(hub,"mirv");
+        check(run(p,"launch mirv 49152 120 -3 -49152 130 -3 0 140 49150")==0&&state.mounted.containsKey(hub.asLong()),
             "third MIRV target one block too far");
         check(run(p,"launch mirv 49152 120 -3 -49152 130 -3 0 140 49149")==1&&state.flights.getLast().duration()==8492,
             "independent MIRV targets at maximum range");
@@ -1757,7 +1817,8 @@ public class Trials implements ModInitializer,CarpetExtension {
         }
         give(p,"guidance");give(p,"guidance");
         check(run(p,"craft mirv")==1,"mixed MIRV assembly");
-        check(run(p,"launch mirv 1 2 3 4 5 6 99999 8 9")==0&&has(p,"mirv")&&state.flights.isEmpty(),"late invalid MIRV target");
+        loadPad(hub,"mirv");
+        check(run(p,"launch mirv 1 2 3 4 5 6 99999 8 9")==0&&state.mounted.containsKey(hub.asLong())&&state.flights.isEmpty(),"late invalid MIRV target");
         check(run(p,"launch mirv 32 230 0 88 230 0 144 230 0")==1,"three targets");
         var f=state.flights.getFirst();
         check(f.charges().equals(List.of(3L,4L,5L)),"payload order "+f.charges());
@@ -1813,6 +1874,8 @@ public class Trials implements ModInitializer,CarpetExtension {
             var q=Sites.vault(w.getSeed(),6+i,0);
             check(Sites.pad(w,q)&&Sites.loaded(w,q),"generated silo "+i);
             move(q.east(2).above());
+            block(q.east(2),Blocks.REDSTONE_BLOCK);
+            state.computers.add(q.east(2).asLong());
             check(q.equals(nearestSignal(w,q,true)),"intact silo signal "+i);
             check(run(p,"launch site "+(q.getX()+65537)+" 230 0")==0
                 &&!state.silentSites.contains(q.asLong()),"failed launch keeps signal "+i);
@@ -2153,6 +2216,9 @@ public class Trials implements ModInitializer,CarpetExtension {
                 block(atSave.above(),Blocks.AIR);
                 check(Sites.openSites.contains(atSave)&&!state.silentSites.contains(atSave.asLong()),
                     "damaged silo still loaded before save");
+                var savedMount=Launcher.at(w,BlockPos.of(state.pads.iterator().next()));
+                savedMount.setItem(0,make("icbm"));
+                savedMount.commit();
                 s.saveAllChunks(true,false,false);
                 check(state.silentSites.contains(atSave.asLong()),"save observes loaded silo without scan");
                 check(state.deposits.contains(new BlockPos(-990,1,-990).asLong()),"save hook drains generation queue");

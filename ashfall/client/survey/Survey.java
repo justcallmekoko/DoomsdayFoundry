@@ -257,7 +257,16 @@ public class Survey implements ModInitializer,CarpetExtension {
                     if(!q.equals(center))w.setBlockAndUpdate(q,POLISHED_BLACKSTONE.defaultBlockState());
                 step(p,"deploy pad",null);
             }
-            case 2400 -> hold(p,"missile");
+            case 2400 -> {
+                hold(p,"missile");
+                var hub=near(p,LODESTONE);
+                var pc=hub.east(2);
+                w.setBlockAndUpdate(pc,REDSTONE_BLOCK.defaultBlockState());
+                state.computers.add(pc.asLong());
+                var mount=Launcher.at(w,hub);
+                mount.setItem(0,p.getMainHandItem().split(1));
+                mount.commit();
+            }
             case 2460 -> step(p,"launch missile 7 80 -405",null);
             case 2461 -> p.setGameMode(GameType.SPECTATOR);
             case 2610 -> System.out.println("FILM END");
@@ -613,12 +622,23 @@ public class Survey implements ModInitializer,CarpetExtension {
             inv.setSelectedItem(Workshop.make("pad"));
         }
         panelTick++;
-        if(panelTick==65||panelTick==130){
+        var terminal=console.east(2);
+        if(panelTick==65||panelTick==110||panelTick==130||panelTick==235){
+            if(panelTick==110)inv.setSelectedItem(Workshop.make("computer"));
             if(panelTick==130)inv.setSelectedItem(Workshop.make("icbm"));
-            var q=panelTick==65?console.below():console;
+            var q=switch(panelTick){
+                case 65->console.below();
+                case 110->terminal.below();
+                case 130->console;
+                default->terminal;
+            };
             var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(q),net.minecraft.core.Direction.UP,q,false);
             player.gameMode.useItemOn(player,w,player.getMainHandItem(),net.minecraft.world.InteractionHand.MAIN_HAND,hit);
-            if(panelTick==130&&!LaunchPanel.sessions.containsKey(player))throw new AssertionError("No launch dialog");
+            if(panelTick==235&&!LaunchPanel.sessions.containsKey(player))throw new AssertionError("No launch dialog");
+        }else if(panelTick==190){
+            if(!state.mounted.containsKey(console.asLong()))throw new AssertionError("Missing mounted missile");
+            player.closeContainer();
+            view(player,console.getX()+.5,console.getY()+2,console.getZ()+3.5,180,18);
         }else if(state.flights.size()==1&&!Workshop.has(player,"icbm")&&spinStage==0){
             System.out.println("PANEL DONE");
             spinStage++;

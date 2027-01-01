@@ -43,7 +43,7 @@ chapters=[
 (2174,'Second guidance unit','The launch pad needs its own guidance unit.','guidance','craft guidance'),
 (2244,'Pad controller','1 lodestone, 1 guidance unit, 8 iron blocks','pad','craft pad'),
 (2310,'Install the controller','Build a ring of 8 polished blackstone first.','pad','deploy pad'),
-(2400,'Launch from the pad','Target in the test world    /    400 blocks north','missile','launch missile 7 80 -405'),
+(2400,'Launch from the computer','Target in the test world    /    400 blocks north','missile','launch missile 7 80 -405'),
 (2464,'Liftoff','Tracking camera    /    Workshop resource pack','')]
 steps=re.findall(r'FILM (\d+) (\d+) (.+)',log)
 assert [c for _,_,c in steps]==[row[4] for row in chapters if len(row)>4]

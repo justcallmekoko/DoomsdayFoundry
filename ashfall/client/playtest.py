@@ -413,7 +413,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             host.server_close()
             assert host.downloaded
         if panel:
-            assert all((report/'frames'/f'panel-{stage}.png').exists() for stage in ('ring','built','targets','review'))
+            assert all((report/'frames'/f'panel-{stage}.png').exists() for stage in ('ring','built','loader','loaded','mounted','map','targets','review'))
             print('Launch pad',report)
             sys.exit(0)
         if spin:
