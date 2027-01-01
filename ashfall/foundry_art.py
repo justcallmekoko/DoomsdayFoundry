@@ -1,4 +1,4 @@
-"""Original pixel art for the server pack. Coordinates use a 16-pixel grid."""
+"""Pixel art for the server pack. PNGs in ashfall/art, generated with PixelLab, replace matching tiles here."""
 from math import hypot
 
 INK=dict(zip(" .0123456789abcdefgkmnpqrstuvwxyz",
@@ -177,6 +177,14 @@ def panels():
         out[name]=t
     return out
 
+def weather(t):
+    worn={'k':'gg','g':'fk','m':'kg','6':'54','5':'43','4':'3e'}
+    for y,row in enumerate(t.rows):
+        for x,c in enumerate(row):
+            n=(x*73^y*151^x*y*37)%19
+            if c in worn and n<4:t.dot(x,y,worn[c][n<2])
+    return t
+
 def suit(legs):
     # Standard humanoid equipment UV islands, including mirrored limbs.
     a=Tile(64,32)
@@ -191,9 +199,9 @@ def suit(legs):
     a.box(40,23,55,24,'6').box(40,28,55,31,'1').box(40,29,55,29,'3')
     if legs:
         a.box(0,26,15,31,'g').box(4,24,7,26,'2').box(0,27,15,27,'6')
-        return a
+        return weather(a)
     a.box(0,8,31,15,'k').box(8,0,23,7,'m').box(0,14,31,15,'g')
     a.box(7,9,16,14,'0').box(8,10,15,13,'p').box(8,10,15,11,'q')
     a.line(8,12,10,10,'s').dot(11,10,'r').box(10,13,13,15,'1').box(11,14,12,14,'4')
     for x in (6,15):a.box(x,13,x+2,15,'2').box(x,14,x+2,14,'6')
-    return a
+    return weather(a)

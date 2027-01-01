@@ -84,7 +84,8 @@ def assets(write):
     write('assets/ashfall/sounds.json',sounds)
     colors={k:v+'ff' if len(v)==6 else v for k,v in art.INK.items()}
     def texture(path,t):
-        write('assets/ashfall/textures/'+path+'.png',png(t.rows,colors))
+        drawn=Path(__file__).with_name('art')/(path+'.png')
+        write('assets/ashfall/textures/'+path+'.png',drawn.read_bytes() if drawn.exists() else png(t.rows,colors))
     def define(path,parent,**textures):
         write(f'assets/ashfall/models/{path}.json',dict(parent='minecraft:'+parent,
               textures={k:'ashfall:'+v for k,v in textures.items()}))
