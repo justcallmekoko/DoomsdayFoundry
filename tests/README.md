@@ -203,3 +203,7 @@ Use `ASH_SCENE=book` with the same capture command. The test client opens the va
 ### Centrifuge
 
 Run the capture command with `ASH_SCENE=spin` and `ASH_FULL=6`. The capture client opens the standard container, shift-clicks all three ingredients, waits a full minute and collects the canister. The server checks delivery and the empty output. The frames folder contains idle, busy and ready screenshots. The suite runs with the resource pack enabled and disabled.
+
+### Launch pad
+
+Use `ASH_SCENE=panel` and `ASH_FULL=6` for the launch dialog test. It captures the ring and installed controller, fills the vanilla target field, presses both review and confirmation buttons and checks that the server recorded one flight and consumed the item.

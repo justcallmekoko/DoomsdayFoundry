@@ -32,6 +32,40 @@ abstract class Capture {
             if(box!=null&&!box.getValue().equals("doomsday"))box.setValue("doomsday");
         }catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
     }
+    @Unique private int buildPhase;
+    @Unique private void panelFrame(Minecraft mc){
+        if(mc.player==null||mc.level.getGameTime()<start||captures>=4)return;
+        if(mc.gui.screen()==null){
+            if(buildPhase<2&&mc.player.getXRot()==45f){
+                mc.gui.toastManager().clear();
+                if(start==0){start=mc.level.getGameTime()+36;return;}
+                Screenshot.grab(mc.gameDirectory,buildPhase==0?"panel-ring.png":"panel-built.png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+                buildPhase++;
+                start=mc.level.getGameTime()+62;
+            }
+            return;
+        }
+        mc.gui.toastManager().clear();
+        var screen=mc.gui.screen();
+        var queue=new java.util.ArrayDeque<net.minecraft.client.gui.components.events.GuiEventListener>(screen.children());
+        while(!queue.isEmpty()){
+            var widget=queue.remove();
+            if(widget instanceof net.minecraft.client.gui.components.events.ContainerEventHandler group)
+                queue.addAll(group.children());
+            if(widget instanceof net.minecraft.client.gui.components.EditBox edit&&captures==0)
+                edit.setValue("1200 low -480");
+            if(widget instanceof net.minecraft.client.gui.components.AbstractButton b&&
+                b.getMessage().getString().equals(captures<2?"Review targets":"Confirm launch")){
+                if(captures%2==1){
+                    Screenshot.grab(mc.gameDirectory,captures==1?"panel-targets.png":"panel-review.png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+                    mc.execute(()->b.onPress(new net.minecraft.client.input.KeyEvent(257,0,0,false)));
+                }
+                captures++;
+                start=mc.level.getGameTime()+12;
+                return;
+            }
+        }
+    }
     @Unique private void spinFrame(Minecraft mc){
         if(mc.player==null||!(mc.player.containerMenu instanceof net.minecraft.world.inventory.ChestMenu menu)
             ||mc.gui.screen()==null||mc.gameMode==null)return;
@@ -53,6 +87,7 @@ abstract class Capture {
     @Unique private void recipeFrame(){
         var mc=Minecraft.getInstance();
         if(new java.io.File(mc.gameDirectory,"finish.now").exists()){mc.stop();return;}
+        if(Boolean.getBoolean("fx.panel")){panelFrame(mc);return;}
         if(Boolean.getBoolean("fx.spin")){spinFrame(mc);return;}
         boolean book=Boolean.getBoolean("fx.book");
         if(book&&mc.player!=null)mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING,true);

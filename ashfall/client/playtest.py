@@ -20,7 +20,9 @@ workshop=scene=='workshop'
 if workshop:flags+=['-Dfx.movie=true','-Dfx.survey=true']
 book=scene=='book'
 spin=scene=='spin'
-recipes=scene=='recipes' or book or spin
+panel=scene=='panel'
+recipes=scene=='recipes' or book or spin or panel
+if panel:flags.append('-Dfx.panel=true')
 if spin:flags.append('-Dfx.spin=true')
 if book:flags.append('-Dfx.book=true')
 if recipes:flags.append('-Dfx.recipes=true')
@@ -215,6 +217,13 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 waitfor('FILM END',260)
                 (client/'finish.now').touch()
                 if game.wait(timeout=30):raise RuntimeError('workshop capture failed')
+            elif panel:
+                time.sleep(4)
+                (lab/'panel.now').touch()
+                waitfor('PANEL DONE',35)
+                time.sleep(.5)
+                (client/'finish.now').touch()
+                assert game.wait(timeout=25)==0
             elif spin:
                 time.sleep(4)
                 (lab/'spin.now').touch()
@@ -403,6 +412,10 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             host.shutdown()
             host.server_close()
             assert host.downloaded
+        if panel:
+            assert all((report/'frames'/f'panel-{stage}.png').exists() for stage in ('ring','built','targets','review'))
+            print('Launch pad',report)
+            sys.exit(0)
         if spin:
             assert all((report/'frames'/f'spin-{stage}.png').exists() for stage in ('idle','busy','ready'))
             print('Centrifuge',report)

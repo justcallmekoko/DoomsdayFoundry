@@ -41,8 +41,8 @@ chapters=[
 (2034,'Rocket','Frame, engine and guidance unit','rocket','craft rocket'),
 (2104,'Missile','Rocket and warhead','missile','craft missile'),
 (2174,'Second guidance unit','The launch pad needs its own guidance unit.','guidance','craft guidance'),
-(2244,'Launch pad','1 lodestone, 8 polished blackstone, 1 guidance unit, 8 iron blocks','pad','craft pad'),
-(2310,'Place the launch pad','Clear a 3 × 3 area on level ground.','pad','deploy pad'),
+(2244,'Pad controller','1 lodestone, 1 guidance unit, 8 iron blocks','pad','craft pad'),
+(2310,'Install the controller','Build a ring of 8 polished blackstone first.','pad','deploy pad'),
 (2400,'Launch from the pad','Target in the test world    /    400 blocks north','missile','launch missile 7 80 -405'),
 (2464,'Liftoff','Tracking camera    /    Workshop resource pack','')]
 steps=re.findall(r'FILM (\d+) (\d+) (.+)',log)

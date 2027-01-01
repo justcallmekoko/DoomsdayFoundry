@@ -41,7 +41,7 @@ final class Workshop {
         recipe("missile",FIREWORK_ROCKET,"rocket",1,"warhead",1);
         recipe("icbm",END_ROD,"missile",1,"engine",2,NETHERITE_INGOT,1);
         recipe("mirv",TRIDENT,"icbm",1,"warhead",2,"guidance",2,NETHERITE_INGOT,1);
-        recipe("pad",LODESTONE,LODESTONE,1,POLISHED_BLACKSTONE,8,"guidance",1,IRON_BLOCK,8);
+        recipe("pad",LODESTONE,LODESTONE,1,"guidance",1,IRON_BLOCK,8);
     }
     static String label(String id){
         return switch(id){
@@ -51,7 +51,7 @@ final class Workshop {
             case "counter"->"Geiger counter + dosimeter";
             case "receiver"->"Early warning receiver";
             case "crystal"->"Uranium-235 • 1 kg";
-            case "pad"->"Launch pad";
+            case "pad"->"Launch pad controller";
             case "hood","coat","pants","boots"->"Hazmat "+id;
             case "tainted"->"Irradiated meat • unsafe";
             case "icbm","mirv"->id.toUpperCase(Locale.ROOT);

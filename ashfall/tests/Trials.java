@@ -338,8 +338,40 @@ public class Trials implements ModInitializer,CarpetExtension {
         }
         inv.setSelectedItem(make("pad"));
         clickTop(center.below());
-        check(Sites.pad(w,center)&&!has(p,"pad"),"right click places whole pad");
-        state.pads.remove(center.asLong());
+        check(w.getBlockState(center).isAir()&&has(p,"pad"),"a controller alone cannot build a pad");
+        for(var q:BlockPos.betweenClosed(center.offset(-1,0,-1),center.offset(1,0,1)))
+            if(!q.equals(center))block(q,Blocks.POLISHED_BLACKSTONE);
+        block(center.north(),Blocks.BLACKSTONE);
+        clickTop(center.below());
+        check(has(p,"pad")&&!Sites.pad(w,center),"wrong ring material rejected");
+        block(center.north(),Blocks.POLISHED_BLACKSTONE);
+        clickTop(center.below());
+        check(Sites.pad(w,center)&&!has(p,"pad"),"install controller in ring");
+        inv.setSelectedItem(make("missile"));
+        clickTop(center);
+        var console=LaunchPanel.sessions.get(p);
+        check(console!=null&&console.pos().equals(center),"controller opens target dialog");
+        var review="panel "+console.token()+" review 1000 100 1000";
+        check(run(p,review)==1&&has(p,"missile"),"preview does not launch");
+        String confirm="panel "+LaunchPanel.sessions.get(p).token()+" confirm";
+        block(center.east(),Blocks.AIR);
+        check(run(p,confirm)==0&&has(p,"missile"),"frame broken during review");
+        block(center.east(),Blocks.POLISHED_BLACKSTONE);
+        check(run(p,confirm)==0&&has(p,"missile"),"stale confirmation rejected");
+        clickTop(center);
+        check(LaunchPanel.sessions.containsKey(p),"repair restores panel");
+        var again=LaunchPanel.sessions.get(p);
+        check(run(p,"panel "+again.token()+" review 1200 high 0")==1,"repair allows review");
+        var second=LaunchPanel.sessions.get(p);
+        inv.setSelectedItem(make("mirv"));
+        check(run(p,"panel "+second.token()+" confirm")==0&&has(p,"mirv"),"held item must match reviewed item");
+        clickTop(center);
+        var multiple=LaunchPanel.sessions.get(p);
+        check(run(p,"panel "+multiple.token()+" review 1200 high 0 1300 100 20 1400 low 40")==1&&has(p,"mirv"),"review three targets");
+        var reviewed=LaunchPanel.sessions.get(p);
+        check(run(p,"panel "+reviewed.token()+" edit")==1&&has(p,"mirv"),"edit leaves missile intact");
+        block(center,Blocks.AIR);
+        check(!state.pads.contains(center.asLong())&&!LaunchPanel.sessions.containsKey(p),"removing controller unregisters pad");
         saved.forEach((q,s)->w.setBlockAndUpdate(q,s));
         inv.clearContent();
     }
@@ -1616,6 +1648,8 @@ public class Trials implements ModInitializer,CarpetExtension {
             var items=new TreeMap<String,Integer>();
             inputs.forEach((item,n)->items.put(item instanceof Item v
                 ?net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(v).getPath():item.toString(),n));
+            // The survival snapshot counts a usable pad, including its hand-built frame.
+            if(id.equals("pad"))items.put("polished_blackstone",8);
             costs.put(id,items);
         });
         var delay=state.batches.get(near(p,Blocks.BLAST_FURNACE).asLong())-w.getGameTime();
@@ -1627,6 +1661,10 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(run(p,"craft crystal")==1,"second batch");
         p.setYRot(180);
         give(p,"pad");
+        check(run(p,"deploy pad")==0&&has(p,"pad"),"deploy command cannot create frame");
+        var hub=p.blockPosition().relative(p.getDirection(),3);
+        for(var q:BlockPos.betweenClosed(hub.offset(-1,0,-1),hub.offset(1,0,1)))
+            if(!q.equals(hub))block(q,Blocks.POLISHED_BLACKSTONE);
         check(run(p,"deploy pad")==1,"deploy pad");
         var server=(net.minecraft.server.dedicated.DedicatedServer)s;
         server.setSpawnProtectionRadius(16);

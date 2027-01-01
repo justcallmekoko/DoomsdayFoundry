@@ -13,7 +13,7 @@ final class Guide {
         p.sendSystemMessage(Component.literal("§6§lDOOMSDAY FOUNDRY   §7/   Overworld operations")
             .append(action("Dose","status",false)));
         p.sendSystemMessage(Component.literal("§fWorkshop").append(action("Recipes","recipe",false))
-            .append(action("Deploy centrifuge","deploy centrifuge",true)).append(action("Deploy pad","deploy pad",true)));
+            .append(action("Deploy centrifuge","deploy centrifuge",true)).append(action("Build pad","recipe pad",false)));
         p.sendSystemMessage(Component.literal("§fU-235 • enter whole kg or all")
             .append(action("Warhead","craft warhead ",true)).append(action("Add to held","load ",true)));
         p.sendSystemMessage(Component.literal("§fScan").append(action("Uranium","scan ore",false))
@@ -50,6 +50,7 @@ final class Guide {
                     p.sendSystemMessage(line);
                 }
             }
+            if(id.equals("pad"))p.sendSystemMessage(Component.literal(LaunchPanel.BUILD+" Hold a missile and right-click the controller."));
             if(id.equals("purifier"))p.sendSystemMessage(Component.literal("Combine the purifier, an untreated bucket and one charcoal at a table. The purifier stays in the grid."));
             if(id.equals("warhead"))p.sendSystemMessage(Component.literal("All canisters in the grid go into one warhead. Add more by combining it with canisters."));
             if(id.equals("counter"))p.sendSystemMessage(Component.literal("Hold in either hand for local dose rate and personal dose. Units scale automatically."));

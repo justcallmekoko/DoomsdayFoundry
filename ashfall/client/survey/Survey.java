@@ -251,7 +251,12 @@ public class Survey implements ModInitializer,CarpetExtension {
             case 2180 -> step(p,"craft guidance","guidance");
             case 2250 -> step(p,"craft pad","pad");
             case 2310 -> view(p,7.5,104,-1.5,180,22);
-            case 2360 -> step(p,"deploy pad",null);
+            case 2360 -> {
+                var center=p.blockPosition().relative(p.getDirection(),3);
+                for(var q:BlockPos.betweenClosed(center.offset(-1,0,-1),center.offset(1,0,1)))
+                    if(!q.equals(center))w.setBlockAndUpdate(q,POLISHED_BLACKSTONE.defaultBlockState());
+                step(p,"deploy pad",null);
+            }
             case 2400 -> hold(p,"missile");
             case 2460 -> step(p,"launch missile 7 80 -405",null);
             case 2461 -> p.setGameMode(GameType.SPECTATOR);
@@ -590,6 +595,35 @@ public class Survey implements ModInitializer,CarpetExtension {
         player.containerMenu.broadcastFullState();
         waitingForCraft=true;
     }
+    BlockPos console;
+    int panelTick;
+    void panel(ServerLevel w,ServerPlayer player){
+        var inv=player.getInventory();
+        if(console==null){
+            player.setGameMode(GameType.SURVIVAL);
+            console=player.blockPosition().north(3).above(7);
+            for(var q:BlockPos.betweenClosed(console.offset(-6,-1,-6),console.offset(6,-1,6)))
+                w.setBlockAndUpdate(q,SMOOTH_STONE.defaultBlockState());
+            for(var q:BlockPos.betweenClosed(console.offset(-1,0,-1),console.offset(1,0,1)))
+                w.setBlockAndUpdate(q,q.equals(console)?AIR.defaultBlockState():POLISHED_BLACKSTONE.defaultBlockState());
+            var stand=console.south(3).above();
+            w.setBlockAndUpdate(stand,SMOOTH_STONE.defaultBlockState());
+            view(player,stand.getX()+.5,stand.getY()+1,stand.getZ()+.5,180,45);
+            inv.clearContent();
+            inv.setSelectedItem(Workshop.make("pad"));
+        }
+        panelTick++;
+        if(panelTick==65||panelTick==130){
+            if(panelTick==130)inv.setSelectedItem(Workshop.make("icbm"));
+            var q=panelTick==65?console.below():console;
+            var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(q),net.minecraft.core.Direction.UP,q,false);
+            player.gameMode.useItemOn(player,w,player.getMainHandItem(),net.minecraft.world.InteractionHand.MAIN_HAND,hit);
+            if(panelTick==130&&!LaunchPanel.sessions.containsKey(player))throw new AssertionError("No launch dialog");
+        }else if(state.flights.size()==1&&!Workshop.has(player,"icbm")&&spinStage==0){
+            System.out.println("PANEL DONE");
+            spinStage++;
+        }
+    }
     int spinStage;
     void spin(ServerLevel w,ServerPlayer player){
         if(spinStage==0){
@@ -614,6 +648,7 @@ public class Survey implements ModInitializer,CarpetExtension {
     public void onTick(MinecraftServer s){
         var w=s.overworld();
         if(w.players().isEmpty()||state==null)return;
+        if(Files.exists(Path.of("panel.now"))){panel(w,w.players().getFirst());return;}
         if(Files.exists(Path.of("spin.now"))){spin(w,w.players().getFirst());return;}
         if(Files.exists(Path.of("recipe-0"))){recipes(w.players().getFirst());return;}
         if(Files.exists(Path.of("burial.now"))){burial(w);return;}

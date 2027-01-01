@@ -162,7 +162,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         return state.flights.size()>=8||pending>72;
     }
     public void onServerClosed(MinecraftServer server){drain();Sites.refresh(server.overworld());}
-    public static void closed(){Shelter.clear();Wildlife.publish(null);RadiationBoundary.clear();OreViews.viewers.clear();OreViews.retiring.clear();Model.active.clear();state=null;data=null;Sites.deposits.clear();Sites.openSites.clear();}
+    public static void closed(){LaunchPanel.sessions.clear();Shelter.clear();Wildlife.publish(null);RadiationBoundary.clear();OreViews.viewers.clear();OreViews.retiring.clear();Model.active.clear();state=null;data=null;Sites.deposits.clear();Sites.openSites.clear();}
     public void onTick(MinecraftServer server){
         if(state==null)return;
         var w=server.overworld();
@@ -252,7 +252,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         for(var q:BlockPos.betweenClosed(a.offset(-4,-3,-4),a.offset(4,3,4))){
             if((w.getBlockState(q).getBlock()==b||b==WATER&&AshLayers.source(w.getBlockState(q))) && w.mayInteract(p,q)
                 &&(b!=BLAST_FURNACE||state.machines.contains(q.asLong()))
-                &&(b!=LODESTONE||Sites.pad(w,q))
+                &&(b!=LODESTONE||LaunchPanel.registered(w,q)&&Sites.pad(w,q))
                 &&(best==null||q.distSqr(a)<best.distSqr(a)))best=q.immutable();
         }
         return best;
@@ -267,6 +267,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         if(Set.of("launch","scan","status").contains(a[0])&&Pulse.jammed(p,w.getGameTime()))
             return reply(p,"Electronics offline. Try again shortly.",false);
         switch(a[0]){
+            case "panel":return LaunchPanel.handle(p,a);
             case "heights":{
                 try{
                     long kg=Long.parseLong(id);
@@ -344,12 +345,22 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         var w=p.level();
         boolean pad=id.equals("pad");
         int r=pad?1:0;
-        for(var q:BlockPos.betweenClosed(center.offset(-r,0,-r),center.offset(r,0,r)))
-            if(!w.isInWorldBounds(q)||!w.getWorldBorder().isWithinBounds(q)||!w.mayInteract(p,q)||!w.getBlockState(q).isAir()||w.getBlockState(q.below()).isAir())
-                return reply(p,"Clear a flat, supported site.",false);
-        if(!pay(p,Map.of(id,1)))return reply(p,"Craft the kit first.",false);
-        for(var q:BlockPos.betweenClosed(center.offset(-r,0,-r),center.offset(r,0,r)))
-            w.setBlockAndUpdate(q,(pad?(q.equals(center)?LODESTONE:POLISHED_BLACKSTONE):BLAST_FURNACE).defaultBlockState());
+        for(var q:BlockPos.betweenClosed(center.offset(-r,0,-r),center.offset(r,0,r))){
+            if(!w.isInWorldBounds(q)||!w.getWorldBorder().isWithinBounds(q)||!w.mayInteract(p,q)||w.getBlockState(q.below()).isAir())
+                return reply(p,"Choose a supported site inside the build area.",false);
+            if(q.equals(center)){
+                if(!w.getBlockState(q).isAir()||!w.getEntitiesOfClass(LivingEntity.class,new net.minecraft.world.phys.AABB(q)).isEmpty())
+                    return reply(p,"Clear the center first.",false);
+            }else if(!w.getBlockState(q).is(POLISHED_BLACKSTONE))
+                return reply(p,LaunchPanel.BUILD,false);
+        }
+        if(!has(p,id))return reply(p,"Craft the controller or kit first.",false);
+        if(!w.setBlockAndUpdate(center,(pad?LODESTONE:BLAST_FURNACE).defaultBlockState()))
+            return reply(p,"Could not install here.",false);
+        if(!pay(p,Map.of(id,1))){
+            w.setBlockAndUpdate(center,AIR.defaultBlockState());
+            return reply(p,"Missing item.",false);
+        }
         (pad?state.pads:state.machines).add(center.asLong());
         save();
         return reply(p,"Deployed "+label(id)+" at "+center.toShortString(),true);
@@ -360,6 +371,10 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         if(state==null||w.dimension()!=Level.OVERWORLD||!p.mayBuild()||!p.isAlive()||p.isSpectator()
             ||!w.mayInteract(p,q)||!w.getWorldBorder().isWithinBounds(q))return false;
         if(!place){
+            if(w.getBlockState(q).is(LODESTONE)&&LaunchPanel.registered(w,q)){
+                LaunchPanel.open(p,q);
+                return true;
+            }
             if(!w.getBlockState(q).is(BLAST_FURNACE)||!state.machines.contains(q.asLong()))return false;
             Centrifuge.open(p,q);
             return true;
@@ -368,10 +383,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         if((kit.equals("centrifuge")||kit.equals("pad"))&&hit.getDirection()==net.minecraft.core.Direction.UP
             &&!w.getBlockState(q).is(CRAFTING_TABLE)){
             var center=q.above();
-            int r=kit.equals("pad")?1:0;
-            if(!w.getEntitiesOfClass(LivingEntity.class,new net.minecraft.world.phys.AABB(center).inflate(r,0,r)).isEmpty())
-                reply(p,"Clear the site first.",false);
-            else deploy(p,kit,center);
+            deploy(p,kit,center);
             return true;
         }
         return false;
@@ -434,12 +446,14 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         return best;
     }
     static int launch(ServerPlayer p,String[] a){
+        return launch(p,a,near(p,LODESTONE),false);
+    }
+    static int launch(ServerPlayer p,String[] a,BlockPos q,boolean review){
         var w=p.level();
-        var q=near(p,LODESTONE);
         if(q==null||!Sites.pad(w,q))return reply(p,"Stand by an intact pad.",false);
         var origin=new Point(q);
         boolean vault=q.equals(Sites.vault(w.getSeed(),q.getX()>>9,q.getZ()>>9));
-        if(!vault&&!state.pads.contains(q.asLong()))return reply(p,"Deploy a pad kit first.",false);
+        if(!vault&&!state.pads.contains(q.asLong()))return reply(p,"Install a launch pad controller first.",false);
         boolean salvage=a[0].equals("salvage");
         String kind=salvage?"site":a.length>1?a[1]:"";
         var offsets=new ArrayList<Integer>();
@@ -471,6 +485,9 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         }
         if(found){
             for(int i=1;i<=4;i++)if(!w.mayInteract(p,q.above(i)))return reply(p,"Protected silo.",false);
+        }
+        if(review)return 1;
+        if(found){
             for(int i=1;i<=4;i++)w.setBlockAndUpdate(q.above(i),AIR.defaultBlockState());
             state.silentSites.add(q.asLong());
         }else if(!pay(p,Map.of(kind,1)))return reply(p,"Missing "+kind,false);
