@@ -65,6 +65,11 @@ public final class Table {
         }
         return new Plan(make(name),take);
     }
+    static Object key(ItemStack stack){
+        if(Water.untreated(stack))return "untreated";
+        String tag=id(stack);
+        return tag.isEmpty()?stack.getItem():tag;
+    }
     public static Plan match(ServerPlayer p,CraftingContainer grid){
         if(p.level().dimension()!=Level.OVERWORLD||!p.mayBuild()||!p.isAlive()||p.isSpectator()
             ||grid.getWidth()!=3||grid.getHeight()!=3)return null;
@@ -73,8 +78,7 @@ public final class Table {
         for(int i=0;i<9;i++){
             var stack=grid.getItem(i);
             if(stack.isEmpty())continue;
-            String tag=id(stack);
-            Object key=Water.untreated(stack)?"untreated":tag.isEmpty()?stack.getItem():tag;
+            Object key=key(stack);
             keys[i]=key;
             totals.merge(key,stack.getCount(),Integer::sum);
         }

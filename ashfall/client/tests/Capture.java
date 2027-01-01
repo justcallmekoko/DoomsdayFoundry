@@ -19,16 +19,50 @@ abstract class Capture {
         if(Boolean.getBoolean("fx.recipes"))recipeFrame();
     }
     @Unique private String recipeId="";
+    @Unique private void findRecipes(Minecraft mc){
+        try{
+            var screen=net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen.class;
+            var component=net.minecraft.client.gui.screens.recipebook.RecipeBookComponent.class;
+            var field=screen.getDeclaredField("recipeBookComponent");
+            field.setAccessible(true);
+            var panel=field.get(mc.gui.screen());
+            var search=component.getDeclaredField("searchBox");
+            search.setAccessible(true);
+            var box=(net.minecraft.client.gui.components.EditBox)search.get(panel);
+            if(box!=null&&!box.getValue().equals("doomsday"))box.setValue("doomsday");
+        }catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
+    }
     @Unique private void recipeFrame(){
         var mc=Minecraft.getInstance();
         if(new java.io.File(mc.gameDirectory,"finish.now").exists()){mc.stop();return;}
+        boolean book=Boolean.getBoolean("fx.book");
+        if(book&&mc.player!=null)mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING,true);
         if(mc.player==null||!(mc.player.containerMenu instanceof net.minecraft.world.inventory.CraftingMenu menu)
             ||mc.gui.screen()==null||mc.gameMode==null)return;
         mc.gui.toastManager().clear();
         long tick=mc.level.getGameTime();
         if(tick<start)return;
         var pick=net.minecraft.world.inventory.ContainerInput.PICKUP;
-        if(!menu.getSlot(19).hasItem()&&menu.getCarried().isEmpty()){
+        if(book)findRecipes(mc);
+        if(book&&!menu.getSlot(19).hasItem()&&!menu.getSlot(0).hasItem()){
+            var path=mc.gameDirectory.toPath().resolve("book.now");
+            if(!java.nio.file.Files.exists(path))return;
+            String target;
+            try{target=java.nio.file.Files.readString(path);}catch(java.io.IOException ignored){return;}
+            if(target.isBlank()||target.equals(recipeId))return;
+            for(var collection:mc.player.getRecipeBook().getCollections())for(var entry:collection.getRecipes()){
+                if(!(entry.display() instanceof net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay shape)
+                    ||!(shape.result() instanceof net.minecraft.world.item.crafting.display.SlotDisplay.ItemStackSlotDisplay result))continue;
+                var data=result.stack().create().get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
+                if(data==null||!target.equals(data.copyTag().getStringOr("ashfall",""))||!collection.isCraftable(entry.id()))continue;
+                System.out.println("BOOK SELECT "+target+" "+entry.id());
+                mc.gameMode.handlePlaceRecipe(menu.containerId,entry.id(),false);
+                start=tick+5;
+                return;
+            }
+            return;
+        }
+        if(!book&&!menu.getSlot(19).hasItem()&&menu.getCarried().isEmpty()){
             for(int i=0;i<9;i++)if(menu.getSlot(i+10).hasItem()){
                 start=tick+3;
                 mc.gameMode.handleContainerInput(menu.containerId,i+10,0,pick,mc.player);

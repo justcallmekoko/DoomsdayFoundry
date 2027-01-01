@@ -18,7 +18,9 @@ sickness=scene=='sickness' or meter
 if sickness:flags+=['-Dfx.movie=true','-Dfx.survey=true','-Dfx.sickness=true']
 workshop=scene=='workshop'
 if workshop:flags+=['-Dfx.movie=true','-Dfx.survey=true']
-recipes=scene=='recipes'
+book=scene=='book'
+recipes=scene=='recipes' or book
+if book:flags.append('-Dfx.book=true')
 if recipes:flags.append('-Dfx.recipes=true')
 catalog=scene=='catalog' or workshop or recipes
 gallery=scene=='gallery' or catalog
@@ -218,6 +220,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 assert len(keys)==len(set(keys)) and keys
                 time.sleep(4)
                 for i,key in enumerate(keys):
+                    if book:(client/'book.now').write_text(key)
                     (lab/f'recipe-{i}').touch()
                     for _ in range(200):
                         if (client/f'screenshots/recipe-{key}.png').exists():break

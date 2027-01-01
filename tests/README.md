@@ -195,3 +195,7 @@ The Survival fixture places the observer 400 blocks downwind of a 96-block field
 After the client build, run `python ashfall/client/playtest.py` with `ASH_SCENE=recipes`. The disposable server supplies ingredients in Survival. A capture-only client clicks them into a real table, takes each output and waits for server confirmation. The counter uses shift-click. Set `ASH_PACK=0` to test without the pack. The centrifuge batch is tested separately on the server.
 
 Run `python ashfall/client/recipe_panels.py <capture-directory>` on the printed directory. Review the PNGs in `panels` for overlays and correct stack counts before copying them to the wiki root. Keep the test at 1280 × 720 and GUI scale 3.
+
+### Recipe book
+
+Use `ASH_SCENE=book` with the same capture command. The test client opens the vanilla book, enters `doomsday`, waits for each result to become craftable and calls the vanilla recipe selection handler. The server verifies all 18 outputs. The full-screen images in `frames` include the book. Run with `ASH_PACK=0` and `ASH_PACK=1`. Server tests also cover both extra actions, missing supplies and a full inventory.

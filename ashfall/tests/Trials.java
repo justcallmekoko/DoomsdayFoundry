@@ -104,12 +104,93 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(AshLayers.settle(w,base.getX(),base.getZ(),now,24),"ash ready to save");
         check(!AshLayers.settle(w,120000,90000)&&w.getChunkSource().getChunkNow(7500,5625)==null,"ash cannot load distant terrain");
     }
+    void bookClick(net.minecraft.world.inventory.CraftingMenu menu,String name,boolean max){
+        int index=0;
+        while(!Book.PAGES.get(index).name().equals(name))index++;
+        p.connection.handlePlaceRecipe(new net.minecraft.network.protocol.game.ServerboundPlaceRecipePacket(
+            menu.containerId,new net.minecraft.world.item.crafting.display.RecipeDisplayId(Book.BASE+index),max));
+    }
+    void testBook(net.minecraft.world.inventory.CraftingMenu menu){
+        var inv=p.getInventory();
+        var grid=menu.getInputGridSlots();
+        var output=menu.getResultSlot();
+        var pick=net.minecraft.world.inventory.ContainerInput.PICKUP;
+        check(Book.PAGES.size()==20&&Book.PAGES.stream().noneMatch(x->x.name().equals("crystal")),"book has table recipes only");
+        for(var page:Book.PAGES){
+            inv.clearContent();
+            for(var slot:grid)slot.set(ItemStack.EMPTY);
+            int i=0;
+            for(var stack:page.layout())if(!stack.isEmpty()){
+                var item=stack.copy();
+                if(Water.untreated(item)||item.is(Items.WATER_BUCKET))
+                    net.minecraft.world.item.component.CustomData.update(DataComponents.CUSTOM_DATA,item,t->t.putLong("df_water",1234L));
+                inv.setItem(i++,item);
+            }
+            bookClick(menu,page.name(),false);
+            String name=page.name();
+            check(switch(name){
+                case "load"->id(output.getItem()).equals("warhead")&&amount(output.getItem(),0)==4;
+                case "purify"->output.getItem().is(Items.WATER_BUCKET)&&!Water.untreated(output.getItem());
+                default->id(output.getItem()).equals(name);
+            },"book click "+name);
+            menu.clicked(0,0,pick,p);
+            check(!menu.getCarried().isEmpty()&&grid.stream().filter(slot->slot.hasItem()).count()==(name.equals("purify")?1:0),
+                "book pickup "+name);
+            menu.setCarried(ItemStack.EMPTY);
+        }
+        inv.clearContent();
+        inv.setItem(0,new ItemStack(Items.DIRT,12));
+        grid.getFirst().set(new ItemStack(Items.DIRT,3));
+        bookClick(menu,"counter",false);
+        check(!output.hasItem()&&inv.getItem(0).getCount()==15&&!grid.getFirst().hasItem(),"ghost returns grid items");
+        for(int i=0;i<36;i++)inv.setItem(i,new ItemStack(Items.STONE,64));
+        grid.getFirst().set(new ItemStack(Items.DIAMOND,7));
+        bookClick(menu,"counter",false);
+        check(grid.getFirst().getItem().getCount()==7&&inv.getItem(35).getCount()==64,"no loss with full inventory");
+        grid.getFirst().set(ItemStack.EMPTY);
+        inv.clearContent();
+        inv.setItem(0,new ItemStack(Items.IRON_INGOT,24));
+        inv.setItem(1,new ItemStack(Items.QUARTZ,10));
+        inv.setItem(2,new ItemStack(Items.REDSTONE,20));
+        bookClick(menu,"counter",false);
+        bookClick(menu,"counter",false);
+        check(grid.get(3).getItem().getCount()==8&&inv.getItem(0).getCount()==16,"repeat click adds one batch");
+        bookClick(menu,"counter",true);
+        menu.clicked(0,0,net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,p);
+        check(selected(p,"counter").getCount()==5&&inv.getItem(0).getCount()==4,"book max click conserves stock");
+        inv.clearContent();
+        for(int i=0;i<2;i++){
+            var bucket=new ItemStack(Items.WATER_BUCKET);
+            long code=123+i;
+            net.minecraft.world.item.component.CustomData.update(DataComponents.CUSTOM_DATA,bucket,t->t.putLong("df_water",code));
+            inv.setItem(i,bucket);
+        }
+        inv.setItem(2,make("purifier").copyWithCount(2));
+        inv.setItem(3,new ItemStack(Items.CHARCOAL,2));
+        bookClick(menu,"purify",true);
+        check(output.hasItem()&&inv.getItem(2).getCount()==1&&Water.untreated(inv.getItem(1)),"shift click one bucket");
+        for(var slot:grid)slot.set(ItemStack.EMPTY);
+        inv.clearContent();
+        var a=make("warhead");
+        var b=make("warhead");
+        stamp(a,List.of(8L));stamp(b,List.of(11L));
+        inv.setItem(0,a);inv.setItem(1,b);
+        inv.setItem(2,make("icbm"));
+        inv.setItem(3,make("guidance").copyWithCount(2));
+        inv.setItem(4,new ItemStack(Items.NETHERITE_INGOT));
+        bookClick(menu,"mirv",false);
+        check(id(output.getItem()).equals("mirv")&&amount(output.getItem(),1)==8&&amount(output.getItem(),2)==11,
+            "distinct component loads preserved");
+        for(var slot:grid)slot.set(ItemStack.EMPTY);
+        inv.clearContent();
+    }
     void testTable(){
         var inv=p.getInventory();
         inv.clearContent();
         var bench=home.west();
         p.openMenu(w.getBlockState(bench).getMenuProvider(w,bench));
         var menu=(net.minecraft.world.inventory.CraftingMenu)p.containerMenu;
+        testBook(menu);
         var grid=menu.getInputGridSlots();
         var out=menu.getResultSlot();
         var pick=net.minecraft.world.inventory.ContainerInput.PICKUP;

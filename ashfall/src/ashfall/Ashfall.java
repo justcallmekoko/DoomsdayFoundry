@@ -168,6 +168,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         long t=w.getGameTime();
         OreViews.flush(t);
         if(t%5==0)OreViews.tick(w);
+        for(var p:server.getPlayerList().getPlayers())Book.sync(p,false);
         if(t%20==0)for(var player:server.getPlayerList().getPlayers())
             Workshop.update(player,server.isResourcePackRequired());
         boolean changed=state.flights.removeIf(f->Effects.fly(w,f,t));
