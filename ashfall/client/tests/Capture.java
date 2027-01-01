@@ -11,11 +11,25 @@ abstract class Capture {
     @Unique private long start;
     @Inject(method="renderLevel",at=@At("RETURN"))
     private void capture(CallbackInfo ci){
-        if(!Boolean.getBoolean("fx.sickness"))recordFrame();
+        if(!Boolean.getBoolean("fx.sickness")&&!Boolean.getBoolean("fx.recipes"))recordFrame();
     }
     @Inject(method="render",at=@At("RETURN"))
     private void afterHud(CallbackInfo ci){
         if(Boolean.getBoolean("fx.sickness"))recordFrame();
+        if(Boolean.getBoolean("fx.recipes"))recipeFrame();
+    }
+    @Unique private String recipeId="";
+    @Unique private void recipeFrame(){
+        var mc=Minecraft.getInstance();
+        if(new java.io.File(mc.gameDirectory,"finish.now").exists()){mc.stop();return;}
+        if(mc.player==null||mc.player.containerMenu.containerId!=82||mc.gui.screen()==null)return;
+        var stack=mc.player.containerMenu.getSlot(0).getItem();
+        var tag=stack.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
+        if(tag==null)return;
+        String id=tag.copyTag().getStringOr("ashfall","");
+        if(!recipeId.equals(id)){recipeId=id;captures=0;}
+        if(!id.isEmpty()&&++captures==12)
+            Screenshot.grab(mc.gameDirectory,"recipe-"+id+".png",mc.gameRenderer.mainRenderTarget(),1,c->{});
     }
     @Unique private void recordFrame(){
         var mc=Minecraft.getInstance();

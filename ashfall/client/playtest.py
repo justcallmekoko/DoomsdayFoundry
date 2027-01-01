@@ -18,10 +18,12 @@ sickness=scene=='sickness' or meter
 if sickness:flags+=['-Dfx.movie=true','-Dfx.survey=true','-Dfx.sickness=true']
 workshop=scene=='workshop'
 if workshop:flags+=['-Dfx.movie=true','-Dfx.survey=true']
-catalog=scene=='catalog' or workshop
+recipes=scene=='recipes'
+if recipes:flags.append('-Dfx.recipes=true')
+catalog=scene=='catalog' or workshop or recipes
 gallery=scene=='gallery' or catalog
 burial=scene=="burial"
-packed=burial or sickness or workshop or (gallery and os.getenv('ASH_PACK')=='1')
+packed=recipes or burial or sickness or workshop or (gallery and os.getenv('ASH_PACK')=='1')
 telephoto=scene=='telephoto'
 control=scene=='shadow_control'
 outside=scene=='outside' or telephoto or control
@@ -104,6 +106,8 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
         port=sock.getsockname()[1]
     (lab/'server.properties').write_text(f'server-ip=127.0.0.1\nserver-port={port}\nlevel-seed=24680\nonline-mode=false\nwhite-list=false\nview-distance={full}\nsimulation-distance=3\nspawn-protection=0\ngamemode=creative\ndifficulty=peaceful\n')
     (client/'options.txt').write_text(f'tutorialStep:none\nonboardAccessibility:false\njoinedFirstServer:true\npauseOnLostFocus:false\nrenderClouds:false\nrenderDistance:{full}\nmaxFps:60\nenableVsync:false\nsoundCategory_master:0.0\n')
+    if recipes:
+        with (client/'options.txt').open('a') as f:f.write('guiScale:3\nchatVisibility:2\n')
     if structures:
         layers=[dict(block='minecraft:'+b,height=h) for b,h in [('bedrock',1),('stone',112),('dirt',15),('grass_block',1)]]
         with (lab/'server.properties').open('a') as f:
@@ -203,6 +207,22 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 waitfor('FILM END',260)
                 (client/'finish.now').touch()
                 if game.wait(timeout=30):raise RuntimeError('workshop capture failed')
+            elif recipes:
+                import re
+                keys=re.findall(r'recipe\("(\w+)"',(here.parent/'src/ashfall/Workshop.java').read_text(encoding='utf-8'))
+                assert len(keys)==len(set(keys)) and keys
+                # Let the offline server chat notice clear the result slot.
+                time.sleep(23)
+                for i,key in enumerate(keys):
+                    (lab/f'recipe-{i}').touch()
+                    for _ in range(200):
+                        if (client/f'screenshots/recipe-{key}.png').exists():break
+                        if game.poll()!=None:raise RuntimeError('Recipe capture exited')
+                        time.sleep(.1)
+                    else:raise RuntimeError('Missing recipe '+key)
+                time.sleep(.5)
+                (client/'finish.now').touch()
+                assert game.wait(timeout=25)==0
             elif catalog:
                 from catalog import shoot
                 shoot(server,game,lab,client,report,waitfor)
@@ -366,6 +386,10 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             host.shutdown()
             host.server_close()
             assert host.downloaded
+        if recipes:
+            assert len(list((report/'frames').glob('recipe-*.png')))==len(keys)
+            print('Recipes',report)
+            sys.exit(0)
         assert (report/'frames'/('take-00000000.png' if workshop else 'frame-90.png')).exists()
         print('Gallery',report)
         sys.exit(0)

@@ -189,3 +189,9 @@ Use the underground setup with `ASH_BURIAL` set to 4, 5 and 6 for the low, high 
 Run `python ashfall/client/playtest.py` with `ASH_SCENE=ash_meter`, `ASH_FULL=12` and `ASH_COMPACT=false` after the client build. Pass the printed capture directory to `python ashfall/client/ash_meter_film.py`.
 
 The Survival fixture places the observer 400 blocks downwind of a 96-block field. It accelerates settlement, advances the storm and deposits by 17,630 ticks, then clears rows automatically. The editor checks the original field, airborne exposure, settled exposure, dose and cleanup in the server log. It checks both phases against the recorded Geiger sound.
+
+### Wiki recipe screenshots
+
+After the client build, run `python ashfall/client/playtest.py` with `ASH_SCENE=recipes`. The disposable server sends a vanilla crafting screen with the costs and result from each workshop recipe. Slot positions are illustrative. The centrifuge has its own label.
+
+Run `python ashfall/client/recipe_panels.py <capture-directory>` on the printed directory. Review the PNGs in `panels` for overlays and correct stack counts before copying them to the wiki root. Keep the test at 1280 × 720 and GUI scale 3.

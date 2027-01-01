@@ -542,9 +542,35 @@ public class Survey implements ModInitializer,CarpetExtension {
             System.out.println("BURIAL cleared "+w.getGameTime());
         }
     }
+    // Documentation only. Show the actual inventory costs in a vanilla menu
+    // on the disposable client, without registering shaped crafting recipes.
+    int recipePage;
+    void recipes(ServerPlayer player){
+        var entries=new ArrayList<>(Workshop.recipes.entrySet());
+        if(recipePage>=entries.size()||!Files.exists(Path.of("recipe-"+recipePage)))return;
+        var recipe=entries.get(recipePage);
+        var slots=new ArrayList<>(Collections.nCopies(46,ItemStack.EMPTY));
+        slots.set(0,Workshop.make(recipe.getKey()));
+        int[] cells=switch(recipe.getValue().size()){
+            case 2->new int[]{4,6};
+            case 3->new int[]{4,5,6};
+            case 4->new int[]{1,2,4,5};
+            default->throw new AssertionError(recipe);
+        };
+        int i=0;
+        for(var part:recipe.getValue().entrySet()){
+            var stack=part.getKey() instanceof String key?Workshop.make(key):new ItemStack((net.minecraft.world.item.Item)part.getKey());
+            slots.set(cells[i++],stack.copyWithCount(part.getValue()));
+        }
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundOpenScreenPacket(
+            82,net.minecraft.world.inventory.MenuType.CRAFTING,recipe.getKey().equals("crystal")?net.minecraft.network.chat.Component.literal("Centrifuge"):net.minecraft.network.chat.Component.translatable("container.crafting")));
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket(82,++recipePage,slots,ItemStack.EMPTY));
+        System.out.println("RECIPE "+recipe.getKey()+" "+recipe.getValue());
+    }
     public void onTick(MinecraftServer s){
         var w=s.overworld();
         if(w.players().isEmpty()||state==null)return;
+        if(Files.exists(Path.of("recipe-0"))){recipes(w.players().getFirst());return;}
         if(Files.exists(Path.of("burial.now"))){burial(w);return;}
         if(Files.exists(Path.of("ash_scene.now"))){ashTest(w);return;}
         if(Files.exists(Path.of("structures.now"))){buildings(w);return;}
