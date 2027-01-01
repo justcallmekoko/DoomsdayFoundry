@@ -186,8 +186,11 @@ final class Effects {
         fallback(w,LARGE_SMOKE,c.add(0,h+3,0),80,r*.54,.05);
     }
     static double field(Vec3 v,long t){
+        return field(v,t,state.zones.local(v));
+    }
+    static double field(Vec3 v,long t,List<Zone> zones){
         double peak=0;
-        for(var z:state.zones.local(v)){
+        for(var z:zones){
             double distance=v.distanceTo(z.at().center());
             double radius=z.charge().fallout;
             if(distance<radius)peak=Math.max(peak,Math.max(Double.MIN_VALUE,(1-distance/radius)*z.peak(t)));

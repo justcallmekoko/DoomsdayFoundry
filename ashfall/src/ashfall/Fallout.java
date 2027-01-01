@@ -25,7 +25,8 @@ final class Fallout extends ArrayList<Zone> {
         cells=null;
         return true;
     }
-    private static long key(int x,int z){return ((long)x<<32)^(z&0xffffffffL);}
+    Map<Long,List<Zone>> grid(){index();return cells;}
+    static long key(int x,int z){return ((long)x<<32)^(z&0xffffffffL);}
     private void index(){
         if(cells!=null&&revision==modCount)return;
         cells=new HashMap<>();

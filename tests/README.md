@@ -157,3 +157,7 @@ To recapture the terrain with Distant Horizons fog disabled, set `ASH_KEEP_WORLD
 ## Cloud profiles
 
 From the repository root, run `python tests/cloud_profiles.py` with ModernGL, NumPy, Pillow, a desktop OpenGL driver and either Segoe UI or DejaVu Sans. The test renders the post-process with synthetic vanilla and Distant Horizons depth buffers, checks occlusion and expiry, then measures the cloud silhouettes against a shared scale. It writes three side views under `build/ashfall`. Each panel uses the same growth stage, so elapsed time varies by payload.
+
+## Wildlife
+
+The field suite checks natural and generated animal spawn rules, passive categories, deliberate spawning, overlapping fallout, the recovery threshold and distance-dependent animal damage. Run `python bootstrap.py --test` from the repository root.

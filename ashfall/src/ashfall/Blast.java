@@ -75,6 +75,7 @@ final class Blast {
     void strike(ServerLevel w,Charge y){
         var center=origin.center();
         state.zones.add(new Zone(origin,w.getGameTime(),crystals,1,false,!y.compact));
+        Wildlife.publish(state.zones);
         state.scars.add(Scour.terrain(origin,y,w.getGameTime()));
         state.waves.add(new Shockwave(origin,y.waveRadius(),w.getGameTime(),y.margin()));
         state.blasts.add(this);

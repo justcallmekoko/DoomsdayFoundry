@@ -78,6 +78,91 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(AshLayers.settle(w,base.getX(),base.getZ()),"ash ready to save");
         check(!AshLayers.settle(w,120000,90000)&&w.getChunkSource().getChunkNow(7500,5625)==null,"ash cannot load distant terrain");
     }
+    void testWildlife(){
+        var saved=state.zones;
+        state.zones=new Fallout();
+        var q=home.north(4).above(15);
+        var point=new Point(q);
+        var soil=w.getBlockState(q.below());
+        block(q.below(),Blocks.GRASS_BLOCK);
+        var natural=EntitySpawnReason.NATURAL;
+        var gen=EntitySpawnReason.CHUNK_GENERATION;
+        var cow=EntityTypes.COW.create(w,EntitySpawnReason.COMMAND);
+        cow.snapTo(point.center(),0,0);
+        cow.tickCount=Math.floorMod(-cow.getId(),20);
+        float hp=cow.getHealth();
+        long now=w.getGameTime();
+        try{
+            check(SpawnPlacements.checkSpawnRules(EntityTypes.COW,w,natural,q,w.getRandom()),"clean grass permits cow spawn");
+            state.zones.add(new Zone(point,now,3));
+            Wildlife.publish(state.zones);
+            check(!SpawnPlacements.checkSpawnRules(EntityTypes.COW,w,natural,q,w.getRandom()),"radiation blocks natural placement");
+            check(!SpawnPlacements.checkSpawnRules(EntityTypes.COW,w,gen,q,w.getRandom()),"radiation blocks generated herds");
+            var chunk=w.getChunkAt(q);
+            var pos=chunk.getPos();
+            var lookup=ChunkMap.class.getDeclaredMethod("getVisibleChunkIfPresent",long.class);
+            lookup.setAccessible(true);
+            var holder=(GenerationChunkHolder)lookup.invoke(w.getChunkSource().chunkMap,pos.pack());
+            var cache=net.minecraft.util.StaticCache2D.<GenerationChunkHolder>create(pos.x(),pos.z(),0,(x,z)->holder);
+            var step=net.minecraft.world.level.chunk.status.ChunkPyramid.GENERATION_PYRAMID
+                .getStepTo(net.minecraft.world.level.chunk.status.ChunkStatus.SPAWN);
+            var region=new WorldGenRegion(w,cache,step,chunk);
+            check(!region.addFreshEntity(cow),"structure animal rejected during generation");
+            var cats=new net.minecraft.world.entity.npc.CatSpawner();
+            var spawn=cats.getClass().getDeclaredMethod("spawnCat",BlockPos.class,ServerLevel.class,boolean.class);
+            spawn.setAccessible(true);
+            var box=cow.getBoundingBox().inflate(2);
+            spawn.invoke(cats,q,w,true);
+            check(w.getEntities(EntityTypes.CAT,box,e->true).isEmpty(),"village cat blocked");
+            check(Wildlife.blocked(EntityTypes.COW,region,gen,q),"generation reads published grid");
+            for(var type:List.of(EntityTypes.COD,EntityTypes.BAT,EntityTypes.BEE,EntityTypes.AXOLOTL))
+                check(Wildlife.blocked(type,w,natural,q),"blocked wildlife "+type);
+            check(!Wildlife.blocked(EntityTypes.ZOMBIE,w,natural,q)
+                &&!Wildlife.blocked(EntityTypes.VILLAGER,w,natural,q),"monsters and villagers unaffected");
+            check(!Wildlife.blocked(EntityTypes.COW,w,EntitySpawnReason.BREEDING,q)
+                &&!Wildlife.blocked(EntityTypes.COW,w,EntitySpawnReason.COMMAND,q),"deliberate animal creation allowed");
+            check(!Wildlife.blocked(EntityTypes.COW,w,EntitySpawnReason.SPAWN_ITEM_USE,q)
+                &&!Wildlife.blocked(EntityTypes.COW,w,EntitySpawnReason.SPAWNER,q),"manual spawn sources preserved");
+            check(!Wildlife.blocked(EntityTypes.COW,w,natural,q.east(200)),"animals outside fallout");
+            cow.tickCount++;
+            cow.baseTick();
+            check(cow.getHealth()==hp,"no animal damage between samples");
+            cow.tickCount--;
+            cow.baseTick();
+            check(cow.getHealth()==hp-1,"animal radiation at center");
+            cow.setHealth(hp);
+            cow.damageCooldownTime=0;
+            cow.snapTo(point.center().add(60,0,0),0,0);
+            cow.baseTick();
+            check(cow.getHealth()>hp-1&&cow.getHealth()<hp,"weaker radiation damage at distance");
+            cow.damageCooldownTime=0;
+            cow.snapTo(point.center().add(200,0,0),0,0);
+            float after=cow.getHealth();
+            cow.baseTick();
+            check(cow.getHealth()==after,"animal exposure stops on exit");
+            state.zones.add(new Zone(point,now,3,Effects.TRACE,false));
+            check(Wildlife.blocked(EntityTypes.COW,w,natural,q),"overlap keeps habitat closed");
+            state.zones.removeFirst();
+            Wildlife.publish(state.zones);
+            check(SpawnPlacements.checkSpawnRules(EntityTypes.COW,w,natural,q,w.getRandom())
+                &&!Wildlife.blocked(EntityTypes.COW,region,gen,q),"spawns resume at trace threshold");
+            cow.snapTo(point.center(),0,0);
+            cow.setHealth(hp);
+            cow.damageCooldownTime=0;
+            cow.baseTick();
+            check(cow.getHealth()==hp,"trace reading cannot hurt animal");
+            spawn.invoke(cats,q,w,true);
+            var spawned=w.getEntities(EntityTypes.CAT,box,e->true);
+            check(spawned.size()==1,"village cat returns after decay");
+            spawned.getFirst().discard();
+        }catch(ReflectiveOperationException ex){
+            throw new AssertionError(ex);
+        }finally{
+            state.zones=saved;
+            Wildlife.publish(saved);
+            w.setBlockAndUpdate(q.below(),soil);
+        }
+    }
     void testDecay(){
         var zones=state.zones;
         var location=new Point(-512,65,512);
@@ -1044,6 +1129,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         }
         testAsh();
         testDecay();
+        testWildlife();
         var original=state.zones;
         state.zones=new Fallout();
         for(long count:new long[]{1,3,48,200,10000}){

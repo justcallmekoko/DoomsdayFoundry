@@ -93,6 +93,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         data=server.overworld().getDataStorage().computeIfAbsent(DATA);
         state=data.contents;
         if(state.zones.migrate(server.overworld().getGameTime()))save();
+        Wildlife.publish(state.zones);
         Sites.refresh(server.overworld());
         state.ready.addAll(state.deferred.keySet()); // Check chunks loaded before the save was attached.
         drain();
@@ -136,7 +137,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         return state.flights.size()>=8||pending>72;
     }
     public void onServerClosed(MinecraftServer server){drain();Sites.refresh(server.overworld());}
-    public static void closed(){RadiationBoundary.clear();OreViews.viewers.clear();OreViews.retiring.clear();Model.active.clear();state=null;data=null;Sites.deposits.clear();Sites.openSites.clear();}
+    public static void closed(){Wildlife.publish(null);RadiationBoundary.clear();OreViews.viewers.clear();OreViews.retiring.clear();Model.active.clear();state=null;data=null;Sites.deposits.clear();Sites.openSites.clear();}
     public void onTick(MinecraftServer server){
         if(state==null)return;
         var w=server.overworld();
