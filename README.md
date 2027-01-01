@@ -37,8 +37,8 @@ For existing installations, update only the client FX jar or import the new pack
 Use server mod 0.4.34 or newer for underground rumble. Add these lines to `server.properties`, restart and accept the pack when joining. No client mod is needed. If you already serve a pack, merge the assets and use your own ZIP URL and SHA-1.
 
 ```properties
-resource-pack=https://raw.githubusercontent.com/justcallmekoko/DoomsdayFoundry/6cedacd4d2056485a163b55ec7b86f9521c68470/packs/foundry.zip
-resource-pack-sha1=69af982a3800fa16b6685cf4a171141e4fb6f0e0
+resource-pack=https://raw.githubusercontent.com/justcallmekoko/DoomsdayFoundry/4f017504667f41443a15f24d7033cd84f9dad550/packs/foundry.zip
+resource-pack-sha1=c8a29fff51c28ae18b93dccdedb68aa1f4a7b21d
 ```
 
 Add `require-resource-pack=true` to enable the worn hazmat suit. This requires everyone to accept the pack to join. With an optional pack, the suit has custom inventory icons and looks like leather when worn.
