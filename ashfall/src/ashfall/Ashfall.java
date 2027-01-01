@@ -79,6 +79,8 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         Set<Long> deposits=new HashSet<>(),pads=new HashSet<>(),machines=new HashSet<>();
         Set<Long> silentSites=new HashSet<>();
         Map<Long,Long> lights=new HashMap<>(),batches=new HashMap<>();
+        Map<Long,String> centrifugeSlots=new HashMap<>(),unreadableSlots=new HashMap<>();
+        transient Map<Long,Centrifuge.Machine> centrifuges=new HashMap<>();
         List<Flight> flights=new ArrayList<>();
         Fallout zones=new Fallout();
         Map<Long,Map<Integer,Integer>> ash=new HashMap<>();
@@ -359,7 +361,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             ||!w.mayInteract(p,q)||!w.getWorldBorder().isWithinBounds(q))return false;
         if(!place){
             if(!w.getBlockState(q).is(BLAST_FURNACE)||!state.machines.contains(q.asLong()))return false;
-            refine(p,q);
+            Centrifuge.open(p,q);
             return true;
         }
         String kit=Workshop.id(p.getMainHandItem());
@@ -381,18 +383,22 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
     }
     private static int refine(ServerPlayer p,BlockPos q){
         long now=p.level().getGameTime(),key=q.asLong();
+        var machine=Centrifuge.machine(p.level(),q);
+        machine.advance();
+        if(!machine.getItem(3).isEmpty()){
+            machine.removeItemNoUpdate(3);
+            machine.commit();
+            give(p,"crystal");
+            return reply(p,"Collected 1 kg of uranium-235.",true);
+        }
         Long ready=state.batches.get(key);
         if(ready==null){
-            if(!pay(p,recipes.get("crystal")))return reply(p,describe("crystal"),false);
-            state.batches.put(key,now+1200);
-            save();
+            if(!spend(p,recipes.get("crystal"),null,machine.reserved))return reply(p,describe("crystal"),false);
+            state.batches.put(key,now+Centrifuge.DURATION);
+            machine.persist();
             return reply(p,"Spinning. Repeat in 60 seconds to collect.",true);
         }
-        if(now<ready)return reply(p,"Spinning • "+((ready-now+19)/20)+" seconds left",false);
-        state.batches.remove(key);
-        give(p,"crystal");
-        save();
-        return reply(p,"Collected 1 kg of uranium-235.",true);
+        return reply(p,"Spinning • "+((ready-now+19)/20)+" seconds left",false);
     }
     static int scan(ServerPlayer p,String id){
         drain();

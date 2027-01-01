@@ -199,3 +199,7 @@ Run `python ashfall/client/recipe_panels.py <capture-directory>` on the printed 
 ### Recipe book
 
 Use `ASH_SCENE=book` with the same capture command. The test client opens the vanilla book, enters `doomsday`, waits for each result to become craftable and calls the vanilla recipe selection handler. The server verifies all 18 outputs. The full-screen images in `frames` include the book. Run with `ASH_PACK=0` and `ASH_PACK=1`. Server tests also cover both extra actions, missing supplies and a full inventory.
+
+### Centrifuge
+
+Run the capture command with `ASH_SCENE=spin` and `ASH_FULL=6`. The capture client opens the standard container, shift-clicks all three ingredients, waits a full minute and collects the canister. The server checks delivery and the empty output. The frames folder contains idle, busy and ready screenshots. The suite runs with the resource pack enabled and disabled.

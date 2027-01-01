@@ -19,7 +19,9 @@ if sickness:flags+=['-Dfx.movie=true','-Dfx.survey=true','-Dfx.sickness=true']
 workshop=scene=='workshop'
 if workshop:flags+=['-Dfx.movie=true','-Dfx.survey=true']
 book=scene=='book'
-recipes=scene=='recipes' or book
+spin=scene=='spin'
+recipes=scene=='recipes' or book or spin
+if spin:flags.append('-Dfx.spin=true')
 if book:flags.append('-Dfx.book=true')
 if recipes:flags.append('-Dfx.recipes=true')
 catalog=scene=='catalog' or workshop or recipes
@@ -213,6 +215,13 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 waitfor('FILM END',260)
                 (client/'finish.now').touch()
                 if game.wait(timeout=30):raise RuntimeError('workshop capture failed')
+            elif spin:
+                time.sleep(4)
+                (lab/'spin.now').touch()
+                waitfor('SPIN DONE',115)
+                time.sleep(.5)
+                (client/'finish.now').touch()
+                assert game.wait(timeout=25)==0
             elif recipes:
                 import re
                 keys=re.findall(r'recipe\("(\w+)"',(here.parent/'src/ashfall/Workshop.java').read_text(encoding='utf-8'))
@@ -394,6 +403,10 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             host.shutdown()
             host.server_close()
             assert host.downloaded
+        if spin:
+            assert all((report/'frames'/f'spin-{stage}.png').exists() for stage in ('idle','busy','ready'))
+            print('Centrifuge',report)
+            sys.exit(0)
         if recipes:
             assert len(list((report/'frames').glob('recipe-*.png')))==len(keys)
             print('Recipes',report)

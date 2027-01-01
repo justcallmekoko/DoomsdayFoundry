@@ -54,7 +54,7 @@ final class Guide {
             if(id.equals("warhead"))p.sendSystemMessage(Component.literal("All canisters in the grid go into one warhead. Add more by combining it with canisters."));
             if(id.equals("counter"))p.sendSystemMessage(Component.literal("Hold in either hand for local dose rate and personal dose. Units scale automatically."));
             if(id.equals("antirad"))p.sendSystemMessage(Component.literal("Removes up to 3 Sv. Wait 5 seconds between drinks. At 3.5 Sv or more, keep treating until below 3.5 Sv to resume healing."));
-            p.sendSystemMessage(Component.literal(id.equals("crystal")?"§7Right-click the centrifuge to start. Collect after one minute.":
+            p.sendSystemMessage(Component.literal(id.equals("crystal")?"§7Open the centrifuge and load the slots below the samples. Collect when the bar turns green.":
                 Table.armor.containsKey(id)?"§7Match these rows at a crafting table.":"§7Place the stacks anywhere in a crafting table.").append(action("Back","recipe",false)));
         }else{
             p.sendSystemMessage(Component.literal("§6Select a recipe to view its cost"));

@@ -18,6 +18,8 @@ abstract class AshChunk {
             ashfall.Shelter.changed(world,pos,old,replacement);
         if(old!=null&&old.getFluidState().isSourceOfType(net.minecraft.tags.FluidTags.WATER)&&((LevelChunk)(Object)this).getLevel() instanceof ServerLevel w)
             AshLayers.waterChanged(w,pos,replacement);
+        if(old!=null&&old.is(Blocks.BLAST_FURNACE)&&!replacement.is(Blocks.BLAST_FURNACE)
+            &&((LevelChunk)(Object)this).getLevel() instanceof ServerLevel w)ashfall.Centrifuge.broken(w,pos);
         if(old!=null&&old.is(Blocks.SNOW)&&!replacement.is(Blocks.SNOW)
             &&((LevelChunk)(Object)this).getLevel() instanceof ServerLevel w)AshLayers.removed(w,pos);
     }

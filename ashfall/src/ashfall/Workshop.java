@@ -125,6 +125,9 @@ final class Workshop {
         return spend(p,costs,null);
     }
     static boolean spend(ServerPlayer p,Map<Object,Integer> costs,List<Long> loads){
+        return spend(p,costs,loads,null);
+    }
+    static boolean spend(ServerPlayer p,Map<Object,Integer> costs,List<Long> loads,List<ItemStack> reserved){
         var remaining=new LinkedHashMap<>(costs);
         Map<Integer,Integer> take=new HashMap<>();
         var inv=p.getInventory();
@@ -146,7 +149,10 @@ final class Workshop {
             else remaining.put(key,want-s.getCount());
         }
         if(!remaining.isEmpty())return false;
-        take.forEach((slot,count)->inv.removeItem(slot,count));
+        take.forEach((slot,count)->{
+            var spent=inv.removeItem(slot,count);
+            if(reserved!=null)reserved.add(spent);
+        });
         return true;
     }
     static long amount(ItemStack item,int i){

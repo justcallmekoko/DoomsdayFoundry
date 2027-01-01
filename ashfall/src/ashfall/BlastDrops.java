@@ -70,7 +70,7 @@ public final class BlastDrops {
             else loot=Block.getDrops(s,w,q,entity,null,ItemStack.EMPTY);
         }
         var previous=spilling;
-        if(chest)spilling=w;
+        if(chest||s.is(Blocks.BLAST_FURNACE)&&Ashfall.state.machines.contains(q.asLong()))spilling=w;
         try{
             // Vanilla spills the inventory once. Never copy it into the material batch.
             if(!(particles?w.destroyBlock(q,false):w.setBlock(q,s.getFluidState().createLegacyBlock(),flags)))return false;

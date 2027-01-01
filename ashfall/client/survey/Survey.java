@@ -590,9 +590,31 @@ public class Survey implements ModInitializer,CarpetExtension {
         player.containerMenu.broadcastFullState();
         waitingForCraft=true;
     }
+    int spinStage;
+    void spin(ServerLevel w,ServerPlayer player){
+        if(spinStage==0){
+            player.setGameMode(GameType.SURVIVAL);
+            var pos=player.blockPosition().west();
+            w.setBlockAndUpdate(pos,BLAST_FURNACE.defaultBlockState());
+            state.machines.add(pos.asLong());
+            var inv=player.getInventory();
+            inv.clearContent();
+            inv.setItem(9,Workshop.make("uranium").copyWithCount(4));
+            inv.setItem(10,new ItemStack(Items.AMETHYST_SHARD,8));
+            inv.setItem(11,new ItemStack(Items.BLAZE_POWDER,4));
+            var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),net.minecraft.core.Direction.UP,pos,false);
+            player.gameMode.useItemOn(player,w,player.getMainHandItem(),net.minecraft.world.InteractionHand.MAIN_HAND,hit);
+            spinStage++;
+        }else if(spinStage==1&&Workshop.has(player,"crystal")){
+            if(player.containerMenu.getSlot(16).hasItem())throw new AssertionError("Output still present");
+            System.out.println("SPIN DONE");
+            spinStage++;
+        }
+    }
     public void onTick(MinecraftServer s){
         var w=s.overworld();
         if(w.players().isEmpty()||state==null)return;
+        if(Files.exists(Path.of("spin.now"))){spin(w,w.players().getFirst());return;}
         if(Files.exists(Path.of("recipe-0"))){recipes(w.players().getFirst());return;}
         if(Files.exists(Path.of("burial.now"))){burial(w);return;}
         if(Files.exists(Path.of("ash_scene.now"))){ashTest(w);return;}

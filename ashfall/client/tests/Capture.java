@@ -32,9 +32,28 @@ abstract class Capture {
             if(box!=null&&!box.getValue().equals("doomsday"))box.setValue("doomsday");
         }catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
     }
+    @Unique private void spinFrame(Minecraft mc){
+        if(mc.player==null||!(mc.player.containerMenu instanceof net.minecraft.world.inventory.ChestMenu menu)
+            ||mc.gui.screen()==null||mc.gameMode==null)return;
+        mc.gui.toastManager().clear();
+        long tick=mc.level.getGameTime();
+        if(start==0)start=tick+12;
+        if(tick<start||captures>=8)return;
+        if(captures==6&&!menu.getSlot(16).hasItem())return;
+        if(captures==1||captures==2||captures==3||captures==7){
+            mc.gameMode.handleContainerInput(menu.containerId,captures==7?16:26+captures,0,
+                net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,mc.player);
+        }else if(captures!=5){
+            String stage=captures==0?"idle":captures==4?"busy":"ready";
+            Screenshot.grab(mc.gameDirectory,"spin-"+stage+".png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+        }
+        start=tick+(captures==3?630:captures==4?575:12);
+        captures++;
+    }
     @Unique private void recipeFrame(){
         var mc=Minecraft.getInstance();
         if(new java.io.File(mc.gameDirectory,"finish.now").exists()){mc.stop();return;}
+        if(Boolean.getBoolean("fx.spin")){spinFrame(mc);return;}
         boolean book=Boolean.getBoolean("fx.book");
         if(book&&mc.player!=null)mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING,true);
         if(mc.player==null||!(mc.player.containerMenu instanceof net.minecraft.world.inventory.CraftingMenu menu)
