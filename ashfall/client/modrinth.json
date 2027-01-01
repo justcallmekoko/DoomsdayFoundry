@@ -1,0 +1,32 @@
+[
+  {
+    "path": "mods/DistantHorizons-3.5.0-26.4.1-fabric-neoforge.jar",
+    "hashes": {
+      "sha512": "fe151143d55f54774a913a6cbd767de0c15cf520a4f2204041c68f856cd2a147fe65a4e9155f1b56865811eba1ef0707b6883ae89a8550076e77ef38de865586",
+      "sha1": "0a19a29760b2bef21fb5eeab5a3b69f6692e2ef9"
+    },
+    "downloads": [
+      "https://cdn.modrinth.com/data/uCdwusMi/versions/uKIztHql/DistantHorizons-3.5.0-26.4.1-fabric-neoforge.jar"
+    ],
+    "fileSize": 29832332,
+    "env": {
+      "client": "required",
+      "server": "unsupported"
+    }
+  },
+  {
+    "path": "mods/fabric-api-0.170.1+26.4.1.jar",
+    "hashes": {
+      "sha512": "376b56e67cd1fba6d07580b5fe905e7a8ae9b624aa19ea5014cee05e077c72153f50a03b6c23dc8f3f28069c86418260149201a787eb21a7aed4c07852d0f5f4",
+      "sha1": "d78a69488620b6a8b3cd890c750adc2ebd03b312"
+    },
+    "downloads": [
+      "https://cdn.modrinth.com/data/P7dR8mSH/versions/PBs6hru1/fabric-api-0.170.1%2B26.4.1.jar"
+    ],
+    "fileSize": 1846734,
+    "env": {
+      "client": "required",
+      "server": "unsupported"
+    }
+  }
+]

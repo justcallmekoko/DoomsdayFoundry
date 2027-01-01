@@ -171,3 +171,7 @@ The field suite builds a farm inside an active zone. It checks player dose and e
 Build both jars and the resource pack first. Set `ASH_SCENE=burial`, `ASH_U235_KG=64`, `ASH_DH=1`, `ASH_LOD=256`, `ASH_FULL=20` and `ASH_COMPACT=false`. Run `python ashfall/client/playtest.py` once for each `ASH_BURIAL` value from 1 through 3. The fixture builds an observation gallery in each disposable world. It verifies the server selected the expected outcome. Set `ASH_WAIT_FOR_FADE=1` for the last run to delay inspection until after the cloud fades.
 
 Run `python ashfall/client/buried_film.py <contained> <vented> <breakthrough>` with the three report directories. The editor checks the Distant Horizons cache and shader, matches the captured audio to the rumble and exports an MP4 under `build/ashfall`. It needs FFmpeg, NumPy, SciPy, Pillow, OpenCV and Segoe UI. The footage includes flashes, camera movement and loud sounds.
+
+## Client modpack
+
+After building the client and server, run `python tests/client_pack.py` to assemble the pack, download the pinned mods from Modrinth, check both hashes and inspect the instance in a temporary directory. Add `--launch` to open a disposable game client and connect to a loopback server. This skips first-run screens in the test instance only. It uses the local Minecraft installation and server test libraries.
