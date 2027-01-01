@@ -121,6 +121,8 @@ def assets(write):
     for key,base in [('collar','quartz_block'),('nozzle','polished_blackstone')]:
         roots[base]=dict(type='minecraft:condition',property='minecraft:component',predicate='minecraft:custom_data',
                          value={'ashfall':key},on_true=model('ashfall:block/'+key),on_false=roots[base])
+    from centrifuge_ui import panel
+    panel(write,png,roots,model)
     for base,root in roots.items():write(f'assets/minecraft/items/{base}.json',dict(model=root))
 
 def png(rows,palette):
