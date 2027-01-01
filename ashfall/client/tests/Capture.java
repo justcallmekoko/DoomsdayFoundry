@@ -39,9 +39,9 @@ abstract class Capture {
         long tick=mc.level.getGameTime();
         if(start==0)start=tick+12;
         if(tick<start||captures>=8)return;
-        if(captures==6&&!menu.getSlot(16).hasItem())return;
+        if(captures==6&&!menu.getSlot(35).hasItem())return;
         if(captures==1||captures==2||captures==3||captures==7){
-            mc.gameMode.handleContainerInput(menu.containerId,captures==7?16:26+captures,0,
+            mc.gameMode.handleContainerInput(menu.containerId,captures==7?35:35+captures,0,
                 net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,mc.player);
         }else if(captures!=5){
             String stage=captures==0?"idle":captures==4?"busy":"ready";

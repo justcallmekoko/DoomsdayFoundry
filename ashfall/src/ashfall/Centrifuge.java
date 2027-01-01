@@ -20,7 +20,8 @@ import static ashfall.Workshop.*;
 // All viewers share four real slots. The remaining cells are display-only.
 public final class Centrifuge extends AbstractContainerMenu {
     static final int DURATION=1200;
-    private static final int INPUT=10,OUTPUT=16,PLAYER=27;
+    static final int INPUT=27,OUTPUT=35,PLAYER=36,TIMER=6,ARROW=33;
+    private static final int STRIDE=2;
     private static final List<Object> keys=List.copyOf(recipes.get("crystal").keySet());
     private static int cost(int i){return recipes.get("crystal").get(keys.get(i));}
 
@@ -99,24 +100,30 @@ public final class Centrifuge extends AbstractContainerMenu {
     }
     static void open(ServerPlayer p,BlockPos q){
         var m=machine(p.level(),q);
-        p.openMenu(new SimpleMenuProvider((id,inv,player)->new Centrifuge(id,inv,m),Component.literal("Centrifuge")));
+        // Only the pack supplies this translation. Without it the client ignores the
+        // bitmap argument and uses a plain title, including on older pack versions.
+        var font=new net.minecraft.network.chat.FontDescription.Resource(
+            net.minecraft.resources.Identifier.fromNamespaceAndPath("ashfall","centrifuge"));
+        var face=Component.literal("\ue000\ue001").withStyle(style->style.withFont(font).withColor(0xffffff).withoutShadow());
+        var title=Component.translatableWithFallback("ashfall.menu.centrifuge","Centrifuge    Load ↓    Take ↓",face);
+        p.openMenu(new SimpleMenuProvider((id,inv,player)->new Centrifuge(id,inv,m),title));
     }
     final Machine m;
     private final SimpleContainer display=new SimpleContainer(PLAYER);
     private long last=Long.MIN_VALUE;
 
     Centrifuge(int id,Inventory inventory,Machine machine){
-        super(MenuType.GENERIC_9x3,id);
+        super(MenuType.GENERIC_9x4,id);
         m=machine;
         for(int i=0;i<PLAYER;i++){
             int x=8+i%9*18,y=18+i/9*18;
-            int slot=i==OUTPUT?3:i-INPUT;
+            int slot=i==OUTPUT?3:i>=INPUT&&(i-INPUT)%STRIDE==0?(i-INPUT)/STRIDE:-1;
             if(i==OUTPUT||slot>=0&&slot<3){
                 addSlot(new Slot(m,slot,x,y,Slot.Section.CONTAINER){
                     public boolean mayPlace(ItemStack stack){return slot<3&&keys.get(slot).equals(Table.key(stack));}
                 });
             }else{
-                display.setItem(i,icon(Items.STAINED_GLASS_PANE.gray()," "));
+                display.setItem(i,decoration(Items.STAINED_GLASS_PANE.gray()," ","panel"));
                 addSlot(new Slot(display,i,x,y,Slot.Section.CONTAINER){
                     public boolean mayPickup(Player p){return false;}
                     public boolean mayPlace(ItemStack stack){return false;}
@@ -128,11 +135,9 @@ public final class Centrifuge extends AbstractContainerMenu {
             Object k=keys.get(i);
             var sample=k instanceof Item item?new ItemStack(item):make((String)k);
             sample.setCount(cost(i));
-            display.setItem(1+i,named(sample,"Insert below • "+sample.getHoverName().getString()));
+            display.setItem(STRIDE*i,named(sample,"Load "+cost(i)+" × "+sample.getHoverName().getString()+" below"));
         }
-        display.setItem(7,named(make("crystal"),"Collect below • 1 kg U-235"));
-        display.setItem(5,named(make("centrifuge"),"Centrifuge • 60s per batch"));
-        addStandardInventorySlots(inventory,8,85);
+        addStandardInventorySlots(inventory,8,103);
         update();
     }
     private static ItemStack named(ItemStack item,String name){
@@ -140,6 +145,14 @@ public final class Centrifuge extends AbstractContainerMenu {
         return item;
     }
     private static ItemStack icon(Item item,String name){return named(new ItemStack(item),name);}
+    private static ItemStack decoration(Item item,String name,String image){
+        var stack=icon(item,name);
+        if(image.equals("panel"))stack.set(DataComponents.TOOLTIP_DISPLAY,
+            new net.minecraft.world.item.component.TooltipDisplay(false,true,new LinkedHashSet<>()));
+        net.minecraft.world.item.component.CustomData.update(DataComponents.CUSTOM_DATA,stack,
+            tag->tag.putString("foundry_ui",image));
+        return stack;
+    }
     private void update(){
         if(state==null||state.centrifuges.get(m.key)!=m)return;
         m.advance();
@@ -153,9 +166,10 @@ public final class Centrifuge extends AbstractContainerMenu {
             "Spinning • "+percent+"% • "+((left+19)/20)+"s left";
         var timer=icon(left<0?Items.HOPPER:left==0?Items.DYE.lime():Items.CLOCK,status);
         if(left>0)timer.setCount((int)((left+19)/20));
-        display.setItem(14,timer);
-        for(int i=0;i<9;i++)display.setItem(18+i,icon(left==0?Items.STAINED_GLASS_PANE.lime():
-            percent*9>i*100?Items.STAINED_GLASS_PANE.yellow():Items.STAINED_GLASS_PANE.black(),status));
+        display.setItem(TIMER,timer);
+        int fill=left==0?16:percent*16/100;
+        display.setItem(ARROW,decoration(left==0?Items.STAINED_GLASS_PANE.lime():
+            left<0?Items.STAINED_GLASS_PANE.black():Items.STAINED_GLASS_PANE.yellow(),status,"flow"+fill));
     }
     public boolean stillValid(Player p){
         return state!=null&&state.centrifuges.get(m.key)==m&&p.level()==m.world&&p.mayBuild()&&!p.isSpectator()&&p.isAlive()
@@ -180,7 +194,7 @@ public final class Centrifuge extends AbstractContainerMenu {
             if(!moveItemStackTo(stack,PLAYER,slots.size(),true))return ItemStack.EMPTY;
         }else{
             int i=keys.indexOf(Table.key(stack));
-            if(i<0||!moveItemStackTo(stack,INPUT+i,INPUT+i+1,false))return ItemStack.EMPTY;
+            if(i<0||!moveItemStackTo(stack,INPUT+i*STRIDE,INPUT+i*STRIDE+1,false))return ItemStack.EMPTY;
         }
         if(stack.isEmpty())from.setByPlayer(ItemStack.EMPTY);
         else from.setChanged();

@@ -606,7 +606,7 @@ public class Survey implements ModInitializer,CarpetExtension {
             player.gameMode.useItemOn(player,w,player.getMainHandItem(),net.minecraft.world.InteractionHand.MAIN_HAND,hit);
             spinStage++;
         }else if(spinStage==1&&Workshop.has(player,"crystal")){
-            if(player.containerMenu.getSlot(16).hasItem())throw new AssertionError("Output still present");
+            if(player.containerMenu.getSlot(Centrifuge.OUTPUT).hasItem())throw new AssertionError("Output still present");
             System.out.println("SPIN DONE");
             spinStage++;
         }
