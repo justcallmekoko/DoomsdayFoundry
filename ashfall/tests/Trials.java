@@ -698,6 +698,61 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(!state.dose.containsKey(pilot),"no negative exposure or stored protection");
         p.getInventory().clearContent();
     }
+    void testBurial(){
+        var saved=state.zones;
+        var c=new BlockPos(8,255,8);
+        var pt=new Point(c);
+        var charge=Charge.of(64);
+        var now=w.getGameTime();
+        try{
+            check(Burial.detect(w,pt,charge)==null,"regular surface effect unchanged");
+            for(var q:BlockPos.betweenClosed(c.offset(-3,-3,-3),c.offset(3,39,3))){
+                if(Math.abs(q.getX()-8)>1||Math.abs(q.getZ()-8)>1||q.getY()<254||q.getY()>256)
+                    w.setBlock(q,Blocks.STONE.defaultBlockState(),2);
+            }
+            var closed=Burial.detect(w,pt,charge);
+            check(closed.mode()==Burial.SEALED,"intact gallery contains blast");
+            state.zones=new Fallout();
+            var z=new Zone(pt,now,64,1,false,true,closed);
+            state.zones.add(z);
+            check(z.ashRange(charge)==0&&Effects.ashCount(pt.center(),now+1200)==0
+                &&state.zones.weather(now+1200).isEmpty(),"no surface plume from sealed chamber");
+            check(Shelter.reading(w,pt.center(),now)==1&&Effects.field(pt.center().add(0,40,0),now)==0,
+                "sealed chamber holds radiation at source");
+            var job=new Blast(pt,64);
+            job.burial=closed;
+            job.cursor=121;
+            var copy=gson.fromJson(gson.toJson(job),Blast.class);
+            check(copy.burial.equals(closed)&&copy.cursor==121,"underground excavation resumes on load");
+            check(gson.fromJson(gson.toJson(z),Zone.class).equals(z),"underground field survives save");
+            for(int x=1;x<=3;x++)block(c.east(x),Blocks.AIR);
+            var vent=Burial.detect(w,pt,charge);
+            check(vent.mode()==Burial.VENT&&vent.outlet().x()>pt.x(),"gallery vents through side exit");
+            state.zones.clear();
+            z=new Zone(pt,now,64,1,false,true,vent);
+            state.zones.add(z);
+            check(z.radius()<charge.fallout&&z.ashRange(charge)<charge.ashReach()
+                &&Effects.ashCount(z.plume().center(),now+1200)>0,"vented field and ash localized");
+            for(int h=8;h<=39;h++)block(c.above(h),Blocks.AIR);
+            var plug=Burial.detect(w,pt,charge);
+            check(plug.mode()==Burial.VENT&&plug.outlet().y()==295,"thin shaft plug vents at rim");
+            for(var q:BlockPos.betweenClosed(c.offset(-3,8,-3),c.offset(3,39,3)))block(q,Blocks.AIR);
+            block(c.above(8),Blocks.OAK_LOG);
+            check(Burial.surface(w,8,8)==263,"log above shaft excluded from cover");
+            block(c.above(8),Blocks.AIR);
+            var open=Burial.detect(w,pt,charge);
+            check(open.mode()==Burial.BREAK&&open.scar(charge)==charge.devastation(),"shallow cover breaks through");
+            job.cursor=0;
+            job.burial=open;
+            job.ejected=64;
+            open.step(w,job);
+            check(job.cursor>0&&w.getBlockState(c.above(4)).isAir()&&job.ejected==64,"breakthrough excavates and respects debris cap");
+        }finally{
+            state.zones=saved;
+            for(var q:BlockPos.betweenClosed(c.offset(-3,-3,-3),c.offset(3,39,3)))w.setBlock(q,Blocks.AIR.defaultBlockState(),2);
+            Shelter.clear();
+        }
+    }
     void testShelter(){
         var saved=state.zones;
         var old=p.position();
@@ -993,6 +1048,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         p=fake;
         move(home);
         p.setGameMode(GameType.SURVIVAL);
+        testBurial();
         testShelter();
         testBoundary();
         block(home.west(),Blocks.CRAFTING_TABLE);

@@ -165,3 +165,9 @@ The field suite checks natural and generated animal spawn rules, passive categor
 ## Fallout shelters
 
 The field suite builds a farm inside an active zone. It checks player dose and entry, growth, livestock damage, food, water, different wall materials, roof depth, breaches, repairs, hatches, interior partitions, an airlock and unloaded terrain. Run `python bootstrap.py --test`.
+
+## Underground comparison
+
+Build both jars and the resource pack first. Set `ASH_SCENE=burial`, `ASH_U235_KG=64`, `ASH_DH=1`, `ASH_LOD=256`, `ASH_FULL=20` and `ASH_COMPACT=false`. Run `python ashfall/client/playtest.py` once for each `ASH_BURIAL` value from 1 through 3. The fixture builds an observation gallery in each disposable world. It verifies the server selected the expected outcome. Set `ASH_WAIT_FOR_FADE=1` for the last run to delay inspection until after the cloud fades.
+
+Run `python ashfall/client/buried_film.py <contained> <vented> <breakthrough>` with the three report directories. The editor checks the Distant Horizons cache and shader, matches the captured audio to the rumble and exports an MP4 under `build/ashfall`. It needs FFmpeg, NumPy, SciPy, Pillow, OpenCV and Segoe UI. The footage includes flashes, camera movement and loud sounds.

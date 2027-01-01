@@ -122,12 +122,15 @@ final class Effects {
         }
         return true;
     }
-    static void flash(ServerLevel w,Vec3 c,Charge charge){
+    static void flash(ServerLevel w,Vec3 c,Charge charge){flash(w,c,charge,null);}
+    static void flash(ServerLevel w,Vec3 c,Charge charge,Burial burial){
         w.playSound(null,c.x,c.y,c.z,SoundEvents.GENERIC_EXPLODE,SoundSource.BLOCKS,8,.55f);
         fallback(w,EXPLOSION_EMITTER,c,4,1,0);
         int ground=w.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
             BlockPos.containing(c).getX(),BlockPos.containing(c).getZ());
         float altitude=(float)Math.clamp(Math.floor(c.y)-ground,0,64);
+        if(burial!=null)altitude=64+burial.mode();
+        int scar=burial==null?charge.devastation():burial.scar(charge);
         for(var p:w.players()){
             var v=c.subtract(p.getEyePosition());
             // Distant observers need only the cloud cue. No extra terrain load or flash rays.
@@ -135,13 +138,16 @@ final class Effects {
             boolean visible=v.lengthSqr()<=8192.*8192.&&sight(w,c,p.getEyePosition());
             // A single stationary spark on vanilla. FX recognizes this exact zero-speed tuple.
             p.connection.send(new ClientboundLevelParticlesPacket(ParticleTypes.END_ROD,true,true,
-                c.x,c.y,c.z,(float)charge.scale,2*charge.devastation()+(visible?1f:0f),.0625f+altitude,0f,0));
+                c.x,c.y,c.z,(float)charge.scale,2*scar+(visible?1f:0f),.0625f+altitude,0f,0));
             double g=glare(p.getLookAngle().dot(v.normalize()),v.length()/charge.scale);
-            if(g<=0||!visible)continue;
+            if(g<=0||!visible||burial!=null&&burial.mode()==Burial.VENT)continue;
             var eye=p.getEyePosition().add(p.getLookAngle().scale(1.3));
             w.sendParticles(p,ColorParticleOption.create(FLASH,0xffffffff),true,true,eye.x,eye.y,eye.z,1+(int)(g*6),-.1,.1,.1,0);
             // Glare fades through the client exposure curve. Blindness would replace the scene with black fog.
         }
+        buriedLight(w,c,charge);
+    }
+    static void buriedLight(ServerLevel w,Vec3 c,Charge charge){
         // Place short-lived light only along unobstructed rays, leaving cover in shadow.
         for(int x=-16;x<=16;x+=4)for(int z=-16;z<=16;z+=4)for(int y=-12;y<=12;y+=6){
             var q=BlockPos.containing(c).offset(x,y,z);
@@ -192,7 +198,7 @@ final class Effects {
         double peak=0;
         for(var z:zones){
             double distance=v.distanceTo(z.at().center());
-            double radius=z.charge().fallout;
+            double radius=z.radius();
             if(distance<radius)peak=Math.max(peak,Math.max(Double.MIN_VALUE,(1-distance/radius)*z.peak(t)));
         }
         return peak;
@@ -231,17 +237,17 @@ final class Effects {
             Charge c=z.charge();
             long age=tick-z.born()-(long)Math.ceil(140*c.slow);
             int duration=z.duration(c);
-            if(age<0||age>duration+c.ashReach()/2.)continue;
+            if(age<0||age>duration+z.ashRange(c)/2.)continue;
             // The cloud drifts east. Sample a widening plume at the observer,
             // without loading any chunks between the observer and the source.
-            double dx=pos.x-z.at().x()-.5, dz=pos.z-z.at().z()-.5;
+            double dx=pos.x-z.plume().x()-.5, dz=pos.z-z.plume().z()-.5;
             double distance=Math.hypot(dx,dz);
-            double reach=c.ashReach();
+            double reach=z.ashRange(c);
             if(distance>=reach)continue;
             // Ellipse with the source at one focus. Upwind reach is one quarter.
             double fraction=(distance-.6*dx)/(.4*reach);
             if(fraction>=1)continue;
-            long local=age-(long)Math.ceil(Math.max(0,distance-c.fallout)/2.);
+            long local=age-(long)Math.ceil(Math.max(0,distance-z.radius())/2.);
             if(local<0||local>=duration)continue;
             double u=Math.min(1,Math.min(local+1,duration-local)/(40*c.slow));
             double edge=Math.clamp((fraction-.1)/.9,0.,1.);
@@ -257,7 +263,13 @@ final class Effects {
             if(w.getBlockState(q).getBlock()==Blocks.LIGHT)w.setBlock(q,Blocks.AIR.defaultBlockState(),2);
             return true;
         });
-        for(var z:state.zones.weather(t))if(t-z.born()<=2700*z.charge().slow)cloud(w,z.at().center(),(int)(t-z.born()),z.charge());
+        for(var z:state.zones.weather(t)){
+            if(z.ashRange(z.charge())==0)continue;
+            long age=t-z.born();
+            if(z.burial()!=null&&z.burial().mode()==Burial.VENT){
+                if(age<500&&age%4==0)fallback(w,LARGE_SMOKE,z.plume().center().add(0,age*.09,0),30,2+age*.02,.08);
+            }else if(age<=2700*z.charge().slow)cloud(w,z.plume().center(),(int)age,z.charge());
+        }
         for(var p:w.players()){
             RadiationBoundary.check(p,t);
             double r=Shelter.reading(w,p.position(),t);

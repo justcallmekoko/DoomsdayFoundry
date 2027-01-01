@@ -418,9 +418,63 @@ public class Survey implements ModInitializer,CarpetExtension {
         if(frame%50==0)System.out.println("DEPOSIT "+frame+" "+state.ash.values().stream().flatMap(m->m.values().stream()).mapToInt(Integer::bitCount).sum());
         frame++;
     }
+    Point testSite;
+    void burial(ServerLevel w){
+        if(testSite==null){
+            int mode;
+            try{mode=Integer.parseInt(Files.readString(Path.of("burial.now")).trim());}
+            catch(Exception ex){return;}
+            int cx=0,cz=365,best=Integer.MIN_VALUE;
+            for(int x=-96;x<=96;x+=8)for(int z=269;z<=461;z+=8){
+                int top=Burial.surface(w,x,z);
+                if(top<67||!w.getBlockState(new BlockPos(x,top-1,z)).is(GRASS_BLOCK))continue;
+                int score=0;
+                for(int a=-16;a<=16;a+=4)for(int b=-16;b<=16;b+=4){
+                    int h=Burial.surface(w,x+a,z+b);
+                    score-=Math.abs(h-top)+(h<65?30:0);
+                }
+                if(score>best){best=score;cx=x;cz=z;}
+            }
+            int ground=Burial.surface(w,cx,cz);
+            int y=ground-(mode==1?48:mode==2?36:8);
+            testSite=new Point(cx,y,cz);
+            // Same observation gallery in each run, with a single bent vent in the second.
+            for(int z=-28;z<=6;z++)for(int x=-5;x<=5;x++)for(int h=-3;h<=4;h++){
+                var q=testSite.pos().offset(x,h,z);
+                boolean wall=Math.abs(x)>=4||z==-28||z==6||h==-3||h==4;
+                var block=wall?STONE:Math.abs(x)==3&&z%6==0?OAK_LOG:h==3&&z%6==0?OAK_PLANKS:AIR;
+                if(h==-3&&x==0&&z%5==0)block=GLOWSTONE;
+                if(h==-2&&Math.abs(x)==2)block=STONE_BRICKS;
+                w.setBlock(q,block.defaultBlockState(),2);
+            }
+            for(int h=4;h<ground-y;h++)w.setBlock(testSite.pos().above(h),STONE.defaultBlockState(),2);
+            if(mode==2){
+                for(int x=2;x<14;x++)for(int dy=-1;dy<=2;dy++)for(int z=-1;z<=1;z++)
+                    w.setBlock(testSite.pos().offset(x,dy,z),AIR.defaultBlockState(),2);
+                for(int h=0;h<ground-y+20;h++)for(int x=11;x<=13;x++)for(int z=-1;z<=1;z++)
+                    w.setBlock(testSite.pos().offset(x,h,z),AIR.defaultBlockState(),2);
+            }
+            System.out.println("BURIAL site "+y+" ground="+ground+" x="+cx+" z="+cz);
+        }
+        if(!staged&&Files.exists(Path.of("fire.now"))){
+            state.flights.add(new Flight(testSite,List.of(testSite),w.getGameTime(),200,List.of(64L)));
+            staged=true;
+        }
+        if(!state.zones.isEmpty()&&!hit){
+            hit=true;
+            var zone=state.zones.getFirst();
+            System.out.println("BURIAL outcome "+(zone.burial()==null?0:zone.burial().mode())
+                +" kg="+zone.crystals()+" outlet="+zone.plume()+" tick="+zone.born());
+        }
+        if(hit&&!finished&&state.blasts.isEmpty()){
+            finished=true;
+            System.out.println("BURIAL cleared "+w.getGameTime());
+        }
+    }
     public void onTick(MinecraftServer s){
         var w=s.overworld();
         if(w.players().isEmpty()||state==null)return;
+        if(Files.exists(Path.of("burial.now"))){burial(w);return;}
         if(Files.exists(Path.of("ash_scene.now"))){ashTest(w);return;}
         if(Files.exists(Path.of("structures.now"))){buildings(w);return;}
         if(Files.exists(Path.of("sickness.now"))){clinic(w,w.players().getFirst());return;}

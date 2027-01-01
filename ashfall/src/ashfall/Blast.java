@@ -37,7 +37,8 @@ final class Blast {
     }
     Point origin;
     long crystals;
-    int cursor;
+    int cursor,rubble,ejected;
+    Burial burial;
     Blast(Point origin,long crystals){this.origin=origin;this.crystals=crystals;}
 
     static double cover(ServerLevel w,Vec3 from,Vec3 to,boolean optical){
@@ -74,8 +75,14 @@ final class Blast {
     }
     void strike(ServerLevel w,Charge y){
         var center=origin.center();
-        state.zones.add(new Zone(origin,w.getGameTime(),crystals,1,false,!y.compact));
+        burial=Burial.detect(w,origin,y);
+        state.zones.add(new Zone(origin,w.getGameTime(),crystals,1,false,!y.compact,burial));
         Wildlife.publish(state.zones);
+        if(burial!=null){
+            state.blasts.add(this);
+            burial.start(w,origin,y,w.getGameTime());
+            return;
+        }
         state.scars.add(Scour.terrain(origin,y,w.getGameTime()));
         state.waves.add(new Shockwave(origin,y.waveRadius(),w.getGameTime(),y.margin()));
         state.blasts.add(this);
@@ -85,6 +92,7 @@ final class Blast {
         var center=origin.center();
         var y=Charge.of(crystals);
         if(!Effects.ready(w,origin,w.getGameTime(),y.chunks()))return false;
+        if(burial!=null)return burial.step(w,this);
         int[] packed=y.radius==R?null:shell(y.radius);
         int count=packed==null?offsets.size():packed.length;
         int end=Math.min(count,cursor+(y.radius==R?1800:18000));

@@ -52,7 +52,7 @@ final class Sickness {
             if(p.getHealth()>p.getMaxHealth())p.setHealth(p.getMaxHealth());
         }
     }
-    private static void sound(ServerPlayer p,String name,float volume){
+    static void sound(ServerPlayer p,String name,float volume){
         var effect=SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("ashfall",name));
         p.connection.send(new ClientboundSoundPacket(Holder.direct(effect),SoundSource.PLAYERS,
             p.getX(),p.getY(),p.getZ(),volume,1,p.getRandom().nextLong()));

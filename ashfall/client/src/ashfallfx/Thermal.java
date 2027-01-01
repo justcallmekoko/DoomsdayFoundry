@@ -40,7 +40,7 @@ public final class Thermal {
         }
     }
     record Burst(Vec3 pos,long tick,boolean visible,float altitude,float scale,Terrain terrain){
-        int life(){return Math.round(2700*(1+.5f*scale));}
+        int life(){return altitude==65?180:altitude==66?900:Math.round(2700*(1+.5f*scale));}
     }
     static final List<Burst> live=new ArrayList<>(LIMIT);
     static WeakReference<ClientLevel> world=new WeakReference<>(null);
@@ -53,7 +53,7 @@ public final class Thermal {
     static double meterTime=-1;
     static float stops;
     static float meter(Burst b,Vec3 rel,float seconds){
-        if(!b.visible||seconds<.18f)return 0;
+        if(!b.visible||b.altitude==66||seconds<.18f)return 0;
         float slow=1+.5f*b.scale;
         float age=seconds/slow;
         if(age>=10)return 0;
@@ -136,7 +136,7 @@ public final class Thermal {
             target=(float)Math.sqrt(p.yDist()/36f);
             return true;
         }
-        if(p.particle()==ParticleTypes.END_ROD&&p.count()==0&&(p.xDist()==.03125f||p.xDist()>=.8f&&p.xDist()<=9f)&&p.zDist()>=.0625f&&p.zDist()<=64.0625f&&p.zDist()%1f==.0625f
+        if(p.particle()==ParticleTypes.END_ROD&&p.count()==0&&(p.xDist()==.03125f||p.xDist()>=.8f&&p.xDist()<=9f)&&p.zDist()>=.0625f&&p.zDist()<=67.0625f&&p.zDist()%1f==.0625f
             &&p.xMaxSpeed()==0&&(p.yDist()>=0&&p.yDist()<=8193&&p.yDist()%1==0)){
             if(!Double.isFinite(p.x()+p.y()+p.z()))return false;
             Burst b=new Burst(new Vec3(p.x(),p.y(),p.z()),level.getGameTime(),p.yDist()%2==1,p.zDist()-.0625f,p.xDist()==.03125f?1:p.xDist(),new Terrain());
@@ -189,7 +189,7 @@ public final class Thermal {
                 darkened=true;
             }
         }
-        if(live.isEmpty()){stops=0;meterTime=-1;if(cover==0)return;}
+        if(live.isEmpty()){stops=0;meterTime=-1;if(cover==0&&confirmed)return;} // Compile once before the first flash.
         try{
             var state=renderer.gameRenderState();
             var cam=state.levelRenderState.cameraRenderState;

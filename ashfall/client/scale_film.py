@@ -7,7 +7,7 @@ import numpy as np
 
 base=Path('build/ashfall')
 single=len(sys.argv)==2
-output=base/('DoomsdayFoundry-0.4.33-Full.mp4' if single else 'DoomsdayFoundry-0.4.33-Scale.mp4')
+output=base/('DoomsdayFoundry-0.4.34-Full.mp4' if single else 'DoomsdayFoundry-0.4.34-Scale.mp4')
 bold=ImageFont.truetype('segoeuib.ttf',27)
 small=ImageFont.truetype('segoeui.ttf',21)
 label=ImageFont.truetype('segoeuib.ttf',20)
@@ -108,14 +108,14 @@ def clip(keys,lo,hi,step,info,right):
 shots=sorted(source(p) for p in sys.argv[1:])
 assert shots
 replay=single and not shots[0][-1][1]
-if replay:output=base/'DoomsdayFoundry-0.4.33-Close.mp4'
+if replay:output=base/'DoomsdayFoundry-0.4.34-Close.mp4'
 cmd=['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','bgr24','-s','1280x792','-r','20',
      '-i','-','-c:v','libx264','-threads','6','-crf','16','-preset','fast','-pix_fmt','yuv420p','-movflags','+faststart',str(output)]
 with subprocess.Popen(cmd,stdin=subprocess.PIPE) as video:
     # Give viewers a warning before the first high-intensity frame.
     intro=Image.new("RGB",(1280,792),"#111920")
     pen=ImageDraw.Draw(intro)
-    pen.text((60,235),"DOOMSDAY FOUNDRY     /     0.4.33",font=label,fill=amber)
+    pen.text((60,235),"DOOMSDAY FOUNDRY     /     0.4.34",font=label,fill=amber)
     pen.text((56,278),"64 kg    /    Closer view" if replay else f"{shots[0][0]} kg    /    Blast and aftermath" if single else "Blast comparison",font=ImageFont.truetype("segoeuib.ttf",62),fill=ink)
     pen.text((60,390),"Y 90    /    Distant Horizons at 256 chunks",font=bold,fill=steel)
     pen.text((60,485),"Intense flashes ahead",font=bold,fill=amber)

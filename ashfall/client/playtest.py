@@ -19,7 +19,8 @@ workshop=scene=='workshop'
 if workshop:flags+=['-Dfx.movie=true','-Dfx.survey=true']
 catalog=scene=='catalog' or workshop
 gallery=scene=='gallery' or catalog
-packed=sickness or workshop or (gallery and os.getenv('ASH_PACK')=='1')
+burial=scene=="burial"
+packed=burial or sickness or workshop or (gallery and os.getenv('ASH_PACK')=='1')
 telephoto=scene=='telephoto'
 control=scene=='shadow_control'
 outside=scene=='outside' or telephoto or control
@@ -41,7 +42,7 @@ if wind:
     flags+=['-Dfx.movie=true']
     os.environ['ASH_WIDE']='1'
 structures=scene in ('structures','ash')
-survey=scene in ('survey','scale') or structures
+survey=burial or scene in ('survey','scale') or structures
 if survey: flags+=['-Dfx.movie=true','-Dfx.survey=true']
 flags.append(f'-Dfx.length={880 if ridge else life+1050 if backlog else 230 if control else life+245 if outside else 980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
 report=out/time.strftime(('ridge-' if ridge else 'backlog-' if backlog else 'visual-')+'%Y%m%d-%H%M%S')
@@ -108,14 +109,14 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             f.write('level-type=minecraft:flat\ngenerator-settings='+json.dumps(dict(layers=layers,biome='minecraft:plains',structure_overrides=[]))+'\n')
     if packed:
         from pack_server import offer
-        if catalog or sickness:
+        if catalog or sickness or burial:
             with (lab/'server.properties').open('a') as f:f.write('require-resource-pack=true\n')
         host=offer(lab,client,port,out/'DoomsdayFoundry-resources.zip')
     if telephoto:
         # Minimum vanilla field of view, 30 degrees.
         with (client/'options.txt').open('a') as f:f.write('fov:-1.0\n')
     audio_env=dict(ALSOFT_DRIVERS='null')
-    if sickness or structures:
+    if sickness or structures or burial:
         with (client/'options.txt').open('a') as f:
             f.write('guiScale:3\nsoundCategory_master:0.85\nsoundCategory_music:0.0\nchatVisibility:2\n')
         config=client/'audio.ini'
@@ -239,6 +240,9 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 else:
                     from buildings import capture
                 capture(lab,client,report,server,game,waitfor)
+            elif burial:
+                from buried_run import capture
+                capture(lab,client,report,server,game,waitfor)
             elif scene=='scale':
                 from scale_run import film
                 film(lab,client,report,server,game,waitfor,charge,life)
@@ -337,6 +341,11 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                     shutil.copy(config,report/('client.toml' if side==client else 'server.toml'))
             if (client/'screenshots').exists():shutil.copytree(client/'screenshots',report/'frames')
             if (client/'logs/latest.log').exists():shutil.copy(client/'logs/latest.log',report/'latest.log')
+    if burial:
+        host.shutdown()
+        host.server_close()
+        assert host.downloaded
+        sys.exit(0)
     if structures or scene=='scale':sys.exit(0)
     if sickness:
         host.shutdown()

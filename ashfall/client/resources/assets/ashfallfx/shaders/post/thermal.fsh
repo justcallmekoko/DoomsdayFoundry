@@ -259,6 +259,15 @@ vec4 volume(vec3 rd,vec3 center,float t,float limit,float jitter,float ground,fl
 }
 void main(){
     vec2 uv=texCoord;
+    // A short, damped camera jolt. Sample depth and colour at the same offset.
+    for(int i=0;i<3;i++){
+        if(float(i)>=visibility.w)break;
+        if(mod(altitude[i],128.)<65.)continue;
+        float age=burst[i].w;
+        float motion=settings.x*exp(-age*.78)/(1.+length(burst[i].xyz)/380.);
+        uv+=motion*vec2(.006*(sin(age*43.)+.35*sin(age*77.)),.011*sin(age*55.));
+    }
+    uv=clamp(uv,vec2(.0001),vec2(.9999));
     float depth=texture(DepthSampler,uv).r;
     vec3 pos=positionAt(uv,max(depth,.000001));
     vec3 rd=normalize(pos);
@@ -307,6 +316,31 @@ void main(){
         vec3 center=burst[i].xyz;
         float dist=max(.01,length(center));
         vec3 light=center+scale*vec3(0,1.+min(10.,t*5.),0);
+        float underground=mod(altitude[i],128.);
+        if(underground==65.){
+            float glarePath=visibility[i]*smoothstep(dist-6.,dist+2.,limit);
+            float aim=max(0.,dot(rd,center/dist));
+            float glow=exp(-seconds*1.25)*settings.x;
+            vec3 lit=vec3(1.,.39,.095)*glow*(glarePath*pow(aim,18.)*9.
+                +float(hit)*visibility[i]*exp(-length(pos-center)/28.)*2.);
+            emission+=lit;
+            rgb+=lit;
+            continue;
+        }
+        if(underground==66.){
+            // Rising grit without the surface fireball or a high mushroom cap.
+            float unit=scale*.32;
+            float age=seconds*.63;
+            vec4 dust=volume(rd,center/unit,age,limit/unit,j,0.,phase[i],hit?1.:0.);
+            float plume=1.-smoothstep(23.,44.,seconds);
+            float grit=turbulence(rd*21.+vec3(0.,-seconds*.6,age*.17));
+            vec3 soot=vec3(.20,.127,.076)*(.24+1.22*grit+.5*rd.y);
+            float scatter=exp(-seconds*.64)*settings.x*visibility[i];
+            vec3 fire=vec3(1.,.41,.11)*scatter*(1.4*dust.a+pow(max(0.,dot(rd,center/dist)),180.)*.9);
+            rgb=mix(rgb,soot,dust.a*plume*.94)+fire;
+            emission=emission*(1.-dust.a*plume)+fire;
+            continue;
+        }
         float range=length(pos-light)/scale;
         float heatBase=baseHeat(t);
         float peak=6.*exp(-t*2.5)+2.*exp(-t*.57)+pulse*7.+settings.x*heatBase*5.;
@@ -333,7 +367,7 @@ void main(){
         // surface front from the same origin, speed and radius as the server.
         // A distant mesh without vanilla depth uses the burst ground plane.
         float extra=max(0.,scale-1.);
-        float burstHeight=mod(altitude[i],128.);
+        float burstHeight=underground==67.?0.:underground;
         float scar=floor(altitude[i]/128.);
         if(scar==0.)scar=floor(extra*(31.+9.*extra)+.5); // older server
         float plane=center.y-burstHeight;
@@ -437,6 +471,10 @@ void main(){
         float stage=cloudStage(t);
         if(stage>=45.)continue;
         vec4 cloud=volume(rd,center/scale,stage,limit/scale,j,burstHeight/scale,phase[i],hit?1.:0.);
+        if(underground==67.){
+            float soil=cloud.a*(1.-smoothstep(7.,20.,stage));
+            cloud.rgb=mix(cloud.rgb,cloud.rgb*vec3(.86,.57,.32)+vec3(.055,.026,.009)*cloud.a,soil*.78);
+        }
         vec3 cloudLight=mix(min(cloud.rgb,vec3(.68)),cloud.rgb,settings.x);
         emission=emission*(1.-cloud.a)+cloudLight;
         rgb=rgb*(1.-cloud.a)+cloudLight;

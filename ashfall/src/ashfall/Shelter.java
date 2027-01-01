@@ -61,7 +61,19 @@ public final class Shelter {
     static double reading(ServerLevel w,Vec3 pos,long now){
         double raw=Effects.field(pos,now);
         if(raw==0||w.dimension()!=Level.OVERWORLD)return 0;
-        return raw*transmission(w,BlockPos.containing(pos));
+        var q=BlockPos.containing(pos);
+        double result=raw*transmission(w,q);
+        // The shell cannot screen fallout originating inside the same chamber.
+        if(result<raw&&owner==w){
+            var room=rooms.get(q.asLong());
+            if(room!=null)for(var z:Ashfall.state.zones.local(pos)){
+                if(z.burial()!=null&&(rooms.get(z.at().pos().asLong())==room
+                    ||pos.distanceToSqr(z.at().center())<4*z.burial().size()*z.burial().size()
+                        &&Effects.sight(w,z.at().center(),pos)))
+                    result=Math.max(result,Effects.field(pos,now,List.of(z)));
+            }
+        }
+        return result;
     }
     static double hazard(ServerLevel w,Vec3 pos,long now){
         double rate=reading(w,pos,now);
@@ -107,7 +119,7 @@ public final class Shelter {
         final Set<Long> sections=new HashSet<>();
         final ArrayList<Long> cells=new ArrayList<>();
         void remove(){
-            recent.remove(this);
+            if(!recent.remove(this))return;
             cachedCells-=cells.size();
             for(long cell:cells)rooms.remove(cell,this);
             detach(watched,sections);

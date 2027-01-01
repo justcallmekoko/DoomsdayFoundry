@@ -40,7 +40,18 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         long load(int i){return charges==null?3:charges.get(i);}
         Flight(Point start,List<Point> targets,long launch,int duration){this(start,targets,launch,duration,null);}
     }
-    record Zone(Point at,long born,long crystals,double initial,boolean legacy,boolean large){
+    record Zone(Point at,long born,long crystals,double initial,boolean legacy,boolean large,Burial burial){
+        Zone(Point at,long born,long crystals,double initial,boolean legacy,boolean large){
+            this(at,born,crystals,initial,legacy,large,null);
+        }
+        int radius(){
+            if(burial==null||burial.mode()==Burial.BREAK)return charge().fallout;
+            return burial.mode()==Burial.SEALED?Math.min(burial.size()*3,burial.roof()-at.y()-1):burial.reach(charge());
+        }
+        Point plume(){return burial==null?at:burial.outlet();}
+        int ashRange(Charge c){
+            return burial==null||burial.mode()==Burial.BREAK?c.ashReach():burial.mode()==Burial.VENT?radius()*3:0;
+        }
         Zone(Point at,long born,long crystals,double initial,boolean legacy){
             this(at,born,crystals,initial,legacy,!legacy&&Charge.LARGE);
         }
@@ -52,7 +63,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             return Math.max(Double.MIN_VALUE,initial*Math.pow(.5,halves));
         }
         double dangerRadius(long now){
-            return charge().fallout*Math.max(0,1-Effects.TRACE/peak(now));
+            return radius()*Math.max(0,1-Effects.TRACE/peak(now));
         }
         int duration(Charge c){return legacy?(int)Math.ceil(900*c.slow):c.ashDuration();}
     }

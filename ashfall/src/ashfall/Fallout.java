@@ -33,7 +33,7 @@ final class Fallout extends ArrayList<Zone> {
         weather=new ArrayList<>(this);
         revision=modCount;
         for(var zone:this){
-            int r=zone.charge().fallout;
+            int r=zone.radius();
             int x=zone.at().x(),z=zone.at().z();
             for(int i=(x-r)>>9;i<=(x+r)>>9;i++)
                 for(int j=(z-r)>>9;j<=(z+r)>>9;j++)
@@ -49,7 +49,7 @@ final class Fallout extends ArrayList<Zone> {
         if(now<last)weather=new ArrayList<>(this);
         if(now!=last)weather.removeIf(z->{
             var c=z.charge();
-            return now-z.born()>Math.ceil(140*c.slow)+z.duration(c)+c.ashReach()/2.;
+            return z.ashRange(c)==0||now-z.born()>Math.ceil(140*c.slow)+z.duration(c)+z.ashRange(c)/2.;
         });
         last=now;
         return weather;
