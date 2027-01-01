@@ -20,6 +20,8 @@ public final class LaunchPanel {
         final String kind;
         final long revision,expires;
         final String[] targets;
+        final long[] loads;
+        final String summary;
         String token;
         int index;
         WorldChart chart;
@@ -33,13 +35,38 @@ public final class LaunchPanel {
             targets=new String[kind.equals("mirv")?3:1];
             Arrays.fill(targets,"");
             chart=new WorldChart(pos.getX(),pos.getZ(),8);
+            loads=new long[kind.isEmpty()?0:targets.length];
+            var item=Launcher.at(w,pos).getItem(0);
+            var total=java.math.BigInteger.ZERO;
+            for(int i=0;i<loads.length;i++){
+                loads[i]=payload(kind,item,i);
+                total=total.add(java.math.BigInteger.valueOf(loads[i]));
+            }
+            summary=kind.isEmpty()?"":String.format(Locale.US,
+                "§fMax range §b%,d blocks    §fPayload §6%,d kg U-235",ranges.get(kind),total);
+        }
+        String title(){
+            if(kind.isEmpty())return "Empty pad";
+            String type=switch(kind){
+                case "site" -> "Silo missile";
+                case "missile" -> "Standard missile";
+                default -> label(kind);
+            };
+            return type+"   §7•   §f"+(loads.length==1?"1 warhead":loads.length+" warheads");
+        }
+        String configuration(){
+            if(loads.length<2)return summary;
+            var row=new StringJoiner("    ");
+            for(int i=0;i<loads.length;i++)
+                row.add((i==index?"§e":"§f")+"Target "+(i+1)+" §f"+loads[i]+" kg");
+            return summary+"\n"+row;
         }
         void rotate(){token=UUID.randomUUID().toString();}
         WorldChart.Estimate estimate(ServerLevel w,int n){
             if(targets[n].isBlank())return null;
             var a=targets[n].split(" ");
             return WorldChart.estimate(w,Integer.parseInt(a[0]),a[1],Integer.parseInt(a[2]),
-                kind.equals("site")?3:amount(Launcher.at(w,pos).getItem(0),n));
+                loads[n]);
         }
     }
     static final Map<ServerPlayer,Session> sessions=new WeakHashMap<>();
@@ -100,7 +127,7 @@ public final class LaunchPanel {
         var w=p.level();
         var target=s.estimate(w,s.index);
         var body=new ArrayList<DialogBody>();
-        var header=Component.literal("§bPad "+s.pos.toShortString()+"    §f"+s.chart.step()+" blocks/cell    ↑ N\n");
+        var header=Component.literal((s.kind.isEmpty()?"":s.configuration()+"\n")+"§bPad "+s.pos.toShortString()+"    §f"+s.chart.step()+" blocks/cell    ↑ N\n");
         link(header,s,"Zoom +","in");
         link(header,s,"Zoom −","out");
         link(header,s,"World","world");
@@ -118,7 +145,7 @@ public final class LaunchPanel {
             actions.add(control(s,"Coordinates","entry"));
             if(s.kind.equals("site"))actions.add(control(s,"Salvage","salvage"));
         }else actions.add(control(s,"Refresh","refresh"));
-        p.openDialog(Holder.direct(new MultiActionDialog(page("§aLinked   §f"+(s.kind.isEmpty()?"Empty pad":s.kind.toUpperCase(Locale.ROOT)),body,List.of()),actions,
+        p.openDialog(Holder.direct(new MultiActionDialog(page("§aLinked   §f"+s.title(),body,List.of()),actions,
             Optional.of(button("Close",null)),4)));
         return 1;
     }
@@ -130,12 +157,12 @@ public final class LaunchPanel {
         String template="/df panel "+s.token+" review";
         for(int i=0;i<s.targets.length;i++){
             String key="target"+i;
-            fields.add(new Input(key,new TextInput(290,Component.literal("Target "+(i+1)+"    X   Altitude   Z"),true,s.targets[i],48,Optional.empty())));
+            fields.add(new Input(key,new TextInput(290,Component.literal("Target "+(i+1)+"    •    "+s.loads[i]+" kg    •    X   Altitude   Z"),true,s.targets[i],48,Optional.empty())));
             template+=" $("+key+")";
         }
         var parsed=ParsedTemplate.CODEC.parse(JsonOps.INSTANCE,new com.google.gson.JsonPrimitive(template)).getOrThrow();
-        p.openDialog(Holder.direct(new MultiActionDialog(page("Launch computer",List.of(
-            line("§aConnected   §f"+s.pos.toShortString()+"    Range "+ranges.get(s.kind)),
+        p.openDialog(Holder.direct(new MultiActionDialog(page(s.title(),List.of(
+            line("§bPad "+s.pos.toShortString()+"\n"+s.summary),
             line("Altitude accepts exact Y, agl:0 through agl:384, low, high or extreme.")),fields),
             List.of(button("Review targets",new CommandTemplate(parsed)),button("Map",command(s.token,"map"))),
             Optional.of(button("Cancel",null)),2)));
@@ -194,20 +221,25 @@ public final class LaunchPanel {
         if(!salvage){plan[0]="launch";plan[1]=s.kind;}
         if(launch(p,plan,s.pos,s.computer,true)==0){sessions.remove(p);return 0;}
         var lines=new ArrayList<DialogBody>();
-        if(salvage)lines.add(line("Dismantle the stored missile for parts?"));
+        if(salvage)lines.add(line(s.summary+"\nDismantle the stored missile for parts?"));
         else{
             for(int i=0;i<s.targets.length;i++){
                 int j=2+i*3;
                 s.targets[i]=String.join(" ",Arrays.copyOfRange(plan,j,j+3));
             }
             var zone=s.estimate(w,s.index);
-            var summary=Component.empty();
-            for(int i=0;i<s.targets.length;i++)summary.append((i==s.index?"§f▶ ":"§7")+s.targets[i]+"   "+s.estimate(w,i).legend()+"\n");
+            var summary=Component.literal(s.summary+"\n");
+            for(int i=0;i<s.targets.length;i++){
+                var preview=i==s.index?zone:s.estimate(w,i);
+                summary.append((i==s.index?"§e▶ ":"§f")+(i+1)+" • "+s.loads[i]+" kg   "+s.targets[i]
+                    +"   §cBlast "+preview.wave()+"   §6Ash east → "+preview.ash()+" blocks"
+                    +(preview.approximate()?" §7(est. Y 64)":"")+"\n");
+            }
             lines.add(line(summary.append(zone.fit().draw(w,s.pos,zone,null))));
         }
         s.rotate();
         s.plan=plan;
-        p.openDialog(Holder.direct(new ConfirmationDialog(page(salvage?"Confirm salvage":"Review launch",lines,List.of()),
+        p.openDialog(Holder.direct(new ConfirmationDialog(page((salvage?"Salvage   ":"Review   ")+s.title(),lines,List.of()),
             button(salvage?"Salvage":"Confirm launch",command(s.token,"confirm")),button("Back",command(s.token,"edit")))));
         return 1;
     }

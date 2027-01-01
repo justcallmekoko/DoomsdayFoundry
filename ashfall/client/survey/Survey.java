@@ -625,7 +625,11 @@ public class Survey implements ModInitializer,CarpetExtension {
         var terminal=console.east(2);
         if(panelTick==65||panelTick==110||panelTick==130||panelTick==235){
             if(panelTick==110)inv.setSelectedItem(Workshop.make("computer"));
-            if(panelTick==130)inv.setSelectedItem(Workshop.make("icbm"));
+            if(panelTick==130){
+                var item=Workshop.make(Files.exists(Path.of("mirv.now"))?"mirv":"icbm");
+                if(Workshop.id(item).equals("mirv"))Workshop.stamp(item,List.of(3L,4L,5L));
+                inv.setSelectedItem(item);
+            }
             var q=switch(panelTick){
                 case 65->console.below();
                 case 110->terminal.below();
@@ -639,7 +643,10 @@ public class Survey implements ModInitializer,CarpetExtension {
             if(!state.mounted.containsKey(console.asLong()))throw new AssertionError("Missing mounted missile");
             player.closeContainer();
             view(player,console.getX()+.5,console.getY()+2,console.getZ()+3.5,180,18);
-        }else if(state.flights.size()==1&&!Workshop.has(player,"icbm")&&spinStage==0){
+        }else if(state.flights.size()==1&&spinStage==0){
+            var expected=Files.exists(Path.of("mirv.now"))?List.of(3L,4L,5L):List.of(3L);
+            if(!state.flights.getFirst().charges().equals(expected)||state.mounted.containsKey(console.asLong()))
+                throw new AssertionError("Incorrect payload or pad still loaded");
             System.out.println("PANEL DONE");
             spinStage++;
         }

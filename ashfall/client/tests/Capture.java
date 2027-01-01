@@ -64,6 +64,7 @@ abstract class Capture {
             return;
         }
         var screen=mc.gui.screen();
+        int field=0;
         var queue=new java.util.ArrayDeque<net.minecraft.client.gui.components.events.GuiEventListener>(screen.children());
         while(!queue.isEmpty()){
             var widget=queue.remove();
@@ -80,8 +81,8 @@ abstract class Capture {
             }
             if(widget instanceof net.minecraft.client.gui.components.EditBox edit&&captures==2)
             {
-                if(edit.getValue().isBlank())throw new AssertionError("Missing map selection");
-                edit.setValue("1200 low -480");
+                if(field==0&&edit.getValue().isBlank())throw new AssertionError("Missing map selection");
+                edit.setValue(switch(field++){case 0->"1200 low -480";case 1->"900 high -225";default->"775 agl:30 166";});
             }
             if(widget instanceof net.minecraft.client.gui.components.AbstractButton b&&
                 b.getMessage().getString().equals(captures<2?"Coordinates":captures<4?"Review targets":"Confirm launch")){

@@ -484,7 +484,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
                 return reply(p,"Use one X Y Z triple, or three for MIRV. Check the eight-flight limit and pending terrain jobs.",false);
             try{
                 for(int i=2;i<a.length;i+=3){
-                    long load=found?3:amount(item,targets.size());
+                    long load=payload(kind,item,targets.size());
                     int agl=Airburst.offset(a[i+1],Charge.of(load));
                     offsets.add(agl);
                     Point b=new Point(Integer.parseInt(a[i]),agl<0?Integer.parseInt(a[i+1]):64+agl,Integer.parseInt(a[i+2]));

@@ -365,6 +365,8 @@ public class Trials implements ModInitializer,CarpetExtension {
         clickTop(terminal);
         var console=LaunchPanel.sessions.get(p);
         check(console!=null&&console.pos.equals(center),"computer linked");
+        check(console.title().contains("Standard missile")&&console.summary.contains("2,048 blocks")
+            &&console.summary.contains("3 kg U-235"),"standard missile readout");
         check(run(p,"panel "+console.token+" world")==1&&console.chart.step()>10000,"world overview");
         check(run(p,"panel "+console.token+" home")==1&&run(p,"panel "+console.token+" pick 2 1")==1,"map selection");
         check(run(p,"panel "+console.token+" in")==1&&console.chart.step()==4,"map zoom");
@@ -379,11 +381,16 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(run(p,"panel "+again.token+" review 1200 high 0")==1,"repair allows review");
         var mount=Launcher.at(w,center);
         mount.take();
-        mount.setItem(0,make("mirv"));
+        var mixed=make("mirv");
+        stamp(mixed,List.of(3L,4L,5L));
+        mount.setItem(0,mixed);
         mount.commit();
         check(run(p,"panel "+again.token+" confirm")==0,"changed missile blocks confirmation");
         clickTop(terminal);
         var multiple=LaunchPanel.sessions.get(p);
+        check(multiple.title().contains("3 warheads")&&multiple.summary.contains("49,152 blocks")
+            &&multiple.summary.contains("12 kg U-235")&&java.util.Arrays.equals(multiple.loads,new long[]{3,4,5}),"MIRV mass and range");
+        check(run(p,"panel "+multiple.token+" next")==1&&multiple.configuration().contains("§eTarget 2 §f4 kg"),"active payload highlighted");
         check(run(p,"panel "+multiple.token+" review 1200 high 0 1300 100 20 1400 low 40")==1,"review three targets");
         check(run(p,"panel "+multiple.token+" edit")==1,"edit leaves missile intact");
         check(run(p,"panel "+multiple.token+" review 1200 high 0 1300 100 20 1400 low 40")==1,"review before disconnect");
@@ -1877,6 +1884,8 @@ public class Trials implements ModInitializer,CarpetExtension {
             block(q.east(2),Blocks.REDSTONE_BLOCK);
             state.computers.add(q.east(2).asLong());
             check(q.equals(nearestSignal(w,q,true)),"intact silo signal "+i);
+            var stored=new LaunchPanel.Session(w,q,q.east(2),"site");
+            check(stored.title().contains("Silo missile")&&stored.summary.contains("65,536 blocks")&&stored.loads[0]==3,"silo readout");
             check(run(p,"launch site "+(q.getX()+65537)+" 230 0")==0
                 &&!state.silentSites.contains(q.asLong()),"failed launch keeps signal "+i);
             check(run(p,i==0?"salvage":"launch site "+q.getX()+" 230 0")==1&&!Sites.loaded(w,q),"consume silo "+i);

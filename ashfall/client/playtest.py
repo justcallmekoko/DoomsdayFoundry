@@ -20,7 +20,7 @@ workshop=scene=='workshop'
 if workshop:flags+=['-Dfx.movie=true','-Dfx.survey=true']
 book=scene=='book'
 spin=scene=='spin'
-panel=scene=='panel'
+panel=scene in ('panel','panel_mirv')
 recipes=scene=='recipes' or book or spin or panel
 if panel:flags.append('-Dfx.panel=true')
 if spin:flags.append('-Dfx.spin=true')
@@ -219,6 +219,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 if game.wait(timeout=30):raise RuntimeError('workshop capture failed')
             elif panel:
                 time.sleep(4)
+                if scene=='panel_mirv':(lab/'mirv.now').touch()
                 (lab/'panel.now').touch()
                 waitfor('PANEL DONE',35)
                 time.sleep(.5)

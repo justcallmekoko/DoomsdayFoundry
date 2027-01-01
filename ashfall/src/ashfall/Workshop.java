@@ -157,6 +157,9 @@ final class Workshop {
         });
         return true;
     }
+    static long payload(String kind,ItemStack item,int index){
+        return kind.equals("site")?3:amount(item,index);
+    }
     static long amount(ItemStack item,int i){
         var data=item.get(DataComponents.CUSTOM_DATA);
         long n=data==null?3:data.copyTag().getLongOr("charge"+i,3L);
