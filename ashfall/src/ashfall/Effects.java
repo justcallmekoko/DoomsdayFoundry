@@ -62,6 +62,9 @@ final class Effects {
         double ease=u*u*(3-2*u);
         return a.lerp(mean,ease).add(b.subtract(mean).scale(split*split*(3-2*split))).add(0,Math.sin(Math.PI*u)*110,0);
     }
+    static Component impactWarning(long ticksLeft){
+        return Component.literal("§c⚠ Impact • "+ticksLeft/20+"s");
+    }
     static boolean fly(ServerLevel w,Flight f,long time){
         long age=time-f.launch(),left=f.duration()-age;
         boolean ready=true;
@@ -77,10 +80,7 @@ final class Effects {
         }
         if(left%20==0)for(var p:w.players())if(has(p,"receiver")&&!Pulse.jammed(p,time)){
             for(int i=0;i<f.targets().size();i++)if(f.targets().get(i).center().distanceTo(p.position())<f.charge(i).warning()){
-                var t=f.targets().get(i);
-                int offset=f.offsets()==null?-1:f.offsets().get(i);
-                String target=offset<0?t.pos().toShortString():t.x()+", agl:"+offset+", "+t.z();
-                p.sendOverlayMessage(Component.literal("§c⚠ Impact • "+left/20+"s • "+target));
+                p.sendOverlayMessage(impactWarning(left));
                 w.playSound(null,p.blockPosition(),SoundEvents.BELL_BLOCK,SoundSource.PLAYERS,.7f,1.6f);
                 break;
             }

@@ -1639,6 +1639,8 @@ public class Trials implements ModInitializer,CarpetExtension {
             p.setYRot(-90);
             p.setXRot(0);
             check(has(p,"receiver"),"receiver in carried inventory");
+            check(Effects.impactWarning(480).getString().equals("§c⚠ Impact • 24s")
+                &&Effects.impactWarning(20).getString().equals("§c⚠ Impact • 1s"),"receiver only reveals countdown");
             // Control in clean air. Leave the main observer in the blast test.
             var patient=new GameProfile(UUID.randomUUID(),"AshPatient");
             var control=EntityPlayerMPFake.respawnFake(s,w,patient,ClientInformation.createDefault());
