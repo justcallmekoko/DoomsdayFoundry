@@ -75,7 +75,7 @@ carriers=dict(vein='deepslate_emerald_ore',uranium='deepslate_emerald_ore',cryst
 def assets(write):
     import foundry_art as art
     sounds={}
-    for name in ['pulse','pulse_fast','geiger',*[f'geiger{i}' for i in range(2,9)]]:
+    for name in ['rumble','pulse','pulse_fast','geiger',*[f'geiger{i}' for i in range(2,9)]]:
         variants=[name+'_'+str(i) for i in range(6)] if name.startswith('geiger') else [name]
         for variant in variants:
             file=variant+'.ogg'

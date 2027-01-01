@@ -13,6 +13,22 @@ def save(name,x):
     subprocess.run(['ffmpeg','-loglevel','error','-y','-f','f32le','-ar',str(rate),'-ac','1','-i','-',
                     '-c:a','libvorbis','-q:a','6',out/(name+'.ogg')],input=samples.tobytes(),check=True)
 
+# Procedural rolling stone and a low, decaying pressure thump.
+rng=np.random.default_rng(316)
+t=np.arange(rate*7)/rate
+f=np.fft.rfftfreq(t.size,1/rate)
+def noise(centre,width):
+    band=np.exp(-.5*((f-centre)/width)**2)
+    x=np.fft.irfft(np.fft.rfft(rng.standard_normal(t.size))*band)
+    return x/np.std(x)
+env=(1-np.exp(-90*t))*np.exp(-.57*t)*np.minimum(1,(7-t)*2)
+wave=env*(noise(61,21)+.42*noise(116,44)+.16*noise(345,110)*np.exp(-t))
+wave+=2.7*env*np.exp(-4*t)*np.sin(2*np.pi*(46*t+2.8*(1-np.exp(-6*t))))
+for start in rng.uniform(.12,4.6,64):
+    u=np.maximum(0,t-start)
+    wave+=rng.uniform(.1,.6)*np.exp(-start*.55-30*u)*np.sin(2*np.pi*rng.uniform(90,750)*u)
+save('rumble',wave)
+
 # A soft low thump and quieter second beat. Keep a small harmonic for laptop speakers.
 t=np.arange(rate)/rate
 for name,beats in [('pulse',[.04]),('pulse_fast',[.04,.54])]:
