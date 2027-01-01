@@ -10,7 +10,7 @@ Use Python 3.12+ and JDK 25. Set `JAVA_HOME` or let the build download Temurin. 
 python bootstrap.py --accept-eula --test
 ```
 
-For the optional client, launch Minecraft 26.4.1 once and set `MINECRAFT_HOME` to the game directory if outside the standard Windows location. Run `python bootstrap.py --client`. Both jars, `DoomsdayFoundry-resources.zip` and its SHA-1 land in `build/ashfall/`. Run `python ashfall/client/modpack.py` to build the player `.mrpack` in the same folder.
+For the optional client, launch Minecraft 26.4.1 once and set `MINECRAFT_HOME` to the game directory if outside the standard Windows location. Run `python bootstrap.py --client`. Both jars, `DoomsdayFoundry-resources.zip` and its SHA-1 land in `build/ashfall/`. For a release with the published textures, copy `packs/foundry.zip` to `build/ashfall/DoomsdayFoundry-resources.zip` so the pack matches the server hash even if PNG compression varies. Run `python ashfall/client/modpack.py` to build the player `.mrpack` in the same folder.
 
 For a dedicated Survival timing build, run `python tests/survival/timer.py` after the server tests. Install `build/ashfall/solo-timing.jar` in place of `ashfall.jar` only on a disposable benchmark server.
 
@@ -18,11 +18,13 @@ For a dedicated Survival timing build, run `python tests/survival/timer.py` afte
 
 ### Player modpack
 
-1. Download [DoomsdayFoundry Client 0.4.35](https://github.com/justcallmekoko/DoomsdayFoundry/raw/refs/heads/main/packs/DoomsdayFoundry-Client-0.4.35.mrpack). Leave the file intact.
+1. Download [DoomsdayFoundry Client 0.4.36](https://github.com/justcallmekoko/DoomsdayFoundry/raw/refs/heads/main/packs/DoomsdayFoundry-Client-0.4.36.mrpack). Leave the file intact.
 2. In Prism Launcher choose **Add Instance → Import**, select the file and create a fresh instance. Use Java 25. The first install needs internet access.
 3. Launch the instance, finish Minecraft setup and join the server. Accept its resource pack if prompted. Blasts include bright flashes and camera shake.
 
 The pack sets up Minecraft Java 26.4.1, Fabric Loader 0.20.1, Fabric API 0.170.1, Distant Horizons 3.5.0, Thermal FX and the textures and sounds. The profile uses OpenGL and a Distant Horizons radius of 256 chunks. Minecraft manages regular render distance separately. Distant terrain fills in over time and depends on server support. Lower the radius in Distant Horizons settings if performance drops.
+
+For existing installations, update only the client FX jar or import the new pack. FX 0.4.36 works with server 0.4.35.
 
 ### Server and manual installation
 

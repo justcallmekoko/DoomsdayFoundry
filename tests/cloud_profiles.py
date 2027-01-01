@@ -58,6 +58,40 @@ def check_depth():
     for z,dh in ((.01,False),(0,True)):
         assert np.max(abs(frame(z,dh,51)-clear))<=1
     print("Distant sky, foreground depth, DH depth and expiration passed")
+    # Uniform open ground, 220 blocks below the camera. Nothing casts a shadow.
+    # Reverse Z with a 1-block near plane, camera looking down -Z.
+    proj=np.array([[1,0,0,0],[0,1,0,0],[0,0,0,1],[0,0,-1,0]],dtype='f4')
+    params[:16]=proj.T.flatten()
+    params[16:32]=params[68:84]=np.linalg.inv(proj).T.flatten()
+    params[32:36]=(0,4,-856,2.5)
+    params[44]=1
+    params[48:52]=(1,72,1,320)
+    params[52]=512+224+3
+    params[60]=5.925
+    params[67]=3
+    params[84]=1
+    ubo.write(params)
+    ctx.texture((1,1),3,bytes([86,90,50])).use(0)
+    z=np.maximum(0,1-(np.arange(448)+.5)/224)/220
+    plane=ctx.texture((1,448),1,z.astype('f4').tobytes(),dtype='f4')
+    depth.write(np.zeros(1,dtype='f4'))
+    plane.use(2)
+    quad.render(vertices=3)
+    photo=np.frombuffer(target.read(components=3),np.uint8).reshape(448,448,3).astype(int)
+    # Include the projected depth crossing, outside the actual fireball.
+    step=abs(np.diff(photo[95:181,80:368],axis=0)).max()
+    assert step<=10, ('flat-ground discontinuity',step)
+    assert photo[132,224,0]>150 and photo[224,224,0]>235
+    # Simulate a DH tile whose colour is present but depth has ended.
+    horizon_cut=np.broadcast_to(z[:,None],(448,448)).copy()
+    horizon_cut[:,310:]=0
+    half=ctx.texture((448,448),1,horizon_cut.astype('f4').tobytes(),dtype='f4')
+    half.use(2)
+    quad.render(vertices=3)
+    split=np.frombuffer(target.read(components=3),np.uint8).reshape(448,448,3).astype(int)
+    seam=abs(split[115:168,309]-split[115:168,310]).max()
+    assert seam<=8, ('DH coverage discontinuity',seam)
+    print('Airburst lighting passed, flat-ground step',step,'DH seam',seam)
 check_depth()
 
 frag="""#version 330

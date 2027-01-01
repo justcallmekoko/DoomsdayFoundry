@@ -100,6 +100,10 @@ For a saved capture run `python ashfall/client/check_backlog.py <capture-directo
 
 The terrain tests also check a tree rooted at the scorch line, grass beneath a supported roof and grass loss at two distances beyond the burn. With Distant Horizons 3.5 installed, check the server log for `SCALE refresh` before `SCALE complete`. The first number counts submitted refresh requests. The second is the server tick when the damage queues and refresh queue are empty. Allow time for distant meshes to rebuild before comparing the saved world.
 
+### Airburst lighting
+
+Run `python tests/cloud_profiles.py` with ModernGL, NumPy and Pillow. The flat terrain check uses the 200 kg high airburst at 224 blocks of clearance, 2.5 seconds after the flash. It checks for a sudden brightness step across the foreground and across a simulated Distant Horizons depth boundary. A separate check verifies that foreground depth can hide the cloud.
+
 ### Distant ridge
 
 Run `python ashfall/client/playtest.py` with `ASH_SCENE=ridge`, `ASH_FULL=8`, `ASH_DH=1`, `ASH_LOD=256`, `ASH_U235_KG=200` and `ASH_WARMUP=40`. The camera flies toward a stone ridge and rises above it. The temporary test shader records the centre ray distance and terrain source in the bottom left pixel. The test checks the slope, the switch to local terrain, cover and the view above the crest.

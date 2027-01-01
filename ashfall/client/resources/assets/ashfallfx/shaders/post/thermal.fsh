@@ -361,6 +361,13 @@ void main(){
         // Keep the direct sightline depth-tested even for distant ridges.
         // Only off-axis glare can spill across the foreground.
         float airPath=air*column*smoothstep(.05,.20,length(cross(rd,center/dist)));
+        // Bloom belongs to the air in front of a surface. Only a ray close
+        // to the source needs the hard depth test used by the visible core.
+        float miss=length(cross(rd,center/dist))*dist/scale;
+        float pathWidth=max(4.,miss*1.6);
+        float through=smoothstep(-pathWidth,.12*pathWidth,depthGap);
+        float atmosphere=column*smoothstep(3.,18.,miss);
+        float luminousPath=mix(through,1.,atmosphere);
         float diff=abs(length(pos-center)-front);
         float wave=(1.-smoothstep(.2,2.8,diff))*exp(-t*.6)*mix(.1,1.,settings.x);
         // The terrain mesh can arrive well after impact. Trace a short-lived
@@ -412,6 +419,11 @@ void main(){
         }
         // The flash acts like a low, broad sun. Use the same pulse on both
         // terrain renderers and taper only the depth-dependent shadow detail.
+        // DH can draw colour beyond its depth coverage. Estimate only the
+        // diffuse light there. Never use this plane for occlusion or damage.
+        float fill=(!hit&&horizon.x>0.&&plane<0.)?smoothstep(.025,.13,-rd.y):0.;
+        vec3 receiver=fill>0.?rd*(plane/rd.y):pos;
+        if(fill>0.)range=length(receiver-light)/scale;
         float flash=settings.x*pulse*(1.-smoothstep(1050.,1750.,dist/scale));
         if(flash>0.){
             vec3 dir=normalize(light-pos+vec3(0.,dist*.14,0.));
@@ -422,20 +434,21 @@ void main(){
                 float diffuse=smoothstep(-.18,.22,dot(normal,dir));
                 shade=mix(1.,.14+.86*sunPass*(.30+.70*diffuse),localDepth);
             }
-            float surface=horizon.x>0.?localDepth:max(localDepth,smoothstep(-.025,.10,-rd.y));
+            float surface=horizon.x>0.?max(localDepth,fill):max(localDepth,smoothstep(-.025,.10,-rd.y));
             vec3 gain=mix(vec3(.55,.46,.32),vec3(19.,17.,4.6),altitude.w);
             vec3 albedo=min(scene*scene,vec3(.075));
             vec3 bounce=vec3(.009,.008,.005)*altitude.w;
             rgb+=flash*surface*shade*(albedo*gain+bounce);
             rgb+=flash*(1.-surface)*altitude.w*vec3(.23,.37,.67)*(.55+.45*facing);
         }
-        if(range<420.&&t<15.&&localDepth>0.){
-            float lambert=max(0.,dot(normal,normalize(light-pos)));
-            float shadow=transmission(pos+normal*.13,light,j);
+        if(range<420.&&t<15.&&max(localDepth,fill)>0.){
+            vec3 face=fill>0.?vec3(0,1,0):normal;
+            float lambert=max(0.,dot(face,normalize(light-receiver)));
+            float shadow=fill>0.?1.:transmission(pos+normal*.13,light,j);
             float intensity=peak*shadow*(.06+lambert)/(1.+sq(range/65.));
             intensity*=1.-smoothstep(310.,420.,range);
             vec3 warm=mix(vec3(1.,.31,.07),vec3(1.,.86,.63),exp(-3.*t));
-            rgb+=localDepth*warm*intensity*(.08+scene)*mix(.25,1.,settings.x);
+            rgb+=max(localDepth,fill)*warm*intensity*(.08+scene)*mix(.25,1.,settings.x);
             // A brief, uneven pressure ridge catches the faces of nearby trees.
             float ridge=1.-smoothstep(.4,5.,diff);
             float grit=ridge>0.?noise3(pos*.34+vec3(0.,seconds*2.,0.)):0.;
@@ -458,10 +471,10 @@ void main(){
             float v=length(uv-.5);
             float radial=exp(-angle/(.13+22.*scale/dist));
             float exposure=(pulse*1.18+visibility[i]*.33*exp(-t*.96))*aim*reach;
-            if(horizon.x>0.&&hit)exposure*=max(.85*airPath,smoothstep(-20.,0.,depthGap));
+            if(horizon.x>0.&&hit)exposure*=max(.85*airPath,luminousPath);
             glare=max(glare,exposure*(.52+.97*radial)*(1.-.88*v));
             float openRay=mix(haze,smoothstep(-26.,0.,depthGap),localDepth);
-            if(horizon.x>0.&&hit)openRay=smoothstep(-4.,0.,depthGap);
+            if(horizon.x>0.&&hit)openRay=mix(through,haze,atmosphere);
             vec3 flashLight=settings.x*pulse*radial*vec3(2.,1.5,.8)*reach*mix(.06,1.,max(openRay,airPath*.85));
             rgb+=flashLight;
             emission+=flashLight;
@@ -524,7 +537,9 @@ void main(){
             float clear=mix(haze,smoothstep(-42.,-3.,depthGap),localDepth);
             float direct=visibility[i]*(horizon.x>0.&&hit?
                 smoothstep(-4.,0.,depthGap):mix(.06,1.,clear));
-            float spill=heatBase*reach*direct*settings.x*smoothstep(.01,.42,facing);
+            float lightGain=heatBase*reach*settings.x*smoothstep(.01,.42,facing);
+            float spill=lightGain*direct;
+            float shaftLight=lightGain*(horizon.x>0.&&hit?visibility[i]*mix(through,mix(.06,1.,haze),atmosphere):direct);
             vec3 tint=mix(vec3(1.,.29,.065),vec3(1.,.81,.52),exp(-t*.95));
             // A wide layer of illuminated dust extends in front of the
             // source. Fade it over the ray footprint instead of clipping
@@ -533,8 +548,8 @@ void main(){
             float veil=smoothstep(-1.25*span,.55*span,depthGap);
             float fraction=mix(veil,1.,.65*smoothstep(20.,95.,span));
             float dustLight=mix(spill,heatBase*reach*air*settings.x*fraction,column);
-            vec3 glow=tint*(3.2*skirt*dustLight+1.65*shaft*spill)*(1.-.52*cloud.a);
-            glow+=spill*vec3(1.,.68,.32)*core*6.;
+            vec3 glow=tint*(3.2*skirt*dustLight+1.65*shaft*shaftLight)*(1.-.52*cloud.a);
+            glow+=mix(spill,shaftLight,smoothstep(4.,16.,miss))*vec3(1.,.68,.32)*core*6.;
             // Broad amber scatter crosses the detail boundary. Keep the
             // white core, shaft and direct shadows tied to surface depth.
             float scatter=mix(direct,air,column);
