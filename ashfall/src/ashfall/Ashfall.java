@@ -82,6 +82,8 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         List<Flight> flights=new ArrayList<>();
         Fallout zones=new Fallout();
         Map<Long,Map<Integer,Integer>> ash=new HashMap<>();
+        // Per deposited layer, keep the game tick and six bits of plume density.
+        Map<Long,Long> ashActivity=new HashMap<>();
         Map<UUID,Double> dose=new HashMap<>();
         List<Scour> scars=new ArrayList<>();
         List<Shockwave> waves=new ArrayList<>();

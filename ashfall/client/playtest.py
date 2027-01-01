@@ -12,7 +12,8 @@ if backlog:assert charge==200 and os.getenv('ASH_FULL','20')=='20'
 flags={"movie":["-Dfx.movie=true"],"low":["-Dashfall.low=true","-Dashfall.reduced=true"]}.get(scene,[])
 offset={'hurt':54,'clear':112}.get(scene,0)
 mobs=scene in ('mobs','side') or offset>0
-meter=scene=='meter'
+dust=scene=="ash_meter"
+meter=scene=="meter" or dust
 sickness=scene=='sickness' or meter
 if sickness:flags+=['-Dfx.movie=true','-Dfx.survey=true','-Dfx.sickness=true']
 workshop=scene=='workshop'
@@ -178,6 +179,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                             'place feature minecraft:mega_spruce -8 115 22','place feature minecraft:mega_pine 8 115 25',
                             'place feature minecraft:spruce 2 115 20','place feature minecraft:pine -2 115 17']:
                     print(cmd,file=server.stdin,flush=True)
+                if dust:(lab/"dust.now").touch()
                 if meter:(lab/'meter.now').touch()
                 (lab/'sickness.now').touch()
                 waitfor('CLINIC ready',20)
@@ -352,6 +354,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
         host.server_close()
         assert host.downloaded and (report/'frames/take-00000000.png').exists()
         if meter:
+            if dust:assert "DUST 880" in (report/"server.log").read_text(errors="replace")
             assert 'CLINIC end meter' in (report/'server.log').read_text(errors='replace')
             print('Meter comparison',report)
             sys.exit(0)

@@ -51,6 +51,32 @@ public class Trials implements ModInitializer,CarpetExtension {
         var base=ashBase;
         var pos=base.above();
         block(base,Blocks.STONE);
+        var saved=state.zones;
+        long now=w.getGameTime();
+        var observer=new Point(pos).center();
+        try{
+            state.zones=new Fallout();
+            state.zones.add(new Zone(new Point(pos.west(400)),now-500,3));
+            int flakes=Effects.ashCount(observer,now);
+            check(flakes>0&&Effects.field(observer,now)==0,"ash beyond the radiation field");
+            check(AshLayers.exposure(w,observer,now,flakes)>0&&AshLayers.deposits(w,observer,now)==0,"air alone");
+            block(pos.above(3),Blocks.GLASS);
+            check(AshLayers.exposure(w,observer,now,flakes)==0,"roof excludes falling dust");
+            block(pos.above(3),Blocks.AIR);
+            check(AshLayers.settle(w,pos.getX(),pos.getZ(),now,flakes),"deposit active ash");
+            state.zones.clear();
+            double r=AshLayers.exposure(w,observer,now,0);
+            check(r>Effects.TRACE&&AshLayers.exposure(w,observer,now+24000,0)==r/2
+                &&AshLayers.exposure(w,observer,now+48000,0)==r/4,"settled ash independent half-life");
+            check(AshLayers.deposits(w,observer.add(2,0,0),now)<r
+                &&AshLayers.deposits(w,observer.add(4,0,0),now)==0,"local ash falloff");
+            block(pos,Blocks.AIR);
+            check(AshLayers.deposits(w,observer,now)==0&&!state.ashActivity.containsKey(pos.asLong()),"ash cleanup");
+            block(pos,Blocks.SNOW);
+            AshLayers.settle(w,pos.getX(),pos.getZ(),now,flakes);
+            check(AshLayers.deposits(w,observer,now)==0,"ordinary snow stays harmless");
+            block(pos,Blocks.AIR);
+        }finally{state.zones=saved;}
         var layers=net.minecraft.world.level.block.SnowLayerBlock.LAYERS;
         check(AshLayers.settle(w,base.getX(),base.getZ())&&AshLayers.contains(w,pos),"first ash deposit");
         for(int i=0;i<16;i++)check(!AshLayers.settle(w,base.getX(),base.getZ())
@@ -75,7 +101,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         block(base.east().above(5),Blocks.STONE);
         check(AshLayers.settle(w,base.getX()+1,base.getZ())&&w.getBlockState(pos.east()).isAir()
             &&AshLayers.contains(w,base.east().above(6)),"roof shields ground");
-        check(AshLayers.settle(w,base.getX(),base.getZ()),"ash ready to save");
+        check(AshLayers.settle(w,base.getX(),base.getZ(),now,24),"ash ready to save");
         check(!AshLayers.settle(w,120000,90000)&&w.getChunkSource().getChunkNow(7500,5625)==null,"ash cannot load distant terrain");
     }
     void testWildlife(){
@@ -1063,6 +1089,7 @@ public class Trials implements ModInitializer,CarpetExtension {
             check(!state.deposits.isEmpty()&&state.pads.size()==1&&state.machines.size()==1,"world hardware and mined record");
             check(state.dose.containsKey(pilot)&&state.zones.size()==1,"dose and zone restored");
             check(state.batches.size()==1,"batch restored");
+            check((state.ashActivity.getOrDefault(ashBase.above().asLong(),0L)&63)==24,"ash activity restored");
             check(AshLayers.contains(w,ashBase.above())&&w.getBlockState(ashBase.above()).is(Blocks.SNOW)
                 &&AshLayers.contains(w,ashBase.east().above(6)),"ash depth and markers restored");
             check(state.deposits.contains(new BlockPos(-991,1,-991).asLong()),"shutdown ore saved");
@@ -1382,7 +1409,7 @@ public class Trials implements ModInitializer,CarpetExtension {
             long arrival=start+(long)Math.ceil((east-charge.fallout)/2.);
             check(Effects.ashCount(observer,arrival-1)==0,"wind travel delay "+count);
             int remote=Effects.ashCount(observer,arrival+300);
-            check(remote>0&&remote<36&&Effects.field(observer,arrival+300)==0,"distant ash without dose "+count);
+            check(remote>0&&remote<36&&Effects.field(observer,arrival+300)==0,"distant ash outside primary field "+count);
             check(Effects.ashCount(c.add(-east,0,0),arrival+300)==0,"wind direction "+count);
             check(Effects.ashCount(c.add(reach,0,0),arrival+300)==0,"ash boundary "+count);
             check(Effects.ashCount(observer,arrival+charge.ashDuration())==0,"wind clears "+count);

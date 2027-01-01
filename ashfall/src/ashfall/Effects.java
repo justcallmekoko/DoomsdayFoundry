@@ -277,20 +277,26 @@ final class Effects {
         }
         for(var p:w.players()){
             RadiationBoundary.check(p,t);
-            double r=Shelter.reading(w,p.position(),t);
+            boolean meter=holdingCounter(p)&&!Pulse.jammed(p,t);
+            if(!meter&&t%4!=0)continue;
+            int flakes=ashCount(p.position(),t);
+            // Windblown contamination affects the meter and uptake, without
+            // extending the suit-only movement boundary across the weather.
             if(t%4==0){
-                int flakes=ashCount(p.position(),t);
                 // A stationary white ash cue carries local cloud density even under a canopy.
                 if(flakes>0&&t%12==0)p.connection.send(new ClientboundLevelParticlesPacket(WHITE_ASH,true,true,
                     p.getX(),p.getY()+12,p.getZ(),-.125f,flakes,.125f,0,0));
-                if(flakes>0&&w.canSeeSky(p.blockPosition().above()))w.sendParticles(p,WHITE_ASH,false,false,p.getX(),p.getY()+6,p.getZ(),flakes,6,3,6,.025);
+                if(AshLayers.airborne(w,p.position(),flakes)>0&&w.canSeeSky(p.blockPosition().above()))w.sendParticles(p,WHITE_ASH,false,false,p.getX(),p.getY()+6,p.getZ(),flakes,6,3,6,.025);
             }
-            if(holdingCounter(p)&&!Pulse.jammed(p,t)){
+            if(!meter&&t%20!=0)continue;
+            double field=Shelter.reading(w,p.position(),t);
+            double r=field+AshLayers.exposure(w,p.position(),t,flakes);
+            if(meter){
                 int count=clicks(r,p.getRandom());
                 if(count>0)
                     w.playSound(null,p.getX(),p.getEyeY(),p.getZ(),GEIGER.get(count-1),SoundSource.PLAYERS,.45f/(float)Math.pow(count,.23),1f);
                 if(t%20==5){
-                    String water=r>TRACE&&p.isInWater()?" §cWater contaminated":"";
+                    String water=field>TRACE&&p.isInWater()?" §cWater contaminated":"";
                     p.sendOverlayMessage(Component.literal("§a☢ Local "+Sickness.rate(r)+"   §e"+Sickness.reading(p)+water));
                 }
             }

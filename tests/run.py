@@ -19,6 +19,10 @@ before = set(reports.glob("visual-*"))
 run("ashfall/client/playtest.py", ASH_SCENE="ash", ASH_FULL="8")
 [ash] = set(reports.glob("visual-*")) - before
 run("ashfall/client/ash_film.py", ash)
+before = set(reports.glob("visual-*"))
+run("ashfall/client/playtest.py", ASH_SCENE="ash_meter", ASH_FULL="12", ASH_COMPACT="false")
+[dust] = set(reports.glob("visual-*")) - before
+run("ashfall/client/ash_meter_film.py", dust)
 galleries = []
 for scene, pack in (("gallery","1"), ("gallery","0"), ("catalog","1")):
     before = set(reports.glob("visual-*"))

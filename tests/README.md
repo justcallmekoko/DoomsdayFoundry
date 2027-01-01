@@ -183,3 +183,9 @@ After building the client and server, run `python tests/client_pack.py` to assem
 ## Airburst comparison
 
 Use the underground setup with `ASH_BURIAL` set to 4, 5 and 6 for the low, high and extreme airburst fixtures. Keep `ASH_U235_KG=64`, `ASH_DH=1`, `ASH_LOD=256`, `ASH_FULL=20` and `ASH_COMPACT=false`. Run `python ashfall/client/buried_film.py --air <low> <high> <extreme>` with the three report folders. The comparison expects X=0, Z=365 and a surface at Y=63. It verifies the server outcome, height and renderer for each take and ends with synchronized crops.
+
+### Ash exposure capture
+
+Run `python ashfall/client/playtest.py` with `ASH_SCENE=ash_meter`, `ASH_FULL=12` and `ASH_COMPACT=false` after the client build. Pass the printed capture directory to `python ashfall/client/ash_meter_film.py`.
+
+The Survival fixture places the observer 400 blocks downwind of a 96-block field. It accelerates settlement, advances the storm and deposits by 17,630 ticks, then clears rows automatically. The editor checks the original field, airborne exposure, settled exposure, dose and cleanup in the server log. It checks both phases against the recorded Geiger sound.

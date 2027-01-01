@@ -290,7 +290,66 @@ public class Survey implements ModInitializer,CarpetExtension {
     // holds Use for each drink and Survival applies normal dose and damage.
     private static final double[] RATES={0,.1,1,10,50,150,300,0};
     private boolean compareMeter;
+    // Survival observation deck. Leave the detector, HUD, sound and dose to the real mod.
+    void dust(ServerLevel w,ServerPlayer p){
+        if(reel<0){
+            for(int x=-10;x<=10;x++)for(int z=-6;z<=12;z++){
+                var q=new BlockPos(x,119,z);
+                boolean edge=Math.abs(x)==10||z==12;
+                w.setBlock(q,(edge?POLISHED_ANDESITE:(x%5==0||z%5==0)?POLISHED_DEEPSLATE:DEEPSLATE_TILES).defaultBlockState(),2);
+                if(edge){
+                    boolean post=x%6==0&&z==12;
+                    w.setBlock(q.above(),(post?STONE_BRICKS:IRON_BARS).defaultBlockState(),3);
+                    if(post)w.setBlock(q.above(2),SOUL_LANTERN.defaultBlockState(),3);
+                }
+            }
+            view(p,.5,120,.5,0,13);
+            p.setGameMode(GameType.SURVIVAL);
+            p.getInventory().clearContent();
+            p.setItemSlot(EquipmentSlot.OFFHAND,Workshop.make("counter"));
+            reel=0;
+            System.out.println("CLINIC ready");
+        }
+        if(!Files.exists(Path.of("start.now")))return;
+        int age=reel++;
+        long now=w.getGameTime();
+        if(age==0){
+            state.zones.clear();
+            state.zones.add(new Zone(new Point(-400,120,0),now-262,3));
+            System.out.println("DUST distance=400 radius="+state.zones.getFirst().radius());
+        }
+        // Accelerate deposition only. Sample real local density at each exposed column.
+        if(age>=230&&age<390){
+            for(int i=0;i<3;i++){
+                int slot=((age-230)*3+i)*113%399;
+                int x=slot%21-10,z=slot/21-6;
+                AshLayers.settle(w,x,z);
+            }
+        }
+        // Skip the quiet middle of the storm, aging the deposits by the same interval.
+        if(age==400){
+            var zone=state.zones.getFirst();
+            state.zones.clear();
+            state.zones.add(new Zone(zone.at(),zone.born()-17630,3));
+            state.ashActivity.replaceAll((key,value)->value-(17630L<<6));
+        }
+        if(age>=620&&age<760&&age%3==0){
+            int row=(age-620)/6-8;
+            for(int x=-9;x<=9;x++){
+                var q=new BlockPos(x,120,row);
+                if(AshLayers.contains(w,q))w.destroyBlock(q,false);
+            }
+        }
+        if(age%20==0){
+            int flakes=Effects.ashCount(p.position(),now);
+            System.out.println("DUST "+age+" field="+Effects.field(p.position(),now)
+                +" air="+AshLayers.airborne(w,p.position(),flakes)+" ground="+AshLayers.deposits(w,p.position(),now)
+                +" dose="+state.dose.getOrDefault(p.getUUID(),0.)+" game="+now);
+        }
+        if(age==900)System.out.println("CLINIC end meter");
+    }
     void clinic(ServerLevel w,ServerPlayer p){
+        if(Files.exists(Path.of("dust.now"))){dust(w,p);return;}
         if(reel<0){
             for(int x=-6;x<=6;x++)for(int z=-4;z<=8;z++){
                 var q=new BlockPos(x,119,z);

@@ -2,6 +2,7 @@ package ashfall;
 
 import java.util.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.network.protocol.game.ClientboundBlockEventPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -25,6 +26,7 @@ public final class AshLayers {
         return new ClientboundBlockEventPacket(p.immutable(),Blocks.SNOW,213,present?1:0);
     }
     static void mark(ServerLevel w,BlockPos pos,boolean add){
+        if(!add)state.ashActivity.remove(pos.asLong());
         var c=ChunkPos.containing(pos);
         int key=index(pos)>>>3, bit=1<<(pos.getX()&7);
         var entries=state.ash.computeIfAbsent(c.pack(),k->new HashMap<>());
@@ -71,23 +73,80 @@ public final class AshLayers {
             connection.send(new ClientboundBlockEventPacket(pos,Blocks.SNOW,214,bits));
         });
     }
+    static final long HALF_LIFE=24000;
+    static final int RANGE=3;
+    static double airborne(ServerLevel w,Vec3 pos,int density){
+        if(density==0||w.dimension()!=Level.OVERWORLD)return 0;
+        var q=BlockPos.containing(pos);
+        var chunk=w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4);
+        if(chunk==null||chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,q.getX(),q.getZ())>=q.getY()+1)return 0;
+        return density*(.01/36);
+    }
+    static double activity(long sample,long now){
+        return (sample&63)*(.00065/36)*Math.pow(.5,Math.max(0,now-(sample>>6))/(double)HALF_LIFE);
+    }
+    static double deposits(ServerLevel w,Vec3 pos,long now){
+        if(state.ashActivity.isEmpty()||w.dimension()!=Level.OVERWORLD)return 0;
+        var origin=BlockPos.containing(pos);
+        boolean nearby=false;
+        for(int x:new int[]{-RANGE,RANGE})for(int z:new int[]{-RANGE,RANGE})
+            if(state.ash.containsKey(ChunkPos.containing(origin.offset(x,0,z)).pack()))nearby=true;
+        if(!nearby)return 0;
+        double sum=0;
+        for(var q:BlockPos.betweenClosed(origin.offset(-RANGE,-RANGE,-RANGE),origin.offset(RANGE,RANGE,RANGE))){
+            var sample=state.ashActivity.get(q.asLong());
+            if(sample==null)continue;
+            var center=Vec3.atCenterOf(q).add(0,-.4375,0);
+            double d=pos.distanceToSqr(center);
+            if(d>=RANGE*RANGE)continue;
+            var chunk=w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4);
+            if(chunk==null||!chunk.getBlockState(q).is(Blocks.SNOW))continue;
+            if(!Effects.sight(w,center,pos.add(0,.5,0)))continue;
+            sum+=activity(sample,now)*(1-d/(RANGE*RANGE))/(1+d);
+        }
+        return sum;
+    }
+    static double exposure(ServerLevel w,Vec3 pos,long now,int density){
+        double dust=airborne(w,pos,density);
+        double ground=deposits(w,pos,now);
+        if(ground==0)return dust;
+        return dust+ground*Shelter.transmission(w,BlockPos.containing(pos));
+    }
+    static void contaminate(BlockPos pos,long now,int density){
+        if(density<=0)return;
+        long sample=(now<<6)|Math.min(36,density);
+        var old=state.ashActivity.get(pos.asLong());
+        if(old==null||activity(old,now)<activity(sample,now)){
+            state.ashActivity.put(pos.asLong(),sample);
+            save();
+        }
+    }
     static boolean settle(ServerLevel w,int x,int z){
+        return settle(w,x,z,w.getGameTime(),Effects.ashCount(new Vec3(x+.5,0,z+.5),w.getGameTime()));
+    }
+    static boolean settle(ServerLevel w,int x,int z,long now,int density){
         var chunk=w.getChunkSource().getChunkNow(x>>4,z>>4);
         if(chunk==null)return false;
         int y=chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x,z);
         var base=new BlockPos(x,y,z);
         if(!w.isInWorldBounds(base)||!w.getWorldBorder().isWithinBounds(base)||protectedAt(w,base,0))return false;
         var surface=chunk.getBlockState(base);
-        if(surface.is(Blocks.SNOW))return false;
+        if(surface.is(Blocks.SNOW)){
+            if(contains(w,base))contaminate(base,now,density);
+            return false;
+        }
         var pos=base.above();
         var snow=Blocks.SNOW.defaultBlockState();
         if(!w.isInWorldBounds(pos)||!surface.getFluidState().isEmpty()||surface.hasBlockEntity()
             ||!chunk.getBlockState(pos).isAir()||!snow.canSurvive(w,pos))return false;
         if(!w.setBlock(pos,snow,2))return false;
         mark(w,pos,true);
+        contaminate(pos,now,density);
         return true;
     }
     static void tick(ServerLevel w,long now){
+        // Retire sub-nanosievert traces, keeping the visible ash intact.
+        if(now%HALF_LIFE==0&&state.ashActivity.values().removeIf(v->now-(v>>6)>=30*HALF_LIFE))save();
         if(w.players().isEmpty()||state.zones.weather(now).isEmpty())return;
         // Sample a moving square around players. No tickets or synchronous
         // generation, and the local plume controls both arrival and density.
@@ -98,7 +157,7 @@ public final class AshLayers {
             int x=p.getBlockX()+w.getRandom().nextInt(161)-80;
             int z=p.getBlockZ()+w.getRandom().nextInt(161)-80;
             int density=Effects.ashCount(new net.minecraft.world.phys.Vec3(x+.5,0,z+.5),now);
-            if(density>0&&w.getRandom().nextInt(36)<density)settle(w,x,z);
+            if(density>0&&w.getRandom().nextInt(36)<density)settle(w,x,z,now,density);
         }
     }
 }
