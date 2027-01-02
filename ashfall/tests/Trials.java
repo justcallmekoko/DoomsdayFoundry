@@ -121,6 +121,7 @@ public class Trials implements ModInitializer,CarpetExtension {
             for(var slot:grid)slot.set(ItemStack.EMPTY);
             int i=0;
             for(var stack:page.layout())if(!stack.isEmpty()){
+                check(stack.getCount()==1,"one item per book slot "+page.name());
                 var item=stack.copy();
                 if(Water.untreated(item)||item.is(Items.WATER_BUCKET))
                     net.minecraft.world.item.component.CustomData.update(DataComponents.CUSTOM_DATA,item,t->t.putLong("df_water",1234L));
@@ -154,7 +155,7 @@ public class Trials implements ModInitializer,CarpetExtension {
         inv.setItem(2,new ItemStack(Items.REDSTONE,20));
         bookClick(menu,"counter",false);
         bookClick(menu,"counter",false);
-        check(grid.get(3).getItem().getCount()==8&&inv.getItem(0).getCount()==16,"repeat click adds one batch");
+        check(grid.get(0).getItem().getCount()==2&&inv.getItem(0).getCount()==16,"repeat click adds one batch");
         bookClick(menu,"counter",true);
         menu.clicked(0,0,net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,p);
         check(selected(p,"counter").getCount()==5&&inv.getItem(0).getCount()==4,"book max click conserves stock");
@@ -204,9 +205,14 @@ public class Trials implements ModInitializer,CarpetExtension {
                     grid.get(i++).set(stack);
                 }
                 check(totals.equals(recipe.getValue()),"armor totals "+key);
+            }else if(key.equals("crystal")){
+                for(var entry:recipe.getValue().entrySet()){
+                    var stack=entry.getKey() instanceof String tag?make(tag):new ItemStack((Item)entry.getKey());
+                    grid.get(i++).set(stack.copyWithCount(entry.getValue()));
+                }
             }else for(var entry:recipe.getValue().entrySet()){
-                var stack=entry.getKey() instanceof String tag?make(tag):new ItemStack((Item)entry.getKey());
-                grid.get(i++).set(stack.copyWithCount(entry.getValue()));
+                for(int n=0;n<entry.getValue();n++)
+                    grid.get(i++).set(entry.getKey() instanceof String tag?make(tag):new ItemStack((Item)entry.getKey()));
             }
             if(key.equals("crystal")){
                 check(!out.hasItem(),"no instant centrifuge bypass");
@@ -223,19 +229,29 @@ public class Trials implements ModInitializer,CarpetExtension {
         menu.clicked(0,0,pick,p);
         check(menu.getCarried().getCount()==4&&!grid.getFirst().hasItem(),"vanilla crafting intact");
         menu.setCarried(ItemStack.EMPTY);
-        grid.get(4).set(new ItemStack(Items.IRON_INGOT,3));
-        grid.get(2).set(new ItemStack(Items.REDSTONE,9));
-        grid.get(8).set(new ItemStack(Items.QUARTZ,5));
-        check(!out.hasItem(),"short stack blocks craft");
-        grid.get(1).set(new ItemStack(Items.IRON_INGOT,6));
-        grid.get(3).set(new ItemStack(Items.DIRT));
-        check(!out.hasItem(),"extra ingredient invalidates preview");
-        grid.get(3).set(ItemStack.EMPTY);
-        check(id(out.getItem()).equals("counter"),"split stack preview");
+        for(int i=0;i<3;i++)grid.get(i).set(new ItemStack(List.of(Items.ENDER_EYE,Items.DIAMOND,Items.REDSTONE_BLOCK).get(i),4));
+        check(!out.hasItem(),"three big stacks cannot replace nine slots");
+        for(int i=0;i<9;i++)grid.get(i).set(new ItemStack(List.of(Items.ENDER_EYE,Items.DIAMOND,Items.REDSTONE_BLOCK).get(i%3),i==8?2:3));
+        check(id(out.getItem()).equals("guidance"),"nine guidance slots");
+        menu.clicked(0,0,pick,p);
+        check(id(menu.getCarried()).equals("guidance")&&grid.get(0).getItem().getCount()==2
+            &&grid.get(8).getItem().getCount()==1,"one per occupied slot");
+        menu.setCarried(ItemStack.EMPTY);
         menu.clicked(0,0,net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,p);
-        check(selected(p,"counter").getCount()==2&&grid.get(4).getItem().getCount()==1
-            &&grid.get(2).getItem().getCount()==1&&grid.get(8).getItem().getCount()==1&&!out.hasItem(),"shift click repeats and preserves surplus");
+        check(selected(p,"guidance").getCount()==1&&grid.get(0).getItem().getCount()==1
+            &&!grid.get(8).hasItem()&&!out.hasItem(),"shift click stops at shortest stack");
+        grid.get(8).set(new ItemStack(Items.DIRT));
+        check(!out.hasItem(),"extra ingredient invalidates preview");
         for(var slot:grid)slot.set(ItemStack.EMPTY);
+        inv.clearContent();
+        inv.setItem(0,new ItemStack(Items.BLAZE_ROD,64));
+        inv.setItem(1,new ItemStack(Items.BLAZE_ROD,16));
+        inv.setItem(2,new ItemStack(Items.IRON_BLOCK,60));
+        for(int i=3;i<6;i++)inv.setItem(i,new ItemStack(Items.ENDER_PEARL,16));
+        bookClick(menu,"engine",true);
+        check(id(out.getItem()).equals("engine")&&grid.stream().allMatch(slot->slot.getItem().getCount()==16),"book respects pearl stack limit");
+        for(var slot:grid)slot.set(ItemStack.EMPTY);
+        inv.clearContent();
         var first=make("icbm");
         stamp(first,List.of(10L));
         var a=make("warhead");
@@ -245,23 +261,40 @@ public class Trials implements ModInitializer,CarpetExtension {
         grid.get(1).set(a);
         grid.get(3).set(b);
         grid.get(5).set(first);
-        grid.get(6).set(make("guidance").copyWithCount(2));
+        grid.get(6).set(make("guidance"));
+        grid.get(8).set(make("guidance"));
         grid.get(7).set(new ItemStack(Items.NETHERITE_INGOT));
         menu.clicked(0,0,pick,p);
         var multi=menu.getCarried();
         check(id(multi).equals("mirv")&&amount(multi,0)==10&&amount(multi,1)==2&&amount(multi,2)==9,"grid preserves load order");
         menu.setCarried(ItemStack.EMPTY);
+        inv.clearContent();
         grid.get(0).set(make("crystal").copyWithCount(64));
         grid.get(1).set(make("crystal").copyWithCount(3));
-        grid.get(2).set(new ItemStack(Items.OBSIDIAN,16));
-        grid.get(3).set(new ItemStack(Items.NETHER_STAR));
+        for(int i=2;i<7;i++)grid.get(i).set(new ItemStack(Items.OBSIDIAN,5));
+        grid.get(7).set(new ItemStack(Items.NETHER_STAR,5));
+        menu.clicked(0,0,net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,p);
+        check(selected(p,"warhead").getCount()==3&&amount(selected(p,"warhead"),0)==2
+            &&grid.get(0).getItem().getCount()==61&&grid.get(7).getItem().getCount()==2
+            &&amount(out.getItem(),0)==1,"shift click stops when next payload changes");
         menu.clicked(0,0,pick,p);
-        check(amount(menu.getCarried(),0)==67,"all grid canisters used");
+        check(amount(menu.getCarried(),0)==1&&grid.get(0).getItem().getCount()==60,"next payload remains available");
+        menu.setCarried(ItemStack.EMPTY);
+        for(var slot:grid)slot.set(ItemStack.EMPTY);
+        grid.get(0).set(make("crystal").copyWithCount(64));
+        grid.get(1).set(make("crystal").copyWithCount(3));
+        for(int i=2;i<7;i++)grid.get(i).set(new ItemStack(Items.OBSIDIAN));
+        grid.get(7).set(new ItemStack(Items.NETHER_STAR));
+        menu.clicked(0,0,pick,p);
+        check(amount(menu.getCarried(),0)==2&&grid.get(0).getItem().getCount()==63
+            &&grid.get(1).getItem().getCount()==2,"one canister per cell");
+        for(var slot:grid)slot.set(ItemStack.EMPTY);
         grid.get(0).set(menu.getCarried());
         menu.setCarried(ItemStack.EMPTY);
-        grid.get(1).set(make("crystal").copyWithCount(5));
+        for(int i=1;i<9;i++)grid.get(i).set(make("crystal").copyWithCount(5));
         menu.clicked(0,0,pick,p);
-        check(amount(menu.getCarried(),0)==72,"loose load addition");
+        check(amount(menu.getCarried(),0)==10&&grid.get(8).getItem().getCount()==4,"eight loose additions");
+        for(var slot:grid)slot.set(ItemStack.EMPTY);
         menu.setCarried(ItemStack.EMPTY);
         var bucket=new ItemStack(Items.WATER_BUCKET);
         net.minecraft.world.item.component.CustomData.update(DataComponents.CUSTOM_DATA,bucket,t->t.putLong("df_water",1234L));

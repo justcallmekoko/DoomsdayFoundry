@@ -214,4 +214,4 @@ Set `ASH_SCENE=creative` and run `python ashfall/client/playtest.py` after build
 
 ## Recipe previews
 
-Run the client playtest with `ASH_SCENE=preview` after building both modules. The client selects uncraftable recipes with an empty inventory. Check the three screenshots for Guidance (4, 4, 4), Frame (8, 8, 8) and Engine (12, 4, 8).
+Run the client playtest with `ASH_SCENE=preview` after building both modules. The client selects uncraftable recipes with an empty inventory. Check Guidance, Frame and Engine for nine individual ingredient icons with no stack numbers.

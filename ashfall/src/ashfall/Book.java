@@ -20,7 +20,6 @@ public final class Book {
     static final int BASE=0xDF0000;
     private static final Map<ServerPlayer,BitSet> available=new WeakHashMap<>();
     record Page(String name,Map<Object,Integer> costs,List<ItemStack> layout,RecipeDisplay display,RecipeBookCategory category){
-        boolean variable(){return name.equals("load")||name.equals("warhead");}
         boolean ready(Map<Object,Integer> counts){
             for(var e:costs.entrySet())if(counts.getOrDefault(e.getKey(),0)<e.getValue())return false;
             return true;
@@ -33,22 +32,39 @@ public final class Book {
     static List<ItemStack> layout(String name,Map<Object,Integer> costs){
         if(Table.armor.containsKey(name))return Table.pattern(name);
         var slots=new ArrayList<>(Collections.nCopies(9,ItemStack.EMPTY));
-        int[] cells=switch(costs.size()){
-            case 2->new int[]{3,5};
-            case 3->new int[]{3,4,5};
-            case 4->new int[]{0,1,3,4};
+        // Characters index the ingredients in Workshop declaration order.
+        String shape=switch(name){
+            case "purifier"->"aca"+"bdb"+"dac";
+            case "antirad"->"b b"+"dcd"+" a ";
+            case "counter"->"aba"+"bcb"+"aba";
+            case "receiver"->" b "+"cac"+" b ";
+            case "centrifuge"->"aca"+"bdb"+"aca";
+            case "warhead"->costs.get("crystal")==3?"cac"+"aba"+"ccc":"cbc"+" a "+"ccc";
+            case "engine"->"aba"+"cbc"+"aba";
+            case "frame"->"aca"+"cbc"+"aca";
+            case "guidance"->"abc"+"abc"+"abc";
+            case "rocket","purify"->"   "+"abc"+"   ";
+            case "missile","load"->"   "+"ab "+"   ";
+            case "icbm"->" c "+"bab"+"   ";
+            case "mirv"->"bab"+"cdc"+"   ";
+            case "computer"->"ccc"+"bab"+"ddd";
+            case "pad"->"ccc"+"cbc"+"cac";
             default->throw new IllegalArgumentException(name);
         };
-        int i=0;
-        for(var part:costs.entrySet()){
-            var key=part.getKey();
+        var keys=List.copyOf(costs.keySet());
+        var used=new HashMap<Object,Integer>();
+        for(int i=0;i<9;i++){
+            if(shape.charAt(i)==' ')continue;
+            Object key=keys.get(shape.charAt(i)-'a');
+            used.merge(key,1,Integer::sum);
             ItemStack stack;
             if(key.equals("untreated")){
                 stack=new ItemStack(Items.WATER_BUCKET);
                 stack.set(DataComponents.CUSTOM_NAME,Component.literal("§eUntreated water bucket"));
             }else stack=key instanceof String tag?make(tag):new ItemStack((Item)key);
-            slots.set(cells[i++],stack.copyWithCount(part.getValue()));
+            slots.set(i,stack);
         }
+        if(!used.equals(costs))throw new IllegalStateException("Invalid table layout "+name);
         return slots;
     }
     private static List<Page> pages(){
@@ -147,15 +163,11 @@ public final class Book {
             var want=page.layout.get(i);
             if(want.isEmpty())continue;
             Object key=want.getItem()==Items.WATER_BUCKET?"untreated":Table.key(want);
-            int n=want.getCount()*(page.variable()&&!key.equals("crystal")?1:batches);
+            int n=batches;
             if(n>want.getMaxStackSize())return null;
             for(var stack:source){
                 if(stack.isEmpty()||!key.equals(Table.key(stack)))continue;
                 n-=move(stack,after,i,n);
-                // Different loads or custom names must keep separate slots.
-                if(n>0&&!stack.isEmpty()&&!Table.armor.containsKey(page.name)){
-                    for(int j=0;j<9&&n>0;j++)if(page.layout.get(j).isEmpty())n-=move(stack,after,j,n);
-                }
                 if(n==0)break;
             }
             if(n!=0)return null;
@@ -184,8 +196,9 @@ public final class Book {
         for(var e:page.costs.entrySet()){
             int have=total.getOrDefault(e.getKey(),0);
             if(have<e.getValue()){max=0;break;}
-            if(!page.variable()||e.getKey().equals("crystal"))max=Math.min(max,Math.min(64,have)/e.getValue());
+            max=Math.min(max,Math.min(64,have)/e.getValue());
         }
+        for(var stack:page.layout)if(!stack.isEmpty())max=Math.min(max,stack.getMaxStackSize());
         int count=1;
         if(packet.useMaxItems())count=max;
         else if(menu.getResultSlot().hasItem()){
@@ -194,13 +207,15 @@ public final class Book {
             if((page.name.equals(Workshop.id(menu.getResultSlot().getItem()))||page.name.equals("load")||page.name.equals("purify"))
                 &&page.ready(inGrid)&&inGrid.keySet().equals(page.costs.keySet())){
                 int current=64;
-                for(var e:page.costs.entrySet())if(!page.variable()||e.getKey().equals("crystal"))
-                    current=Math.min(current,inGrid.get(e.getKey())/e.getValue());
+                for(int i=0;i<9;i++)if(!before.get(i).isEmpty())
+                    current=Math.min(current,before.get(i).getCount());
                 if(current>=max)return true;
                 count=current+1;
             }
         }
         var next=max==0?null:arrange(before,page,count);
+        // Differently named or loaded items may not share a stack.
+        while(next==null&&count>1)next=arrange(before,page,--count);
         boolean ghost=next==null;
         if(ghost){
             next=returnSpare(before,new ArrayList<>(Collections.nCopies(45,ItemStack.EMPTY)));

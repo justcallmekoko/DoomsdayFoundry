@@ -7,9 +7,12 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
 import static ashfall.Workshop.*;
 
-// Counted table recipes. Only the output slot of a real table can commit it.
+// One unit per occupied cell. Only the output slot of a real table can commit it.
 public final class Table {
     private Table(){}
+    public static boolean changedBatch(ItemStack moved,ItemStack next){
+        return !next.isEmpty()&&!id(moved).isEmpty()&&!ItemStack.isSameItemSameComponents(moved,next);
+    }
     public interface Output {
         void foundryPlan(Plan next);
     }
@@ -26,8 +29,7 @@ public final class Table {
             menu.slotsChanged(grid);
         }
     }
-    // Armor shares ingredients. Silhouettes disambiguate a coat from two
-    // pairs of boots. Divide the normal recipe totals across matching cells.
+    // Armor follows the equipment silhouettes. Other recipes are shapeless.
     static final Map<String,String> armor=Map.of(
         "hood", "LHLG G   ",
         "coat", "L LLHLIII",
@@ -36,7 +38,6 @@ public final class Table {
     static List<ItemStack> pattern(String name){
         String shape=armor.get(name);
         var slots=new ArrayList<ItemStack>();
-        var remaining=new HashMap<>(recipes.get(name));
         for(int i=0;i<9;i++){
             char c=shape.charAt(i);
             if(c==' '){slots.add(ItemStack.EMPTY);continue;}
@@ -46,10 +47,7 @@ public final class Table {
                 case 'G'->Items.GLASS;
                 default->Items.IRON_INGOT;
             };
-            int cells=(int)shape.substring(i).chars().filter(ch->ch==c).count();
-            int count=remaining.get(item)/cells;
-            remaining.merge(item,-count,Integer::sum);
-            slots.add(new ItemStack(item,count));
+            slots.add(new ItemStack(item));
         }
         return slots;
     }
@@ -80,7 +78,7 @@ public final class Table {
             if(stack.isEmpty())continue;
             Object key=key(stack);
             keys[i]=key;
-            totals.merge(key,stack.getCount(),Integer::sum);
+            totals.merge(key,1,Integer::sum);
         }
         if(totals.size()<2)return null;
         String name=null;
@@ -90,6 +88,7 @@ public final class Table {
             cost.put("warhead",1);
         }else if(totals.keySet().equals(Set.of("purifier","untreated",Items.CHARCOAL))){
             name="purify";
+            cost.put("purifier",1);
             cost.put("untreated",1);
             cost.put(Items.CHARCOAL,1);
         }else{
@@ -108,22 +107,18 @@ public final class Table {
         }
         int mass=totals.getOrDefault("crystal",0);
         if(mass>0)cost.put("crystal",mass);
+        if(!totals.equals(cost))return null;
         var loads=new ArrayList<Long>();
         int[] take=new int[9];
         for(int i=0;i<9;i++){
             var key=keys[i];
             if(key==null)continue;
             var stack=grid.getItem(i);
-            int need=cost.getOrDefault(key,0);
-            int n=Math.min(need,stack.getCount());
-            if(n==0)continue;
-            take[i]=n;
-            if(need==n)cost.remove(key);
-            else cost.put(key,need-n);
-            if(key.equals("warhead"))for(int j=0;j<n;j++)loads.add(amount(stack,0));
+            if(name.equals("purify")&&key.equals("purifier"))continue;
+            take[i]=1;
+            if(key.equals("warhead"))loads.add(amount(stack,0));
             if(key.equals("missile")||key.equals("icbm"))loads.addFirst(amount(stack,0));
         }
-        if(!cost.isEmpty())return null;
         if(name.equals("purify"))return new Plan(new ItemStack(Items.WATER_BUCKET),take);
         if(name.equals("load")){
             long current=loads.getFirst();

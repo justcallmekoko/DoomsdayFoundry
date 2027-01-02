@@ -590,21 +590,7 @@ public class Survey implements ModInitializer,CarpetExtension {
             waitingForCraft=true;
             return;
         }
-        var slots=new ArrayList<>(Collections.nCopies(9,ItemStack.EMPTY));
-        if(Table.armor.containsKey(key))slots=new ArrayList<>(Table.pattern(key));
-        else{
-            int[] cells=switch(recipe.getValue().size()){
-                case 2->new int[]{3,5};
-                case 3->new int[]{3,4,5};
-                case 4->new int[]{0,1,3,4};
-                default->throw new AssertionError(recipe);
-            };
-            int i=0;
-            for(var part:recipe.getValue().entrySet()){
-                var stack=part.getKey() instanceof String tag?Workshop.make(tag):new ItemStack((net.minecraft.world.item.Item)part.getKey());
-                slots.set(cells[i++],stack.copyWithCount(part.getValue()));
-            }
-        }
+        var slots=Book.layout(key,recipe.getValue());
         for(int i=0;i<9;i++)player.getInventory().setItem(i+9,slots.get(i));
         player.containerMenu.broadcastFullState();
         waitingForCraft=true;

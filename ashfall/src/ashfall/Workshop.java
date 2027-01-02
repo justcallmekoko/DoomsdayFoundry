@@ -23,26 +23,26 @@ final class Workshop {
     static {
         models.put("uranium",DEEPSLATE_EMERALD_ORE);
         models.put("tainted",ROTTEN_FLESH);
-        recipe("purifier",HEAVY_CORE,IRON_INGOT,4,COPPER_INGOT,3,GLASS,2,CHARCOAL,2);
+        recipe("purifier",HEAVY_CORE,IRON_INGOT,3,COPPER_INGOT,2,GLASS,2,CHARCOAL,2);
         recipe("antirad",HONEY_BOTTLE,GLASS_BOTTLE,1,NETHER_WART,2,GOLDEN_CARROT,1,GLOWSTONE_DUST,2);
-        recipe("counter",CLOCK,IRON_INGOT,4,REDSTONE,4,QUARTZ,2);
+        recipe("counter",CLOCK,IRON_INGOT,4,REDSTONE,4,QUARTZ,1);
         recipe("receiver",COMPASS,COMPASS,1,ENDER_EYE,2,REDSTONE_BLOCK,2);
-        recipe("hood",LEATHER_HELMET,LEATHER,5,HONEYCOMB,4,GLASS,2);
-        recipe("coat",LEATHER_CHESTPLATE,LEATHER,8,HONEYCOMB,6,IRON_INGOT,4);
-        recipe("pants",LEATHER_LEGGINGS,LEATHER,7,HONEYCOMB,5,IRON_INGOT,3);
-        recipe("boots",LEATHER_BOOTS,LEATHER,4,HONEYCOMB,3,IRON_INGOT,2);
-        recipe("centrifuge",BLAST_FURNACE,IRON_BLOCK,8,PISTON,4,DIAMOND,4,REDSTONE_BLOCK,4);
+        recipe("hood",LEATHER_HELMET,LEATHER,2,HONEYCOMB,1,GLASS,2);
+        recipe("coat",LEATHER_CHESTPLATE,LEATHER,4,HONEYCOMB,1,IRON_INGOT,3);
+        recipe("pants",LEATHER_LEGGINGS,LEATHER,2,HONEYCOMB,2,IRON_INGOT,3);
+        recipe("boots",LEATHER_BOOTS,LEATHER,1,HONEYCOMB,1,IRON_INGOT,2);
+        recipe("centrifuge",BLAST_FURNACE,IRON_BLOCK,4,PISTON,2,DIAMOND,2,REDSTONE_BLOCK,1);
         recipe("crystal",EMERALD,"uranium",4,AMETHYST_SHARD,8,BLAZE_POWDER,4);
-        recipe("warhead",NETHER_STAR,"crystal",3,NETHER_STAR,1,OBSIDIAN,16);
-        recipe("engine",FIRE_CHARGE,BLAZE_ROD,12,IRON_BLOCK,4,ENDER_PEARL,8);
-        recipe("frame",IRON_BARS,IRON_BLOCK,8,GOLD_INGOT,8,OBSIDIAN,8);
-        recipe("guidance",ENDER_EYE,ENDER_EYE,4,DIAMOND,4,REDSTONE_BLOCK,4);
+        recipe("warhead",NETHER_STAR,"crystal",3,NETHER_STAR,1,OBSIDIAN,5);
+        recipe("engine",FIRE_CHARGE,BLAZE_ROD,4,IRON_BLOCK,3,ENDER_PEARL,2);
+        recipe("frame",IRON_BARS,IRON_BLOCK,4,GOLD_INGOT,1,OBSIDIAN,4);
+        recipe("guidance",ENDER_EYE,ENDER_EYE,3,DIAMOND,3,REDSTONE_BLOCK,3);
         recipe("rocket",FIREWORK_ROCKET,"frame",1,"engine",1,"guidance",1);
         recipe("missile",FIREWORK_ROCKET,"rocket",1,"warhead",1);
         recipe("icbm",END_ROD,"missile",1,"engine",2,NETHERITE_INGOT,1);
         recipe("mirv",TRIDENT,"icbm",1,"warhead",2,"guidance",2,NETHERITE_INGOT,1);
-        recipe("computer",REDSTONE_BLOCK,REDSTONE_BLOCK,1,COMPARATOR,2,GLASS,4,IRON_BLOCK,4);
-        recipe("pad",LODESTONE,LODESTONE,1,"guidance",1,IRON_BLOCK,8);
+        recipe("computer",REDSTONE_BLOCK,REDSTONE_BLOCK,1,COMPARATOR,2,GLASS,3,IRON_BLOCK,3);
+        recipe("pad",LODESTONE,LODESTONE,1,"guidance",1,IRON_BLOCK,7);
     }
     static String label(String id){
         return switch(id){
