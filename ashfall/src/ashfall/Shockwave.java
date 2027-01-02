@@ -76,12 +76,15 @@ final class Shockwave {
     }
     // False means we still need the target or part of the cover ray.
     static boolean strike(ServerLevel w,Point at,int radius,BlockPos q,int[] effects){
+        return strike(w,at,radius,q,effects,null);
+    }
+    static boolean strike(ServerLevel w,Point at,int radius,BlockPos q,int[] effects,DeferredWave pending){
         if(!w.getWorldBorder().isWithinBounds(q)||protectedAt(w,q,0))return true;
         if(w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4)==null)return false;
         var s=w.getBlockState(q);
         if(!fragile(s)||s.hasBlockEntity()||s.getDestroySpeed(w,q)<0)return true;
         if(!glass(s)&&at.pos().distSqr(q)>radius*radius*.64)return true;
-        double cover=Blast.trace(w,at.center(),Vec3.atCenterOf(q),false,false,-1);
+        double cover=Blast.trace(w,at.center(),Vec3.atCenterOf(q),false,false,-1,pending);
         if(cover<0)return false;
         if(cover>0){
             BlastDrops.remove(w,q,s,3,effects[0]++<6);

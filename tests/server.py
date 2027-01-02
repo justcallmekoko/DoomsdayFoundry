@@ -9,19 +9,23 @@ root = pathlib.Path(sys.argv[1])
 import os
 java = os.environ["TEST_JAVA"]
 jar = "launcher.jar"
+stress = sys.argv[2:] == ['@stress']
+ticks = int(os.environ['STRESS_TICKS']) if stress else 0
+limit = max(360, ticks // 4 + 120)
+flags = ['-Xmx12G', f'-Dstress.ticks={ticks}'] if stress else ['-Xmx3G']
 done = threading.Event()
 sent = threading.Event()
 failed = threading.Event()
 process = subprocess.Popen(
-    [str(java), '-Xmx3G', '-jar', jar, 'nogui'], cwd=root,
+    [str(java), *flags, '-jar', jar, 'nogui'], cwd=root,
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
     text=True, errors='replace'
 )
 
 def drive():
     for command in sys.argv[2:]:
-        if command == '@complete':
-            if not done.wait(90):
+        if command in ('@complete','@stress'):
+            if not done.wait(limit-60 if stress else 90):
                 failed.set()
                 break
         elif command.startswith('@'):
@@ -36,7 +40,7 @@ def timeout():
         failed.set()
         process.kill()
 
-watchdog = threading.Timer(360, timeout)
+watchdog = threading.Timer(limit, timeout)
 watchdog.daemon = True
 watchdog.start()
 started = False

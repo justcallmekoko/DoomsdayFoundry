@@ -39,20 +39,10 @@ final class DeferredWave {
         if(blocks==null)blocks=new ArrayDeque<>();
         return blocks;
     }
-    // Only request missing cover once the target has loaded independently.
-    // Follow the same samples as the cover check, including diagonal crossings.
-    void warmCover(ServerLevel w,BlockPos q){
-        var from=origin.center();
-        var ray=net.minecraft.world.phys.Vec3.atCenterOf(q).subtract(from);
-        int steps=(int)Math.ceil(ray.length());
-        ChunkPos last=null;
-        for(int i=1;i<steps;i++){
-            var pos=ChunkPos.containing(BlockPos.containing(from.add(ray.scale((double)i/steps))));
-            if(pos.equals(last))continue;
-            last=pos;
-            w.getChunkSource().addTicketWithRadius(Effects.LOAD,pos,0);
-        }
-    }
+    // Only the first block can have an incomplete trace. Keep its progress on
+    // unload and restart. A null cursor costs nothing in untouched saved jobs.
+    record Cursor(long block,int sample,double mass){}
+    Cursor cursor;
     static boolean tick(ServerLevel w,long now){
         long deadline=System.nanoTime()+1000000L;
         int[] effects={0};
@@ -90,14 +80,16 @@ final class DeferredWave {
                     job.blocks.addLast(job.blocks.removeFirst());
                     continue;
                 }
-                if(!Shockwave.strike(w,job.origin,job.radius,q,effects)){
-                    job.warmCover(w,q);
+                if(!Shockwave.strike(w,job.origin,job.radius,q,effects,job)){
+                    // Retain just this target while the next cover chunk loads.
+                    if(!Scour.pressure(w))w.getChunkSource().addTicketWithRadius(Effects.LOAD,pos,0);
                     job.retry=now+10;
                     jobs.addLast(jobs.removeFirst());
                     state.ready.add(key);
                     return true;
                 }
                 job.blocks.removeFirst();
+                job.cursor=null;
             }
             if(job.section<0&&(job.blocks==null||job.blocks.isEmpty()))jobs.removeFirst();
             else jobs.addLast(jobs.removeFirst());

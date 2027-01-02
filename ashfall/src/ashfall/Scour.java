@@ -53,6 +53,10 @@ final class Scour {
         return i>=0&&(i<chunk||i==chunk&&n<column||local!=null&&local.containsKey(i)&&local.get(i).get(n));
     }
     static final int EDIT_LIMIT=5200;
+    transient int pauses;
+    static boolean pressure(ServerLevel w){
+        return w.getChunkSource().getLoadedChunksCount()>10000||w.getServer().getAverageTickTimeNanos()>45000000;
+    }
     int nearby(ServerLevel w,double front,long until){
         int edits=0;
         if(scorch==null||front>radius+112)return 0;
@@ -89,12 +93,17 @@ final class Scour {
         return chunk>=order().size()?radius:Math.max(0,(int)distance(order.get(chunk))-12);
     }
     boolean step(ServerLevel w){
-        long until=System.nanoTime()+6000000L;
+        boolean slow=radius>=512&&pressure(w);
+        long until=System.nanoTime()+(slow?2500000L:6000000L);
         double front=(w.getGameTime()-born)*Shockwave.SPEED;
         int changes=nearby(w,front,until-2000000L);
+        // Back off distant work before generation and lighting can outrun saves.
+        // Keep the visible front moving and allow occasional progress under load.
+        if(slow&&++pauses<4)return false;
+        pauses=0;
         // Small lookahead, expiring tickets. Never load the entire radius at once.
         var source=w.getChunkSource();
-        for(int i=chunk;i<Math.min(order().size(),chunk+12);i++){
+        for(int i=chunk;i<Math.min(order().size(),chunk+(slow?1:4));i++){
             var ahead=order.get(i);
             if(distance(ahead)>front+64)break;
             if(w.getWorldBorder().isWithinBounds(ahead)&&source.getChunkNow(ahead.x(),ahead.z())==null)
@@ -102,8 +111,8 @@ final class Scour {
         }
         // Large stretches of ocean cost few edits but can enqueue thousands of
         // chunk loads and saves. Bound advances independently of the edit budget.
-        int end=Math.min(order().size(),chunk+4);
-        while(chunk<end&&changes<EDIT_LIMIT){
+        int end=Math.min(order().size(),chunk+(slow?1:2));
+        while(chunk<end&&changes<EDIT_LIMIT&&System.nanoTime()<until){
             var c=order.get(chunk);
             if(distance(c)+12>front)return false;
             if(!w.getWorldBorder().isWithinBounds(c)){chunk++;column=0;continue;}

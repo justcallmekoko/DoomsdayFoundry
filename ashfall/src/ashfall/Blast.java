@@ -49,13 +49,25 @@ final class Blast {
     }
     // Unknown cover is different from solid cover for deferred block hits.
     static double trace(ServerLevel w,Vec3 from,Vec3 to,boolean optical,boolean skipUnloaded,double unknown){
+        return trace(w,from,to,optical,skipUnloaded,unknown,null);
+    }
+    static double trace(ServerLevel w,Vec3 from,Vec3 to,boolean optical,boolean skipUnloaded,double unknown,DeferredWave pending){
         var ray=to.subtract(from);
         int steps=(int)Math.ceil(ray.length());
-        double mass=0;
-        for(int i=1;i<steps;i++){
+        var cursor=pending==null?null:pending.cursor;
+        if(cursor!=null&&cursor.block()!=BlockPos.containing(to).asLong())cursor=null;
+        double mass=cursor==null?0:cursor.mass();
+        for(int i=cursor==null?1:cursor.sample();i<steps;i++){
             var q=BlockPos.containing(from.add(ray.scale((double)i/steps)));
             if(w.getChunkSource().getChunkNow(q.getX()>>4,q.getZ()>>4)==null){
                 if(skipUnloaded)continue;
+                if(pending!=null){
+                    pending.cursor=new DeferredWave.Cursor(BlockPos.containing(to).asLong(),i,mass);
+                    if(w.getGameTime()>=state.nextCoverTicket){
+                        w.getChunkSource().addTicketWithRadius(Effects.LOAD,net.minecraft.world.level.ChunkPos.containing(q),0);
+                        state.nextCoverTicket=w.getGameTime()+(Scour.pressure(w)?4:1);
+                    }
+                }
                 return unknown;
             }
             var b=w.getBlockState(q);

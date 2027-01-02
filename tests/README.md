@@ -221,3 +221,9 @@ Run the client playtest with `ASH_SCENE=preview` after building both modules. Th
 ## Launch animation
 
 Run `python ashfall/client/playtest.py` with `ASH_SCENE=liftoff` and `ASH_FULL=8`. The disposable world shows a parked rocket, then tracks it through engine cutoff. Check the nozzle alignment, spreading pad smoke and turn. The field suite checks the mounted starting point, vertical climb, coast, separation and arrival.
+
+## Concurrent blast stress test
+
+Build with `python bootstrap.py`, then run `python ashfall/stress.py`. The runner uses the prepared Fabric lab, a disposable world on loopback, a 12 GiB heap limit, view distance 32 and simulation distance 5. Set `STRESS_DH=1` to use the Distant Horizons and Fabric API jars from the visual test setup. Set `STRESS_TICKS=3600` for a three-minute run at 20 TPS. The default is 2,000 ticks.
+
+Three 64 kg low airbursts occur 20 ticks apart above loaded impact points. A Creative test player moves among them. The log in `build/ashfall` records live items and loaded chunks every 100 ticks, tick intervals, queue sizes, uncompressed save length and sweep progress. The test checks crater completion, progress and queue limits. It stops with distant terrain work still pending. Keep the server watchdog enabled.

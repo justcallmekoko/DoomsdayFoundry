@@ -863,6 +863,36 @@ public class Trials implements ModInitializer,CarpetExtension {
         return debris(at).stream().map(ItemEntity::getItem).filter(s->s.is(item)).mapToInt(ItemStack::getCount).sum();
     }
     static final BlockPos recoveryChest=impact.pos().offset(3,74,3);
+    void testSalvage(){
+        var q=p.blockPosition().above(15);
+        check(w.areEntitiesActuallyLoadedAndTicking(ChunkPos.containing(q)),"salvage fixture ticking");
+        BlastDrops.begin(true);
+        try{
+            for(int i=0;i<133;i++)BlastDrops.collect(w,q,new ItemStack(Items.DIRT));
+            BlastDrops.collect(w,q,make("uranium"));
+        }finally{BlastDrops.flush(w);}
+        var chunk=ChunkPos.containing(q);
+        check(dropped(q,Items.DIRT)==0&&state.debris.get(chunk.pack()).stacks.getFirst().count==133,"remote material held without spawning entities");
+        check(debris(q).stream().anyMatch(e->id(e.getItem()).equals("uranium")),"custom loot bypasses material reserve");
+        var restoredDrops=new Store(data.parts()).contents.debris;
+        check(restoredDrops.get(chunk.pack()).stacks.getFirst().count==133,"salvage survives serialization");
+        state.debris=restoredDrops;
+        for(int i=1;i<=3;i++){
+            check(BlastDrops.releaseAt(w,chunk)&&dropped(q,Items.DIRT)==Math.min(133,64*i),"one stack per salvage release "+i);
+        }
+        check(!BlastDrops.releaseAt(w,chunk)&&state.debris.isEmpty(),"no duplicate salvage");
+        BlastDrops.reserve(w,q,new ItemStack(Items.DIRT));
+        BlastDrops.expire(w.getGameTime()+BlastDrops.LIFETIME-1);
+        check(!state.debris.isEmpty(),"retain unexpired debris");
+        BlastDrops.expire(w.getGameTime()+BlastDrops.LIFETIME);
+        check(state.debris.isEmpty(),"expire old debris without loading chunks");
+        var dirt=new ItemStack(Items.DIRT);
+        for(int i=0;i<=BlastDrops.MAX_CHUNKS;i++)
+            BlastDrops.reserve(w,q.east(i*16),dirt);
+        check(state.debris.size()==BlastDrops.MAX_CHUNKS&&!state.debris.containsKey(chunk.pack()),"evict oldest remote debris at limit");
+        state.debris.clear();
+        debris(q).forEach(ItemEntity::discard);
+    }
     void testBlastDrops(){
         var q=recoveryChest;
         var rotor=q.above(2);
@@ -2289,9 +2319,10 @@ public class Trials implements ModInitializer,CarpetExtension {
         var old=gson.toJsonTree(state).getAsJsonObject();
         old.remove("deferred");
         old.remove("silentSites");
+        old.remove("debris");
         var restored=new Store(List.of(old.toString())).contents;
         check(restored.silentSites.isEmpty(),"legacy save starts with unknown silo signals");
-        check(restored.deferred.isEmpty()&&restored.ready.isEmpty()&&restored.waves.size()==state.waves.size()
+        check(restored.debris.isEmpty()&&restored.deferred.isEmpty()&&restored.ready.isEmpty()&&restored.waves.size()==state.waves.size()
             &&restored.flights.size()==state.flights.size(),"pre-queue save retains active waves and flights");
         var wave=new Shockwave(epicentre,64,w.getGameTime()-24,64);
         wave.step(w,w.getGameTime(),Long.MAX_VALUE);
@@ -2308,6 +2339,11 @@ public class Trials implements ModInitializer,CarpetExtension {
         listed.step(w,w.getGameTime(),Long.MAX_VALUE);
         var batch=state.deferred.get(ChunkPos.pack(known));
         check(batch.stream().anyMatch(j->j.section<0&&j.blocks.size()==2),"unloaded hits grouped by chunk");
+        var job=batch.getFirst();
+        job.cursor=new DeferredWave.Cursor(known.asLong(),3,1.25);
+        var resumed=new Store(data.parts()).contents.deferred.get(ChunkPos.pack(known)).getFirst();
+        check(job.cursor.equals(resumed.cursor),"partial cover trace survives save");
+        job.cursor=null;
     }
     void returnRemote(MinecraftServer s){
         check(waiting(),"deferred structure restored");
@@ -2358,6 +2394,7 @@ public class Trials implements ModInitializer,CarpetExtension {
                 var inv=p.getInventory();
                 var backup=new ArrayList<ItemStack>();
                 for(int i=0;i<inv.getContainerSize();i++)backup.add(inv.getItem(i).copy());
+                testSalvage();
                 testWater();
                 for(int i=0;i<inv.getContainerSize();i++)inv.setItem(i,backup.get(i));
             }

@@ -94,6 +94,9 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         Map<Long,long[]> waterActivity=new HashMap<>();
         Map<UUID,Wildlife.Dose> animalDose=new HashMap<>();
         Map<UUID,Double> dose=new HashMap<>();
+        LinkedHashMap<Long,BlastDrops.Cache> debris=new LinkedHashMap<>();
+        transient int debrisTurn;
+        transient long nextCoverTicket;
         List<Scour> scars=new ArrayList<>();
         List<Shockwave> waves=new ArrayList<>();
         Map<Long,ArrayDeque<DeferredWave>> deferred=new HashMap<>();
@@ -180,10 +183,11 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             Workshop.update(player,server.isResourcePackRequired());
         boolean changed=state.flights.removeIf(f->Effects.fly(w,f,t));
         if(!state.waves.isEmpty()||!state.ready.isEmpty()||!state.blasts.isEmpty()||!state.scars.isEmpty()){
-            BlastDrops.begin();
+            BlastDrops.begin(!state.scars.isEmpty()&&state.scars.stream().anyMatch(job->job.radius>=512));
             try{changed|=damage(w,t);}
             finally{BlastDrops.flush(w);}
         }
+        BlastDrops.release(w);
         Effects.exposure(w,t);
         AshLayers.tick(w,t);
         DistantTerrain.tick(w,t);
@@ -198,7 +202,7 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
             // Snapshot once, since a fatal hit may change the level's entity list.
             if(state.waves.stream().anyMatch(wave->wave.active(t-1)||wave.scan.born==t)){
                 var targets=new ArrayList<LivingEntity>();
-                for(var e:w.getAllEntities())if(e instanceof LivingEntity living)targets.add(living);
+                w.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(LivingEntity.class),e->true,targets);
                 for(var wave:state.waves)wave.affect(w,t,targets);
             }
             long deadline=System.nanoTime()+2500000L;
