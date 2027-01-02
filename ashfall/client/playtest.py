@@ -35,7 +35,7 @@ if recipes:flags.append('-Dfx.recipes=true')
 catalog=scene=='catalog' or workshop or recipes
 gallery=scene=='gallery' or catalog
 burial=scene=="burial"
-packed=creative or (recipes and os.getenv("ASH_PACK","1")=="1") or burial or sickness or workshop or (gallery and os.getenv('ASH_PACK')=='1')
+packed=scene=='liftoff' or creative or (recipes and os.getenv("ASH_PACK","1")=="1") or burial or sickness or workshop or (gallery and os.getenv('ASH_PACK')=='1')
 telephoto=scene=='telephoto'
 control=scene=='shadow_control'
 outside=scene=='outside' or telephoto or control
@@ -56,7 +56,7 @@ if wind:
     assert charge==200
     flags+=['-Dfx.movie=true']
     os.environ['ASH_WIDE']='1'
-structures=scene in ('structures','ash')
+structures=scene in ('structures','ash','liftoff')
 survey=burial or scene in ('survey','scale') or structures
 if survey: flags+=['-Dfx.movie=true','-Dfx.survey=true']
 flags.append(f'-Dfx.length={880 if ridge else life+1050 if backlog else 230 if control else life+245 if outside else 980 if offset else 840 if mobs else 1600 if forest else 3000 if wind else life+100}')
@@ -307,7 +307,9 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 send(f'tp @a {x-.5} {y-1} {z-2.25} 0 2')
                 if game.wait(timeout=60):raise RuntimeError('gallery failed')
             elif structures:
-                if scene=='ash':
+                if scene=='liftoff':
+                    from liftoff import capture
+                elif scene=='ash':
                     from ash_test import capture
                 else:
                     from buildings import capture

@@ -1972,6 +1972,18 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(run(p,"launch mirv 32 230 0 88 230 0 144 230 0")==1,"three targets");
         var f=state.flights.getFirst();
         check(f.charges().equals(List.of(3L,4L,5L)),"payload order "+f.charges());
+        for(int duration:new int[]{300,640,11222}){
+            var dest=new Point((duration-300)*6+20,80,0);
+            var demo=new Flight(new Point(0,65,0),List.of(dest),0,duration);
+            var nose=Effects.path(demo,dest,0);
+            var lift=Effects.path(demo,dest,20./duration);
+            check(nose.equals(demo.start().center().add(0,3.4,0)),"mounted position");
+            check(lift.x==nose.x&&lift.y>nose.y,"upright liftoff");
+            check(Effects.path(demo,dest,40./duration).y-lift.y>lift.y-nose.y,"accelerating climb");
+            check(Effects.path(demo,dest,.5).y>200,"high arc");
+            check(Effects.path(demo,dest,1).distanceTo(dest.center())<1e-6,"landing position");
+            check(Exhaust.burn(duration,5)==1&&Exhaust.burn(duration,duration/2)==0,"coast without exhaust");
+        }
         for(int i=0;i<=100;i++){
             var a=Effects.path(f,f.targets().getFirst(),i*.01);
             var b=Effects.path(f,f.targets().getLast(),i*.01);

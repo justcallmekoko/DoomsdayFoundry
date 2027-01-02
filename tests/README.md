@@ -217,3 +217,7 @@ Set `ASH_SCENE=creative` and run `python ashfall/client/playtest.py` after build
 ## Recipe previews
 
 Run the client playtest with `ASH_SCENE=preview` after building both modules. The client selects uncraftable recipes with an empty inventory. Check Guidance, Frame and Engine for nine individual ingredient icons with no stack numbers.
+
+## Launch animation
+
+Run `python ashfall/client/playtest.py` with `ASH_SCENE=liftoff` and `ASH_FULL=8`. The disposable world shows a parked rocket, then tracks it through engine cutoff. Check the nozzle alignment, spreading pad smoke and turn. The field suite checks the mounted starting point, vertical climb, coast, separation and arrival.

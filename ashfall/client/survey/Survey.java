@@ -471,6 +471,7 @@ public class Survey implements ModInitializer,CarpetExtension {
         }
         frame++;
     }
+    Model parked;
     long ashStart;
     void ashTest(ServerLevel w){
         if(!Files.exists(Path.of("start.now")))return;
@@ -674,6 +675,31 @@ public class Survey implements ModInitializer,CarpetExtension {
         if(Files.exists(Path.of("spin.now"))){spin(w,w.players().getFirst());return;}
         if(Files.exists(Path.of("recipe-0"))){recipes(w.players().getFirst());return;}
         if(Files.exists(Path.of("burial.now"))){burial(w);return;}
+        if(Files.exists(Path.of("liftoff.now"))){
+            var pad=new Point(0,65,0);
+            if(frame==0){
+                parked=new Model(w);
+                parked.show(w,pad.center().add(0,3.4,0),new net.minecraft.world.phys.Vec3(0,1,0),true);
+            }
+            if(frame==30){
+                parked.viewers.forEach(parked::remove);
+                state.flights.add(new Flight(pad,List.of(new Point(360,65,0)),w.getGameTime(),360));
+                Effects.ignite(w,pad.pos());
+            }
+            if(frame>=51&&frame<=235){
+                var f=state.flights.getFirst();
+                var at=Effects.path(f,f.targets().getFirst(),(frame-30)/360.);
+                double zoom=Math.min(1,(frame-51)/120.);
+                view(w.players().getFirst(),at.x-1,at.y-5,at.z+15+zoom*19,180,0);
+            }
+            if(frame==235)System.out.println("COAST");
+            if(frame==260){
+                state.flights.forEach(Model::finish);
+                state.flights.clear();
+            }
+            frame++;
+            return;
+        }
         if(Files.exists(Path.of("ash_scene.now"))){ashTest(w);return;}
         if(Files.exists(Path.of("structures.now"))){buildings(w);return;}
         if(Files.exists(Path.of("sickness.now"))){clinic(w,w.players().getFirst());return;}

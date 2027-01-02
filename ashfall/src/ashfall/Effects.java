@@ -52,15 +52,25 @@ final class Effects {
     }
     static void ignite(ServerLevel w,BlockPos q){
         w.playSound(null,q,SoundEvents.FIREWORK_ROCKET_LAUNCH,SoundSource.BLOCKS,4,.5f);
-        particles(w,CLOUD,Vec3.atCenterOf(q.above()),80,1,.18);
+        particles(w,CLOUD,Vec3.atCenterOf(q.above()),24,.48,.08);
     }
+    static double smooth(double t){
+        return t*t*(3-2*t);
+    }
+    // Animation only. Start at the mounted nose and keep the first second upright.
     static Vec3 path(Flight f,Point target,double u){
-        Vec3 a=f.start().center(),b=target.center(),mean=Vec3.ZERO;
+        double age=u*f.duration();
+        Vec3 a=f.start().center().add(0,3.4,0),mean=Vec3.ZERO;
         for(var t:f.targets())mean=mean.add(t.center());
         mean=mean.scale(1.0/f.targets().size());
-        double split=Math.max(0,2*u-1);
-        double ease=u*u*(3-2*u);
-        return a.lerp(mean,ease).add(b.subtract(mean).scale(split*split*(3-2*split))).add(0,Math.sin(Math.PI*u)*110,0);
+        double turn=smooth(Math.max(0,(age-20)/(f.duration()-20)));
+        double split=smooth(Math.max(0,2*u-1));
+        Vec3 base=a.lerp(mean,turn).add(target.center().subtract(mean).scale(split));
+        // Ease into the climb, then carry momentum through the top of the arc.
+        double clock=(age<60?age*age/120:age-30)/(f.duration()-30);
+        double arc=Math.min(720,120+f.duration()*.16)*Math.sin(Math.PI*clock);
+        double lift=70*smooth(Math.min(1,age/100))*(1-smooth(u));
+        return base.add(0,arc+lift,0);
     }
     static Component impactWarning(long ticksLeft){
         return Component.literal("§c⚠ Impact • "+ticksLeft/20+"s");
@@ -90,16 +100,19 @@ final class Effects {
             return false;
         }
         double u=(double)age/f.duration();
-        int index=0;
-        for(var t:f.targets()){
-            var head=path(f,t,u);
-            Model.render(w,flight,index++,head,path(f,t,u+.001).subtract(head));
-            if(w.players().stream().anyMatch(p->p.position().distanceToSqr(head)<240*240)){
-                var tail=path(f,t,u+.001).subtract(head).normalize().scale(-1);
-                particles(w,SMALL_FLAME,head.add(tail.scale(2.85)),7,.1,.02);
-                particles(w,FLAME,head.add(tail.scale(2.8)),15,.17,.05);
-                particles(w,LARGE_SMOKE,head.add(tail.scale(3.5)),9,.22,.03);
+        for(int i=0;i<f.targets().size();i++){
+            var t=flight.targets().get(i);
+            var head=path(flight,t,u);
+            var next=path(flight,t,Math.min(1,u+1./f.duration()));
+            // Surface height can resolve late. Blend the correction without snapping the model.
+            double correction=f.targets().get(i).y()-(double)t.y();
+            if(correction!=0){
+                head=head.add(0,correction*smooth(1-left/240.),0);
+                next=next.add(0,correction*smooth(1-(left-1)/240.),0);
             }
+            var forward=next.subtract(head).normalize();
+            Model.render(w,flight,i,head,forward,age);
+            Exhaust.render(w,flight,head,forward,age);
             if(u<=.5)break;
         }
         return false;
