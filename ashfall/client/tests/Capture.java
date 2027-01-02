@@ -170,6 +170,14 @@ abstract class Capture {
     }
     @Unique private void recipeFrame(){
         var mc=Minecraft.getInstance();
+        if(Boolean.getBoolean("fx.preview")&&new java.io.File(mc.gameDirectory,"finish.now").exists()){
+            if(mc.level!=null&&mc.player!=null&&captures!=99){
+                captures=99;
+                start=0;
+                mc.player.connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal("Test complete"));
+            }else if(mc.level==null&&mc.gui.overlay()==null&&++start>90)mc.stop();
+            return;
+        }
         if(new java.io.File(mc.gameDirectory,"finish.now").exists()){mc.stop();return;}
         if(Boolean.getBoolean("fx.panel")){panelFrame(mc);return;}
         if(Boolean.getBoolean("fx.spin")){spinFrame(mc);return;}
@@ -187,15 +195,21 @@ abstract class Capture {
             if(!java.nio.file.Files.exists(path))return;
             String target;
             try{target=java.nio.file.Files.readString(path);}catch(java.io.IOException ignored){return;}
+            boolean preview=Boolean.getBoolean("fx.preview");
+            if(preview&&target.equals(recipeId)&&captures==1){
+                Screenshot.grab(mc.gameDirectory,"preview-"+target+".png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+                captures=2;
+            }
             if(target.isBlank()||target.equals(recipeId))return;
             for(var collection:mc.player.getRecipeBook().getCollections())for(var entry:collection.getRecipes()){
                 if(!(entry.display() instanceof net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay shape)
                     ||!(shape.result() instanceof net.minecraft.world.item.crafting.display.SlotDisplay.ItemStackSlotDisplay result))continue;
                 var data=result.stack().create().get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
-                if(data==null||!target.equals(data.copyTag().getStringOr("ashfall",""))||!collection.isCraftable(entry.id()))continue;
+                if(data==null||!target.equals(data.copyTag().getStringOr("ashfall",""))||collection.isCraftable(entry.id())==preview)continue;
+                if(preview){recipeId=target;captures=1;}
                 System.out.println("BOOK SELECT "+target+" "+entry.id());
                 mc.gameMode.handlePlaceRecipe(menu.containerId,entry.id(),false);
-                start=tick+5;
+                start=tick+(preview?18:5);
                 return;
             }
             return;

@@ -211,3 +211,7 @@ Use `ASH_SCENE=panel` and `ASH_FULL=6` for the launch dialog test. It installs a
 ## Creative search
 
 Set `ASH_SCENE=creative` and run `python ashfall/client/playtest.py` after building both modules. The disposable client accepts the server pack, checks one result for `geiger` and 22 single items for `doomsday`, then captures `frames/creative.png`. Set `ASH_DH=1` and `ASH_LOD=256` to include Distant Horizons with the local test dependencies.
+
+## Recipe previews
+
+Run the client playtest with `ASH_SCENE=preview` after building both modules. The client selects uncraftable recipes with an empty inventory. Check the three screenshots for Guidance (4, 4, 4), Frame (8, 8, 8) and Engine (12, 4, 8).

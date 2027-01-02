@@ -20,7 +20,9 @@ workshop=scene=='workshop'
 if workshop:flags+=['-Dfx.movie=true','-Dfx.survey=true']
 creative=scene=="creative"
 if creative:flags.append("-Dfx.creative=true")
-book=scene=='book'
+preview=scene=='preview'
+book=scene=='book' or preview
+if preview:flags.append('-Dfx.preview=true')
 spin=scene=='spin'
 panel=scene in ('panel','panel_mirv')
 recipes=scene=='recipes' or book or spin or panel
@@ -140,7 +142,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',cp+os.pathsep+str(out/'ashfallfx.jar'),'-d',classes,*(here/'tests').glob('*.java')],check=True)
     with zipfile.ZipFile(out/'ashfallfx.jar') as source,zipfile.ZipFile(client/'mods/test.jar','w') as z:
         for f in source.namelist():
-            if gallery and f not in ('fabric.mod.json','ashfallfx.mixins.json'):continue
+            if gallery and not preview and f not in ('fabric.mod.json','ashfallfx.mixins.json'):continue
             data=source.read(f)
             if ridge and f.endswith('/thermal.fsh'):
                 # Encode the centre ray distance and source in one corner pixel of the test jar.
@@ -158,12 +160,12 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 call=b'float sunPass=flashShadow(pos+normal*.19,dir);'
                 assert data.count(call)==1
                 data=data.replace(call,b'float sunPass=1.;')
-            if recipes and f=='fabric.mod.json':
+            if recipes and not preview and f=='fabric.mod.json':
                 data=json.dumps(dict(schemaVersion=1,id='gridcapture',name='Grid capture',version='1.0.0',
                     environment='client',mixins=['ashfallfx.mixins.json'])).encode()
             if f=='ashfallfx.mixins.json':
                 cfg=json.loads(data)
-                if gallery:cfg['client']=['Capture','Hidden']
+                if gallery:cfg['client']=(cfg['client'] if preview else [])+['Capture','Hidden']
                 else:cfg['client']+=['Capture','Hidden','AshTiming']
                 data=json.dumps(cfg).encode()
             z.writestr(f,data)
@@ -238,6 +240,19 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 time.sleep(.5)
                 (client/'finish.now').touch()
                 assert game.wait(timeout=25)==0
+            elif preview:
+                time.sleep(4)
+                (lab/'preview.now').touch()
+                (lab/'recipe-0').touch()
+                for key in ('guidance','frame','engine'):
+                    (client/'book.now').write_text(key)
+                    for _ in range(150):
+                        if (client/f'screenshots/preview-{key}.png').exists():break
+                        if game.poll()!=None:raise RuntimeError('Preview capture exited')
+                        time.sleep(.1)
+                    else:raise RuntimeError('Missing preview '+key)
+                (client/'finish.now').touch()
+                assert game.wait(timeout=35)==0
             elif recipes:
                 import re
                 keys=re.findall(r'recipe\("(\w+)"',(here.parent/'src/ashfall/Workshop.java').read_text(encoding='utf-8'))
@@ -425,6 +440,9 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             host.shutdown()
             host.server_close()
             assert host.downloaded
+        if preview:
+            assert all((report/'frames'/f'preview-{key}.png').exists() for key in ('guidance','frame','engine'))
+            sys.exit(0)
         if panel:
             assert all((report/'frames'/f'panel-{stage}.png').exists() for stage in ('ring','built','loader','loaded','mounted','map','targets','review'))
             print('Launch pad',report)

@@ -585,6 +585,11 @@ public class Survey implements ModInitializer,CarpetExtension {
             player.openMenu(w.getBlockState(bench).getMenuProvider(w,bench));
         }
         player.getInventory().clearContent();
+        if(Files.exists(Path.of("preview.now"))){
+            player.containerMenu.broadcastFullState();
+            waitingForCraft=true;
+            return;
+        }
         var slots=new ArrayList<>(Collections.nCopies(9,ItemStack.EMPTY));
         if(Table.armor.containsKey(key))slots=new ArrayList<>(Table.pattern(key));
         else{
