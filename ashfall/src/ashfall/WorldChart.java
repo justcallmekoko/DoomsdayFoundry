@@ -112,6 +112,9 @@ record WorldChart(int x,int z,int step) {
     }
     // Sample each map pixel independently, including columns outside loaded chunks.
     java.util.concurrent.CompletableFuture<String> raster(ServerLevel w){
+        return raster(w,null);
+    }
+    java.util.concurrent.CompletableFuture<String> raster(ServerLevel w,java.util.function.BooleanSupplier current){
         var source=w.getChunkSource().getGenerator().getBiomeSource().createUncachedResolver(w.getChunkSource().randomState());
         boolean[] remote=new boolean[224*96];
         byte[] pixels=new byte[224*96];
@@ -148,6 +151,7 @@ record WorldChart(int x,int z,int step) {
                 pixels[j*224+i]=pixel;
             }
         }
+        if(current!=null)return SeedTerrain.render(w,this,pixels,remote,current);
         // Chunk and block access stays on the server thread. Only the isolated
         // worldgen resolver and the captured pixel buffers go to the worker.
         return java.util.concurrent.CompletableFuture.supplyAsync(()->{

@@ -22,7 +22,8 @@ public final class LaunchPanel {
         final String[] targets;
         final long[] loads;
         final String summary;
-        String token;
+        volatile String token;
+        String detailRequest;
         int index;
         boolean pan;
         WorldChart chart;
@@ -128,6 +129,14 @@ public final class LaunchPanel {
         s.plan=null;
         var w=p.level();
         var target=s.estimate(w,s.index);
+        String selection="";
+        if(target!=null){
+            var at=new BlockPos(target.x(),64,target.z());
+            double distance=new Point(s.pos).range(new Point(at));
+            var issue=targetProblem(p,at,distance,ranges.get(s.kind),Charge.of(s.loads[s.index]).margin());
+            selection=issue==null?String.format(Locale.US,"Target %d   •   %,d blocks from pad",s.index+1,Math.round(distance)):
+                "§c"+issue;
+        }
         var body=new ArrayList<DialogBody>();
         var header=Component.literal((s.kind.isEmpty()?"":s.configuration()+"\n")
             +"§bCenter "+s.chart.x()+", "+s.chart.z()+"    §f"+s.chart.step()+" blocks/cell    ↑ N\n");
@@ -158,9 +167,11 @@ public final class LaunchPanel {
             actions.add(control(s,"Coordinates","entry"));
         }else actions.add(control(s,"Refresh","refresh"));
         var request=s.token;
+        var caption=selection;
         c.raster(w).whenCompleteAsync((pixels,failure)->{
             // A newer view or a closed session supersedes the outstanding request.
             if(p.hasDisconnected()||p.level()!=w||sessions.get(p)!=s||!request.equals(s.token))return;
+            if(failure==null)header.append(Component.translatableWithFallback("ashfallfx.surface.available","",caption));
             if(failure==null)header.append(Component.translatableWithFallback("ashfallfx.atlas.v1","",layer+" "+pixels));
             body.add(line(header));
             p.openDialog(Holder.direct(new MultiActionDialog(page("§aLinked   §f"+s.title(),body,List.of()),actions,
@@ -170,18 +181,21 @@ public final class LaunchPanel {
     }
     static PlainMessage line(Component c){return new PlainMessage(c,360);}
     static int entry(ServerPlayer p,Session s){
+        return entry(p,s,s.targets,"");
+    }
+    static int entry(ServerPlayer p,Session s,String[] draft,String error){
         s.rotate();
         s.plan=null;
         var fields=new ArrayList<Input>();
         String template="/df panel "+s.token+" review";
         for(int i=0;i<s.targets.length;i++){
             String key="target"+i;
-            fields.add(new Input(key,new TextInput(290,Component.literal("Target "+(i+1)+"    •    "+s.loads[i]+" kg    •    X   Altitude   Z"),true,s.targets[i],48,Optional.empty())));
+            fields.add(new Input(key,new TextInput(290,Component.literal("Target "+(i+1)+"    •    "+s.loads[i]+" kg    •    X   Altitude   Z"),true,draft[i],48,Optional.empty())));
             template+=" $("+key+")";
         }
         var parsed=ParsedTemplate.CODEC.parse(JsonOps.INSTANCE,new com.google.gson.JsonPrimitive(template)).getOrThrow();
         p.openDialog(Holder.direct(new MultiActionDialog(page(s.title(),List.of(
-            line("§bPad "+s.pos.toShortString()+"\n"+s.summary),
+            line((error.isEmpty()?"":"§c"+error+"\n")+"§bPad "+s.pos.toShortString()+"\n"+s.summary),
             line("Altitude accepts exact Y, agl:0 through agl:384, low, high or extreme.")),fields),
             List.of(button("Review targets",new CommandTemplate(parsed)),button("Map",command(s.token,"map"))),
             Optional.of(button("Cancel",null)),2)));
@@ -190,6 +204,18 @@ public final class LaunchPanel {
     static int handle(ServerPlayer p,String[] a){
         var s=sessions.get(p);
         var w=p.level();
+        if(a.length==3&&a[2].equals("surface")){
+            if(s==null||!s.token.equals(a[1])||s.token.equals(s.detailRequest)||s.plan!=null||
+                s.expires<w.getGameTime()||!PadLink.valid(p,s.computer,s.pos))return 0;
+            String token=s.detailRequest=s.token;
+            s.chart.raster(w,()->token.equals(s.token)).whenCompleteAsync((pixels,error)->{
+                if(p.hasDisconnected()||p.level()!=w||sessions.get(p)!=s||!token.equals(s.token))return;
+                var layer=Component.translatableWithFallback("ashfallfx.surface.v1","",token,error==null?pixels:"");
+                p.openDialog(Holder.direct(new MultiActionDialog(page("Terrain",List.of(line(layer)),List.of()),
+                    List.of(button("Close",null)),Optional.empty(),1)));
+            },w.getServer());
+            return 1;
+        }
         if(a.length<3||s==null||!s.token.equals(a[1]))return reply(p,"Reopen the computer.",false);
         sessions.remove(p);
         var q=s.pos;
@@ -254,7 +280,18 @@ public final class LaunchPanel {
         if(salvage&&!s.kind.equals("site"))return 0;
         String[] plan=salvage?new String[]{"salvage"}:Arrays.copyOfRange(a,1,a.length);
         if(!salvage){plan[0]="launch";plan[1]=s.kind;}
-        if(launch(p,plan,s.pos,s.computer,true)==0){sessions.remove(p);return 0;}
+        var error=new StringBuilder();
+        if(launch(p,plan,s.pos,s.computer,true,error::append)==0){
+            if(error.isEmpty()){sessions.remove(p);return 0;}
+            String[] draft=s.targets.clone();
+            for(int i=0;i<draft.length;i++){
+                int j=2+3*i;
+                String input=String.join(" ",Arrays.copyOfRange(plan,j,j+3));
+                if(input.length()<=48)draft[i]=input;
+            }
+            entry(p,s,draft,error.toString());
+            return 0;
+        }
         var lines=new ArrayList<DialogBody>();
         if(salvage)lines.add(line(s.summary+"\nDismantle the stored missile for parts?"));
         else{

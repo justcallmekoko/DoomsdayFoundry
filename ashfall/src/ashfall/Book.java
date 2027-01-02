@@ -184,6 +184,24 @@ public final class Book {
         }
         return after;
     }
+    static List<Component> missing(Page page,Map<Object,Integer> counts){
+        List<Component> lines=new ArrayList<>();
+        page.costs.forEach((key,count)->{
+            int need=count-counts.getOrDefault(key,0);
+            if(need<=0)return;
+            Component name=key instanceof Item item?new ItemStack(item).getHoverName():
+                Component.literal(key.equals("untreated")?"Untreated water bucket":label((String)key));
+            lines.add(Component.literal("Missing "+need+" × ").append(name).withColor(0xffaa55));
+        });
+        return lines;
+    }
+    static RecipeDisplay hint(Page page,List<Component> lines){
+        if(lines.isEmpty()||!(page.display instanceof ShapedCraftingRecipeDisplay shape)
+            ||!(shape.result() instanceof SlotDisplay.ItemStackSlotDisplay icon))return page.display;
+        var result=icon.stack().create();
+        result.set(DataComponents.LORE,new net.minecraft.world.item.component.ItemLore(lines));
+        return new ShapedCraftingRecipeDisplay(shape.width(),shape.height(),shape.ingredients(),icon(result),shape.craftingStation());
+    }
     public static boolean place(ServerPlayer p,ServerboundPlaceRecipePacket packet){
         int index=packet.recipe().index()-BASE;
         if(index<0||index>=PAGES.size())return false;
@@ -231,7 +249,11 @@ public final class Book {
         }finally{menu.finishPlacingRecipe(p.level(),null);}
         p.getInventory().setChanged();
         menu.broadcastChanges();
-        if(ghost)p.connection.send(new ClientboundPlaceGhostRecipePacket(menu.containerId,page.display));
+        if(ghost){
+            var lines=missing(page,total);
+            if(!lines.isEmpty())p.sendOverlayMessage(lines.getFirst());
+            p.connection.send(new ClientboundPlaceGhostRecipePacket(menu.containerId,hint(page,lines)));
+        }
         return true;
     }
 }

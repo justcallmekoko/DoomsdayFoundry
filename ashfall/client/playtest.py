@@ -116,7 +116,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
         port=sock.getsockname()[1]
-    (lab/'server.properties').write_text(f'server-ip=127.0.0.1\nserver-port={port}\nlevel-seed=24680\nonline-mode=false\nwhite-list=false\nview-distance={full}\nsimulation-distance=3\nspawn-protection=0\ngamemode=creative\ndifficulty=peaceful\n')
+    (lab/'server.properties').write_text(f'server-ip=127.0.0.1\nserver-port={port}\nlevel-seed=24680\nonline-mode=false\nwhite-list=false\nview-distance={full}\nsimulation-distance=3\nspawn-protection={16 if drag else 0}\ngamemode=creative\ndifficulty=peaceful\n')
     (client/'options.txt').write_text(f'tutorialStep:none\nonboardAccessibility:false\njoinedFirstServer:true\npauseOnLostFocus:false\nrenderClouds:false\nrenderDistance:{full}\nmaxFps:60\nenableVsync:false\nsoundCategory_master:0.0\n')
     if recipes or creative:
         with (client/'options.txt').open('a') as f:f.write('guiScale:3\nchatVisibility:2\n')
@@ -246,7 +246,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 time.sleep(4)
                 (lab/'preview.now').touch()
                 (lab/'recipe-0').touch()
-                for key in ('guidance','frame','engine'):
+                for key in ('guidance','frame','engine','icbm'):
                     (client/'book.now').write_text(key)
                     for _ in range(150):
                         if (client/f'screenshots/preview-{key}.png').exists():break
@@ -443,10 +443,10 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             host.server_close()
             assert host.downloaded
         if preview:
-            assert all((report/'frames'/f'preview-{key}.png').exists() for key in ('guidance','frame','engine'))
+            assert all((report/'frames'/f'preview-{key}.png').exists() for key in ('guidance','frame','engine','icbm'))
             sys.exit(0)
         if panel:
-            assert all((report/'frames'/f'panel-{stage}.png').exists() for stage in ('ring','built','loader','loaded','mounted','zoom','pan','map','targets','review'))
+            assert all((report/'frames'/f'panel-{stage}.png').exists() for stage in ('ring','built','loader','loaded','mounted','zoom','pan','map','invalid','targets','review'))
             print('Launch pad',report)
             sys.exit(0)
         if spin:

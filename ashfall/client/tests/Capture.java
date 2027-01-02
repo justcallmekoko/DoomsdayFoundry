@@ -89,6 +89,7 @@ abstract class Capture {
     @Unique private int buildPhase;
     @Unique private String lastChart;
     @Unique private int wideStage;
+    @Unique private boolean corrected;
     @Unique private double dragOrigin,mouseOrigin;
     @Unique private double chartField(Object chart,String key){
         try{
@@ -111,6 +112,10 @@ abstract class Capture {
                 for(int i=0;i<5;i++)screen.mouseScrolled(w/2,h/2,0,-1);
             }else{
                 if(step!=256||chartField(chart,"original")!=256)throw new AssertionError("Overview missing");
+                if(chartField(chart,"detail")!=2){
+                    if(chartField(chart,"detail")<0)throw new AssertionError("No seed terrain");
+                    return;
+                }
                 Screenshot.grab(mc.gameDirectory,"panel-wide.png",mc.gameRenderer.mainRenderTarget(),1,c->{});
                 var home=new net.minecraft.client.input.MouseButtonEvent(55,h-14,left);
                 screen.mouseClicked(home,false);screen.mouseReleased(home);
@@ -238,10 +243,16 @@ abstract class Capture {
                 }
                 continue;
             }
+            if(widget instanceof net.minecraft.client.gui.components.EditBox retry&&captures==4&&!corrected){
+                if(!retry.getValue().equals("1200 999 -480"))throw new AssertionError("Lost coordinates");
+                Screenshot.grab(mc.gameDirectory,"panel-invalid.png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+                corrected=true;
+                captures=2;
+            }
             if(widget instanceof net.minecraft.client.gui.components.EditBox edit&&captures==2)
             {
                 if(field==0&&edit.getValue().isBlank())throw new AssertionError("Missing map selection");
-                edit.setValue(switch(field++){case 0->"1200 low -480";case 1->"900 high -225";default->"775 agl:30 166";});
+                edit.setValue(switch(field++){case 0->corrected?"1200 low -480":"1200 999 -480";case 1->"900 high -225";default->"775 agl:30 166";});
             }
             if(widget instanceof net.minecraft.client.gui.components.AbstractButton b&&
                 b.getMessage().getString().equals(captures<2?"Coordinates":captures<4?"Review targets":"Confirm launch")){

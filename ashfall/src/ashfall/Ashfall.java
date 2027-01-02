@@ -459,6 +459,21 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         return launch(p,a,PadLink.find(p.level(),computer),computer,false);
     }
     static int launch(ServerPlayer p,String[] a,BlockPos q,BlockPos computer,boolean review){
+        return launch(p,a,q,computer,review,null);
+    }
+    static String targetProblem(ServerPlayer p,BlockPos check,double distance,int range,int margin){
+        var w=p.level();
+        if(distance>range)return String.format(Locale.US,"%,d blocks from pad. Maximum %,d blocks.",(long)Math.ceil(distance),range);
+        if(w.isOutsideBuildHeight(check))return "Y "+check.getY()+" is outside "+w.getMinY()+" to "+w.getMaxY()+".";
+        if(!w.isInWorldBounds(check)||!w.getWorldBorder().isWithinBounds(check))return "Outside the world border.";
+        if(protectedAt(w,check,margin)){
+            var spawn=w.getRespawnData().pos();
+            return "Damage zone overlaps protected spawn at X "+spawn.getX()+", Z "+spawn.getZ()+".";
+        }
+        if(!w.mayInteract(p,check))return "This area is protected.";
+        return null;
+    }
+    static int launch(ServerPlayer p,String[] a,BlockPos q,BlockPos computer,boolean review,java.util.function.Consumer<String> problem){
         var w=p.level();
         if(q==null||!Sites.pad(w,q))return reply(p,"Check the pad frame and computer connection.",false);
         var origin=new Point(q);
@@ -490,9 +505,14 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
                     Point b=new Point(Integer.parseInt(a[i]),agl<0?Integer.parseInt(a[i+1]):64+agl,Integer.parseInt(a[i+2]));
                     var check=b.pos().atY(agl<0?b.y():64);
                     loads.add(load);
-                    max=Math.max(max,origin.range(b));
-                    if(max>range||!w.isInWorldBounds(check)||protectedAt(w,b.pos(),Charge.of(load).margin())||!w.getWorldBorder().isWithinBounds(b.pos())||!w.mayInteract(p,check))
-                        return reply(p,"Target outside range ("+range+"), world or allowed area.",false);
+                    double distance=origin.range(b);
+                    max=Math.max(max,distance);
+                    String reason=targetProblem(p,check,distance,range,Charge.of(load).margin());
+                    if(reason!=null){
+                        String message="Target "+(targets.size()+1)+" ("+b.x()+", "+b.z()+") • "+reason;
+                        if(problem!=null)problem.accept(message);
+                        return reply(p,message,false);
+                    }
                     targets.add(b);
                 }
             }catch(NumberFormatException e){return reply(p,"Use X Y Z. Y accepts an integer, agl:0 through agl:384, low, high or extreme.",false);}

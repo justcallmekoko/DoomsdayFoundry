@@ -28,7 +28,27 @@ public final class Atlas extends AbstractWidget {
     private int step,left,right,top,bottom;
     private double x,z,startX,startZ,downX,downY;
     private boolean held,moved,sent,streaming;
-    private long lastFetch;
+    private long lastFetch,detailAt;
+    private String caption="";
+    private int detail; // 0 preview, 1 requested, 2 surface, -1 unsupported
+    public static boolean surface(Dialog dialog,net.minecraft.client.gui.screens.Screen current){
+        if(!(dialog instanceof MultiActionDialog d)||d.common().body().size()!=1||
+            !(d.common().body().getFirst() instanceof PlainMessage msg)||
+            !(msg.contents().getContents() instanceof TranslatableContents t)||
+            !t.getKey().equals("ashfallfx.surface.v1")||t.getArgs().length!=2)return false;
+        // Consume late replies without reopening a closed map or repainting a newer view.
+        if(current!=null)for(var widget:current.children()){
+            if(!(widget instanceof Atlas atlas)||atlas.sent||!atlas.token.equals(arg(t.getArgs()[0])))continue;
+            atlas.detail=-1;
+            String encoded=arg(t.getArgs()[1]);
+            if(encoded.length()==28672)try{
+                atlas.upload(encoded);
+                atlas.detail=2;
+            }catch(IllegalArgumentException ignored){}
+        }
+        return true;
+    }
+    private static String arg(Object value){return value instanceof Component c?c.getString():value.toString();}
     private static boolean grid;
     private long update;
     private record Tool(int x,int y,int w,String label,String action){}
@@ -44,7 +64,13 @@ public final class Atlas extends AbstractWidget {
             var arg=t.getArgs()[0];
             String[] a=(arg instanceof Component c?c.getString():arg.toString()).split(" ",14);
             if(a.length!=14||!a[0].matches("[0-9a-f-]{36}")||a[13].length()!=28672)return null;
-            return new Atlas(a,d.common().title().getString(),msg.contents().getString());
+            var atlas=new Atlas(a,d.common().title().getString(),msg.contents().getString());
+            if(parts.size()>1&&parts.get(parts.size()-2).getContents() instanceof TranslatableContents extra
+                &&extra.getKey().equals("ashfallfx.surface.available")){
+                atlas.detailAt=System.nanoTime()+450000000L;
+                if(extra.getArgs().length==1)atlas.caption=arg(extra.getArgs()[0]);
+            }
+            return atlas;
         }catch(IllegalArgumentException|IndexOutOfBoundsException malformed){return null;}
     }
     private Atlas(String[] a,String name,String text){
@@ -61,10 +87,13 @@ public final class Atlas extends AbstractWidget {
         loads=kind.equals("mirv")?lines.get(1):"";
         legend=lines.stream().filter(l->l.contains("Blast ")).findFirst().orElse("");
         wave=Integer.parseInt(a[11]);ash=Integer.parseInt(a[12]);
-        var bytes=Base64.getDecoder().decode(a[13]);
+        upload(a[13]);
+    }
+    private void upload(String encoded){
+        var bytes=Base64.getDecoder().decode(encoded);
         if(bytes.length!=224*96)throw new IllegalArgumentException();
         var maps=mc.getMapTextureManager();
-        factor=step>=16?4:1;
+        factor=original>=16?4:1;
         if(factor==4)bytes=MapContours.expand(bytes,224,96);
         for(int n=0;n<2*factor*factor;n++){
             var data=MapItemSavedData.createForClient((byte)0,false,Level.OVERWORLD);
@@ -114,7 +143,7 @@ public final class Atlas extends AbstractWidget {
         if(!streaming)return false;
         streaming=false;
         sent=false;
-        token=next.token;
+        token=next.token;detailAt=next.detailAt;detail=0;
         cx=next.cx;cz=next.cz;original=next.original;
         factor=next.factor;
         System.arraycopy(next.textures,0,textures,0,textures.length);
@@ -198,6 +227,10 @@ public final class Atlas extends AbstractWidget {
             send("view "+Math.round(x)+" "+Math.round(z)+" "+step);
         }
         if(!held&&update!=0&&System.nanoTime()>=update)send("view "+Math.round(x)+" "+Math.round(z)+" "+step);
+        if(detailAt>0&&detail==0&&!held&&!sent&&update==0&&System.nanoTime()>=detailAt&&mc.getConnection()!=null){
+            detail=1;
+            mc.getConnection().sendCommand("df panel "+token+" surface");
+        }
         int px=g.mouseX(),py=g.mouseY();
         int white=0xffedf5fa,cyan=0xff50e5df;
         g.fill(0,0,width,height,0xff101b25);
@@ -205,6 +238,8 @@ public final class Atlas extends AbstractWidget {
         text(g,config,8,17,white);
         text(g,loads,8,28,white);
         text(g,"N ↑",right-45,7,cyan);
+        String status=detail==2?"Surface":detail==1?"Mapping…":"Biomes";
+        if(width>360)text(g,status,right-55-mc.font.width(status),7,0xffa8bfc9);
         g.fill(left-1,top-1,right+1,bottom+1,0xff425465);
         g.enableScissor(left,top,right,bottom);
         g.fill(left,top,right,bottom,0xff203341);
@@ -236,6 +271,11 @@ public final class Atlas extends AbstractWidget {
         g.fill(left+5,bottom-22,left+len+15,bottom-4,0xcf0c1720);
         g.fill(left+10,bottom-9,left+len+10,bottom-7,white);
         text(g,stride+" blk",left+10,bottom-20,white);
+        if(!caption.isEmpty()){
+            int tw=mc.font.width(caption);
+            g.fill(mx()-tw/2-5,top+5,mx()+tw/2+5,top+22,0xef0c1720);
+            text(g,caption,mx()-tw/2,top+10,white);
+        }
         if(!legend.isEmpty()){
             int lx=right-10-mc.font.width(legend);
             g.fill(lx-4,bottom-20,right-5,bottom-5,0xe6101b25);

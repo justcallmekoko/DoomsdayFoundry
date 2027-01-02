@@ -140,6 +140,23 @@ public class Trials implements ModInitializer,CarpetExtension {
             menu.setCarried(ItemStack.EMPTY);
         }
         inv.clearContent();
+        var missile=make("missile");
+        stamp(missile,List.of(64L));
+        inv.setItem(0,missile);inv.setItem(1,make("engine").copyWithCount(3));
+        inv.setItem(2,new ItemStack(Items.NETHER_BRICK));
+        var upgrade=Book.PAGES.stream().filter(page->page.name().equals("icbm")).findFirst().orElseThrow();
+        var missing=Book.missing(upgrade,Book.counts(p,menu));
+        check(missing.size()==1&&missing.getFirst().getString().contains("Netherite Ingot"),"ICBM missing ingot hint");
+        bookClick(menu,"icbm",false);
+        check(!output.hasItem()&&inv.getItem(2).is(Items.NETHER_BRICK)&&inv.getItem(1).getCount()==3,"reject brick without spending");
+        inv.setItem(3,new ItemStack(Items.NETHERITE_INGOT));
+        bookClick(menu,"icbm",false);
+        check(id(output.getItem()).equals("icbm")&&amount(output.getItem(),0)==64,"ICBM with loaded missile");
+        menu.clicked(0,0,pick,p);
+        check(id(menu.getCarried()).equals("icbm")&&inv.getItem(1).getCount()==1&&inv.getItem(2).is(Items.NETHER_BRICK)
+            &&inv.getItem(3).isEmpty(),"ICBM upgrade consumes two engines and one ingot");
+        menu.setCarried(ItemStack.EMPTY);
+        inv.clearContent();
         inv.setItem(0,new ItemStack(Items.DIRT,12));
         grid.getFirst().set(new ItemStack(Items.DIRT,3));
         bookClick(menu,"counter",false);
@@ -185,7 +202,31 @@ public class Trials implements ModInitializer,CarpetExtension {
         for(var slot:grid)slot.set(ItemStack.EMPTY);
         inv.clearContent();
     }
+    void testSeedTerrain(){
+        var chunks=w.getChunkSource();
+        var gen=chunks.getGenerator();
+        var random=chunks.randomState();
+        var source=new net.minecraft.world.level.biome.BiomeManager(
+            gen.getBiomeSource().createUncachedResolver(random),
+            net.minecraft.world.level.biome.BiomeManager.obfuscateSeed(w.getSeed()));
+        var chart=new WorldChart(820000,-630000,192);
+        var remote=new boolean[224*96];
+        var pixels=new byte[remote.length];
+        pixels[0]=52;
+        for(int i=80;i<144;i++)remote[48*224+i]=true;
+        var result=java.util.Base64.getDecoder().decode(SeedTerrain.render(w,chart,pixels,remote,()->true).join());
+        check(result[0]==52,"surface leaves live map pixels untouched");
+        for(int i=80;i<144;i++){
+            int x=chart.x()+(i-112)*32,z=chart.z();
+            var column=gen.getBaseColumn(x,z,w,random);
+            int y=column.topBlockY();
+            String key=source.getBiome(x,y,z).unwrapKey().orElseThrow().identifier().getPath();
+            check(result[48*224+i]==SeedTerrain.shade(key,y-column.findTopSolidBlockY(),0)
+                &&chunks.getChunkNow(x>>4,z>>4)==null,"seed column and biome without loading chunk "+i);
+        }
+    }
     void testTable(){
+        testSeedTerrain();
         var inv=p.getInventory();
         inv.clearContent();
         var bench=home.west();
@@ -416,6 +457,12 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(run(p,"panel "+console.token+" view 123 -45 0")==1&&console.chart.step()==2,"reject zero zoom");
         check(run(p,"panel "+console.token+" mark 124 -46 2")==1
             &&console.targets[0].equals("124 low -46"),"mark at pointer");
+        String priorToken=console.token;
+        check(run(p,"panel "+priorToken+" review 1000 999 1000")==0&&LaunchPanel.sessions.get(p)==console
+            &&console.plan==null&&!priorToken.equals(console.token)&&console.targets[0].equals("124 low -46"),
+            "invalid altitude preserves review session without arming");
+        check(targetProblem(p,new BlockPos(1000,999,1000),1400,65536,0).startsWith("Y 999"),"altitude error distinct from range");
+        check(targetProblem(p,new BlockPos(65536,100,1),Math.hypot(65536,1),65536,0).contains("Maximum"),"diagonal range error");
         check(run(p,"panel "+console.token+" review 1000 100 1000")==1,"preview does not launch");
         String confirm="panel "+console.token+" confirm";
         block(center.east(),Blocks.AIR);

@@ -16,6 +16,6 @@ abstract class MapRefresh {
     @Inject(method="showDialog(Lnet/minecraft/core/Holder;Lnet/minecraft/client/gui/screens/dialog/DialogConnectionAccess;Lnet/minecraft/client/gui/screens/Screen;)V",
         at=@At("HEAD"),cancellable=true)
     private void updateAtlas(Holder<Dialog> next,DialogConnectionAccess access,Screen current,CallbackInfo ci){
-        if(current instanceof Atlas.Host host&&host.refreshAtlas(next.value()))ci.cancel();
+        if(Atlas.surface(next.value(),current)||current instanceof Atlas.Host host&&host.refreshAtlas(next.value()))ci.cancel();
     }
 }
