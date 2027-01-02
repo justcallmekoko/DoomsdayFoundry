@@ -63,6 +63,7 @@ public final class AshLayers {
     }
     public static void sync(ServerGamePacketListenerImpl connection,ServerLevel w,ChunkPos c){
         if(state==null||w.dimension()!=Level.OVERWORLD)return;
+        state.ashWatch.add(c.pack());
         var entries=state.ash.get(c.pack());
         if(entries==null)return;
         // Restore eight ash flags at once on flat ground. Vanilla clients
@@ -224,11 +225,11 @@ public final class AshLayers {
         if(now%HALF_LIFE==0&&state.ashActivity.values().removeIf(v->now-(v>>6)>=30*HALF_LIFE))save();
         if(now%HALF_LIFE==0&&state.waterActivity.values().removeIf(cells->expired(cells,now)))save();
         Wildlife.prune(now);
-        if(w.players().isEmpty()||state.zones.weather(now).isEmpty())return;
-        // Sample a moving square around players. No tickets or synchronous
-        // generation, and the local plume controls both arrival and density.
+        AshDrift.tick(w,now);
+        if(w.players().isEmpty()||state.zones.isEmpty())return;
+        if(state.zones.weather(now).isEmpty())return;
+        // Track exposed water locally. Visible deposits use the plume instead.
         var players=w.players();
-        int count=players.size();
         // Sweep a 161 x 161 square in 161 ticks for a stationary observer.
         for(var player:players){
             boolean near=false;
@@ -241,13 +242,6 @@ public final class AshLayers {
             if(!near)continue;
             int z=player.getBlockZ()+(int)(now%161)-80;
             for(int x=player.getBlockX()-80;x<=player.getBlockX()+80;x++)rainOnWater(w,x,z,now);
-        }
-        for(int i=0;i<Math.min(48,3*count);i++){
-            var p=players.get((int)((now*48+i)%count));
-            int x=p.getBlockX()+w.getRandom().nextInt(161)-80;
-            int z=p.getBlockZ()+w.getRandom().nextInt(161)-80;
-            int density=Effects.ashCount(new net.minecraft.world.phys.Vec3(x+.5,0,z+.5),now);
-            if(density>0&&w.getRandom().nextInt(36)<density)settle(w,x,z,now,density);
         }
     }
 }

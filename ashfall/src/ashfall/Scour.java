@@ -100,7 +100,10 @@ final class Scour {
             if(w.getWorldBorder().isWithinBounds(ahead)&&source.getChunkNow(ahead.x(),ahead.z())==null)
                 source.addTicketWithRadius(Effects.LOAD,ahead,0);
         }
-        while(chunk<order().size()&&changes<EDIT_LIMIT){
+        // Large stretches of ocean cost few edits but can enqueue thousands of
+        // chunk loads and saves. Bound advances independently of the edit budget.
+        int end=Math.min(order().size(),chunk+4);
+        while(chunk<end&&changes<EDIT_LIMIT){
             var c=order.get(chunk);
             if(distance(c)+12>front)return false;
             if(!w.getWorldBorder().isWithinBounds(c)){chunk++;column=0;continue;}

@@ -47,7 +47,55 @@ public class Trials implements ModInitializer,CarpetExtension {
         return ((q.getZ()&15)<<4)|(q.getX()&15);
     }
     static final BlockPos ashBase=new BlockPos(-325,240,-311);
+    void testDrift(){
+        var original=state.zones;
+        var c=net.minecraft.world.level.ChunkPos.containing(ashBase.east(128));
+        var center=c.getBlockAt(8,240,8);
+        w.getChunkAt(center);
+        var zone=new Zone(new Point(center.west(120)),100,3);
+        var storm=new AshDrift.Storm(zone,zone.charge());
+        state.zones=new Fallout();
+        state.zones.add(zone);
+        var base=new ArrayList<BlockPos>();
+        try{
+            int inside=0,outside=0;
+            for(int i=0;i<256;i++){
+                var q=c.getBlockAt(i&15,240,i>>4);
+                base.add(q);
+                block(q,Blocks.STONE);
+                if(storm.sample(q.getX(),q.getZ())!=0)inside++;
+                if(storm.sample(q.getX()+2048,q.getZ())!=0)outside++;
+            }
+            check(inside>0&&inside<256&&outside==0,"weather shaped coverage beyond observer square");
+            var natural=base.getFirst().above();
+            block(natural,Blocks.SNOW);
+            check(AshDrift.apply(w,c,storm.start()-1)==0,"no early ash");
+            for(var q:base.subList(1,256))AshLayers.settle(w,q.getX(),q.getZ(),storm.start()+200,30);
+            check(AshDrift.apply(w,c,storm.end()+1000)>0,"repair old square");
+            check(!AshLayers.contains(w,natural)&&w.getBlockState(natural).is(Blocks.SNOW),"repair leaves ordinary snow");
+            BlockPos cleared=null;
+            for(var q:base.subList(1,256)){
+                boolean expected=storm.sample(q.getX(),q.getZ())!=0;
+                check(AshLayers.contains(w,q.above())==expected,"old deposits follow storm");
+                if(expected)cleared=q.above();
+            }
+            block(cleared,Blocks.AIR);
+            check(AshDrift.apply(w,c,storm.end()+2000)==0&&w.getBlockState(cleared).isAir(),"cleared ash stays cleared");
+            for(var q:base)block(q.above(),Blocks.AIR);
+            state.ashThrough.remove(c.pack());
+            check(AshDrift.apply(w,c,storm.end()+2000)==inside,"delayed chunk catches up");
+            for(var q:base){
+                long sample=storm.sample(q.getX(),q.getZ());
+                if(sample!=0)check(state.ashActivity.get(q.above().asLong())==sample,"catch-up keeps original ash age");
+            }
+        }finally{
+            for(var q:base){block(q.above(),Blocks.AIR);block(q,Blocks.AIR);}
+            state.ashThrough.remove(c.pack());
+            state.zones=original;
+        }
+    }
     void testAsh(){
+        testDrift();
         var base=ashBase;
         var pos=base.above();
         block(base,Blocks.STONE);

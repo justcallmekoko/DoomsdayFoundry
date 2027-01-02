@@ -471,6 +471,7 @@ public class Survey implements ModInitializer,CarpetExtension {
         }
         frame++;
     }
+    long ashStart;
     void ashTest(ServerLevel w){
         if(!Files.exists(Path.of("start.now")))return;
         var source=new Point(-128,65,0);
@@ -481,13 +482,16 @@ public class Survey implements ModInitializer,CarpetExtension {
                     net.minecraft.world.level.block.SnowLayerBlock.LAYERS,3),2);
         }
         // Accelerate only the weather clock. Keep real terrain, packet and rendering paths.
-        if(frame>=70&&frame<=370){
-            int offset=(frame-70)*60;
+        if(frame==70){
+            ashStart=w.getGameTime();
             state.zones.clear();
-            long now=w.getGameTime();
-            state.zones.add(new Zone(source,now-start-offset,3));
-            for(int n=1;n<60;n++)AshLayers.tick(w,now+n);
+            state.zones.add(new Zone(source,ashStart-start,3));
         }
+        if(frame>=70&&frame<=370){
+            long now=ashStart+(frame-70)*60L;
+            for(int n=1;n<=60;n++)AshLayers.tick(w,now+n);
+        }
+        if(frame==371)state.zones.clear();
         if(frame%50==0)System.out.println("DEPOSIT "+frame+" "+state.ash.values().stream().flatMap(m->m.values().stream()).mapToInt(Integer::bitCount).sum());
         frame++;
     }

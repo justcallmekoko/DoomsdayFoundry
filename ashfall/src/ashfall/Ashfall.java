@@ -89,6 +89,8 @@ public final class Ashfall implements ModInitializer,CarpetExtension {
         Map<Long,Map<Integer,Integer>> ash=new HashMap<>();
         // Per deposited layer, keep the game tick and six bits of plume density.
         Map<Long,Long> ashActivity=new HashMap<>();
+        Map<Long,Long> ashThrough=new HashMap<>();
+        transient LinkedHashSet<Long> ashWatch=new LinkedHashSet<>();
         Map<Long,long[]> waterActivity=new HashMap<>();
         Map<UUID,Wildlife.Dose> animalDose=new HashMap<>();
         Map<UUID,Double> dose=new HashMap<>();
