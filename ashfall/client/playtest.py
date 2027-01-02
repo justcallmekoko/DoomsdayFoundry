@@ -18,6 +18,8 @@ sickness=scene=='sickness' or meter
 if sickness:flags+=['-Dfx.movie=true','-Dfx.survey=true','-Dfx.sickness=true']
 workshop=scene=='workshop'
 if workshop:flags+=['-Dfx.movie=true','-Dfx.survey=true']
+creative=scene=="creative"
+if creative:flags.append("-Dfx.creative=true")
 book=scene=='book'
 spin=scene=='spin'
 panel=scene in ('panel','panel_mirv')
@@ -29,7 +31,7 @@ if recipes:flags.append('-Dfx.recipes=true')
 catalog=scene=='catalog' or workshop or recipes
 gallery=scene=='gallery' or catalog
 burial=scene=="burial"
-packed=(recipes and os.getenv("ASH_PACK","1")=="1") or burial or sickness or workshop or (gallery and os.getenv('ASH_PACK')=='1')
+packed=creative or (recipes and os.getenv("ASH_PACK","1")=="1") or burial or sickness or workshop or (gallery and os.getenv('ASH_PACK')=='1')
 telephoto=scene=='telephoto'
 control=scene=='shadow_control'
 outside=scene=='outside' or telephoto or control
@@ -112,7 +114,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
         port=sock.getsockname()[1]
     (lab/'server.properties').write_text(f'server-ip=127.0.0.1\nserver-port={port}\nlevel-seed=24680\nonline-mode=false\nwhite-list=false\nview-distance={full}\nsimulation-distance=3\nspawn-protection=0\ngamemode=creative\ndifficulty=peaceful\n')
     (client/'options.txt').write_text(f'tutorialStep:none\nonboardAccessibility:false\njoinedFirstServer:true\npauseOnLostFocus:false\nrenderClouds:false\nrenderDistance:{full}\nmaxFps:60\nenableVsync:false\nsoundCategory_master:0.0\n')
-    if recipes:
+    if recipes or creative:
         with (client/'options.txt').open('a') as f:f.write('guiScale:3\nchatVisibility:2\n')
     if structures:
         layers=[dict(block='minecraft:'+b,height=h) for b,h in [('bedrock',1),('stone',112),('dirt',15),('grass_block',1)]]
@@ -120,7 +122,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             f.write('level-type=minecraft:flat\ngenerator-settings='+json.dumps(dict(layers=layers,biome='minecraft:plains',structure_overrides=[]))+'\n')
     if packed:
         from pack_server import offer
-        if catalog or sickness or burial:
+        if catalog or sickness or burial or creative:
             with (lab/'server.properties').open('a') as f:f.write('require-resource-pack=true\n')
         host=offer(lab,client,port,out/'DoomsdayFoundry-resources.zip')
     if telephoto:
@@ -217,6 +219,10 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 waitfor('FILM END',260)
                 (client/'finish.now').touch()
                 if game.wait(timeout=30):raise RuntimeError('workshop capture failed')
+            elif creative:
+                time.sleep(5)
+                (client/'search.now').touch()
+                assert game.wait(timeout=40)==0
             elif panel:
                 time.sleep(4)
                 if scene=='panel_mirv':(lab/'mirv.now').touch()
@@ -394,6 +400,12 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
         host.shutdown()
         host.server_close()
         assert host.downloaded
+        sys.exit(0)
+    if creative:
+        host.shutdown()
+        host.server_close()
+        assert host.downloaded and (report/'frames/creative.png').exists()
+        assert 'CREATIVE SEARCH OK' in (report/'client.log').read_text(errors='replace')
         sys.exit(0)
     if structures or scene=='scale':sys.exit(0)
     if sickness:

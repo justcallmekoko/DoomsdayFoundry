@@ -17,6 +17,60 @@ abstract class Capture {
     private void afterHud(CallbackInfo ci){
         if(Boolean.getBoolean("fx.sickness"))recordFrame();
         if(Boolean.getBoolean("fx.recipes"))recipeFrame();
+        if(Boolean.getBoolean("fx.creative"))creativeFrame();
+    }
+    @Unique private void creativeFrame(){
+        var mc=Minecraft.getInstance();
+        if(captures==4){
+            if(mc.level==null&&mc.gui.overlay()==null&&++start>90)mc.stop();
+            return;
+        }
+        if(mc.player==null||!new java.io.File(mc.gameDirectory,"search.now").exists())return;
+        try{
+            var type=net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen.class;
+            if(start==0){
+                var screen=new net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen(mc.player,mc.level.enabledFeatures(),false);
+                mc.gui.setScreen(screen);
+                var select=type.getDeclaredMethod("selectTab",net.minecraft.world.item.CreativeModeTab.class);
+                select.setAccessible(true);
+                select.invoke(screen,net.minecraft.world.item.CreativeModeTabs.searchTab());
+                start=mc.level.getGameTime();
+            }
+            if(captures==3){
+                if(mc.level.getGameTime()-start>75){
+                    captures++;
+                    start=0;
+                    mc.player.connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal("Test complete"));
+                }
+                return;
+            }
+            var screen=type.cast(mc.gui.screen());
+            var field=type.getDeclaredField("searchBox");
+            field.setAccessible(true);
+            var box=(net.minecraft.client.gui.components.EditBox)field.get(screen);
+            var refresh=type.getDeclaredMethod("refreshSearchResults");
+            refresh.setAccessible(true);
+            long age=mc.level.getGameTime()-start;
+            if(captures==0){
+                for(String query:new String[]{"geiger","doomsday"}){
+                    box.setValue(query);
+                    refresh.invoke(screen);
+                    var items=screen.getMenu().items;
+                    System.out.println("Search "+box.getValue()+" "+items.size()+" recipes "+mc.player.getRecipeBook().getCollections().size());
+                    if(items.size()!=(query.equals("geiger")?1:22)||items.stream().anyMatch(i->i.getCount()!=1))
+                        throw new IllegalStateException(query+" results "+items);
+                }
+                mc.gui.toastManager().clear();
+                captures++;
+            }else if(age>25&&captures==1){
+                Screenshot.grab(mc.gameDirectory,"creative.png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+                captures++;
+            }else if(age>55){
+                System.out.println("CREATIVE SEARCH OK");
+                captures++;
+                mc.player.closeContainer();
+            }
+        }catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
     }
     @Unique private String recipeId="";
     @Unique private void findRecipes(Minecraft mc){
