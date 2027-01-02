@@ -10,6 +10,13 @@ public class Exposure {
         return Thermal.stops;
     }
     public static void main(String[] args) {
+        byte[] shore={1,1,1,1,-2,-2,1,-2,-2};
+        var outline=MapContours.expand(shore,3,3);
+        assert outline.length==144;
+        for(byte b:outline)assert b==1||b==-2;
+        assert outline[4*12+4]==1&&outline[5*12+5]==-2;
+        var point=MapContours.expand(new byte[]{0,0,0,0,5,0,0,0,0},3,3);
+        assert point[5*12+5]==5;
         var burst=new Thermal.Burst(Vec3.ZERO,0,true,0,6,null);
         var synced=new Thermal.Burst(Vec3.ZERO,3480,true,0,3.65f,new Thermal.Terrain());
         assert synced.life()==7628;

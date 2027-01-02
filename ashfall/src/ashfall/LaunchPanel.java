@@ -149,9 +149,7 @@ public final class LaunchPanel {
         String layer=String.join(" ",s.token,""+c.x(),""+c.z(),""+c.step(),""+WorldChart.world(w).step(),
             ""+s.pos.getX(),""+s.pos.getZ(),s.kind.isEmpty()?"empty":s.kind,""+s.index,
             target==null?"-":""+target.x(),target==null?"-":""+target.z(),
-            target==null?"0":""+target.wave(),target==null?"0":""+target.ash(),c.raster(w));
-        header.append(Component.translatableWithFallback("ashfallfx.atlas.v1","",layer));
-        body.add(line(header));
+            target==null?"0":""+target.wave(),target==null?"0":""+target.ash());
         var actions=new ArrayList<ActionButton>();
         actions.add(control(s,"Zoom in","in"));
         actions.add(control(s,"Zoom out","out"));
@@ -159,8 +157,15 @@ public final class LaunchPanel {
             actions.add(control(s,s.pan?"Mark mode":"Pan mode","mode"));
             actions.add(control(s,"Coordinates","entry"));
         }else actions.add(control(s,"Refresh","refresh"));
-        p.openDialog(Holder.direct(new MultiActionDialog(page("§aLinked   §f"+s.title(),body,List.of()),actions,
-            Optional.of(button("Close",null)),4)));
+        var request=s.token;
+        c.raster(w).whenCompleteAsync((pixels,failure)->{
+            // A newer view or a closed session supersedes the outstanding request.
+            if(p.hasDisconnected()||p.level()!=w||sessions.get(p)!=s||!request.equals(s.token))return;
+            if(failure==null)header.append(Component.translatableWithFallback("ashfallfx.atlas.v1","",layer+" "+pixels));
+            body.add(line(header));
+            p.openDialog(Holder.direct(new MultiActionDialog(page("§aLinked   §f"+s.title(),body,List.of()),actions,
+                Optional.of(button("Close",null)),4)));
+        },w.getServer());
         return 1;
     }
     static PlainMessage line(Component c){return new PlainMessage(c,360);}

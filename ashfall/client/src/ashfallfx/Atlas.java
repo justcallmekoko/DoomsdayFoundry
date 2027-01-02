@@ -17,7 +17,8 @@ import net.minecraft.world.level.saveddata.maps.*;
 /** A local viewport over server-sampled map colors. No seed or chunk requests. */
 public final class Atlas extends AbstractWidget {
     private final Minecraft mc=Minecraft.getInstance();
-    private final Identifier[] textures=new Identifier[2];
+    private final Identifier[] textures=new Identifier[32];
+    private int factor;
     public interface Host {boolean refreshAtlas(Dialog next);}
     private String token;
     private final String kind,title,config,loads,legend;
@@ -63,9 +64,12 @@ public final class Atlas extends AbstractWidget {
         var bytes=Base64.getDecoder().decode(a[13]);
         if(bytes.length!=224*96)throw new IllegalArgumentException();
         var maps=mc.getMapTextureManager();
-        for(int n=0;n<2;n++){
+        factor=step>=16?4:1;
+        if(factor==4)bytes=MapContours.expand(bytes,224,96);
+        for(int n=0;n<2*factor*factor;n++){
             var data=MapItemSavedData.createForClient((byte)0,false,Level.OVERWORLD);
-            for(int j=0;j<96;j++)System.arraycopy(bytes,j*224+n*112,data.colors,j*128,112);
+            int offset=n/(2*factor)*96*224*factor+n%(2*factor)*112;
+            for(int j=0;j<96;j++)System.arraycopy(bytes,offset+j*224*factor,data.colors,j*128,112);
             var id=new MapId(-2100000000+n);
             maps.update(id,data);
             textures[n]=maps.prepareMapTexture(id,data);
@@ -112,6 +116,7 @@ public final class Atlas extends AbstractWidget {
         sent=false;
         token=next.token;
         cx=next.cx;cz=next.cz;original=next.original;
+        factor=next.factor;
         System.arraycopy(next.textures,0,textures,0,textures.length);
         return true;
     }
@@ -204,9 +209,13 @@ public final class Atlas extends AbstractWidget {
         g.enableScissor(left,top,right,bottom);
         g.fill(left,top,right,bottom,0xff203341);
         double pitch=original/6.0;
-        int mid=sx(cx-.5*pitch),y0=sy(cz-48.5*pitch),y1=sy(cz+47.5*pitch);
-        g.blit(textures[0],sx(cx-112.5*pitch),y0,mid,y1,0,.875f,0,.75f);
-        g.blit(textures[1],mid,y0,sx(cx+111.5*pitch),y1,0,.875f,0,.75f);
+        for(int row=0;row<factor;row++){
+            int y0=sy(cz+(row*96/factor-48.5)*pitch),y1=sy(cz+((row+1)*96/factor-48.5)*pitch);
+            for(int col=0;col<2*factor;col++){
+                int x0=sx(cx+(col*112/factor-112.5)*pitch),x1=sx(cx+((col+1)*112/factor-112.5)*pitch);
+                g.blit(textures[row*2*factor+col],x0,y0,x1,y1,0,.875f,0,.75f);
+            }
+        }
         int stride=1;
         while(stride*scale()<40)stride*=2;
         if(grid){

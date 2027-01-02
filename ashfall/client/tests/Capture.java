@@ -88,6 +88,7 @@ abstract class Capture {
     }
     @Unique private int buildPhase;
     @Unique private String lastChart;
+    @Unique private int wideStage;
     @Unique private double dragOrigin,mouseOrigin;
     @Unique private double chartField(Object chart,String key){
         try{
@@ -105,6 +106,19 @@ abstract class Capture {
         int top=chartField(chart,"slot")==0&&screen.getTitle().getString().contains("MIRV")?41:30;
         int step=(int)chartField(chart,"step");
         double x=chartField(chart,"x");
+        if(buildPhase==5&&wideStage<2){
+            if(wideStage==0){
+                for(int i=0;i<5;i++)screen.mouseScrolled(w/2,h/2,0,-1);
+            }else{
+                if(step!=256||chartField(chart,"original")!=256)throw new AssertionError("Overview missing");
+                Screenshot.grab(mc.gameDirectory,"panel-wide.png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+                var home=new net.minecraft.client.input.MouseButtonEvent(55,h-14,left);
+                screen.mouseClicked(home,false);screen.mouseReleased(home);
+            }
+            wideStage++;
+            start=mc.level.getGameTime()+30;
+            return;
+        }
         if(step!=((buildPhase==6||buildPhase==8)?4:8))throw new AssertionError("Scale "+step);
         String shot=switch(buildPhase){
             case 5->"before";case 6->"zoom";case 10->"pan";case 12->"map";default->null;
