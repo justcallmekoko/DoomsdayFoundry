@@ -87,6 +87,7 @@ abstract class Capture {
         }catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
     }
     @Unique private int buildPhase;
+    @Unique private String lastChart;
     @Unique private void panelFrame(Minecraft mc){
         if(mc.player==null||mc.level.getGameTime()<start||captures>=6)return;
         if(mc.gui.screen()==null){
@@ -124,14 +125,42 @@ abstract class Capture {
             var widget=queue.remove();
             if(widget instanceof net.minecraft.client.gui.components.events.ContainerEventHandler group)
                 queue.addAll(group.children());
-            if(widget instanceof net.minecraft.client.gui.components.FocusableTextWidget map&&map.getHeight()>75&&buildPhase==5){
-                int x=map.getX()+map.getWidth()/2+63,y=map.getY()+map.getHeight()/2+9;
-                var click=new net.minecraft.client.input.MouseButtonEvent(x,y,new net.minecraft.client.input.MouseButtonInfo(1,0));
-                Screenshot.grab(mc.gameDirectory,"panel-before.png",mc.gameRenderer.mainRenderTarget(),1,c->{});
-                if(!map.mouseClicked(click,false))throw new AssertionError("Map click rejected");
-                buildPhase++;
-                start=mc.level.getGameTime()+15;
-                return;
+            if(buildPhase>=5&&buildPhase<=11){
+                if(widget instanceof net.minecraft.client.gui.components.FocusableTextWidget map&&map.getHeight()>75){
+                    String info=map.getMessage().getString().split("blocks/cell")[0];
+                    if(!info.endsWith((buildPhase==6?"4":"8")+" "))throw new AssertionError("Wrong zoom "+info);
+                    if((buildPhase==9||buildPhase==11&&Boolean.getBoolean("fx.drag"))&&info.equals(lastChart))
+                        throw new AssertionError("Map did not move");
+                    lastChart=info;
+                    if(buildPhase==6||buildPhase==9||buildPhase==11)
+                        Screenshot.grab(mc.gameDirectory,"panel-"+(buildPhase==6?"zoom":buildPhase==9?"pan":"before")+".png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+                    if(buildPhase==8||buildPhase==10||buildPhase==11){
+                        int x=map.getX()+map.getWidth()/2+63,y=map.getY()+map.getHeight()/2+9;
+                        var left=new net.minecraft.client.input.MouseButtonInfo(1,0);
+                        var press=new net.minecraft.client.input.MouseButtonEvent(x,y,left);
+                        var release=buildPhase==10?new net.minecraft.client.input.MouseButtonEvent(x+36,y-9,left):press;
+                        if(!screen.mouseClicked(press,false))throw new AssertionError("Map click rejected");
+                        if(buildPhase==10)screen.mouseDragged(release,36,-9);
+                        screen.mouseReleased(release);
+                        buildPhase++;
+                        start=mc.level.getGameTime()+14;
+                        return;
+                    }
+                }
+                String action=switch(buildPhase){
+                    case 5->"Zoom in";case 6->"Zoom out";case 7->"Pan mode";case 9->"Mark mode";default->"";
+                };
+                if(widget instanceof net.minecraft.client.gui.components.AbstractButton b&&b.getMessage().getString().equals(action)){
+                    var click=new net.minecraft.client.input.MouseButtonEvent(b.getX()+b.getWidth()/2,b.getY()+b.getHeight()/2,new net.minecraft.client.input.MouseButtonInfo(1,0));
+                    if(!screen.mouseClicked(click,false)){
+                        throw new AssertionError("Rejected "+action+" at "+click);
+                    }
+                    screen.mouseReleased(click);
+                    buildPhase+=buildPhase==9&&!Boolean.getBoolean("fx.drag")?2:1;
+                    start=mc.level.getGameTime()+14;
+                    return;
+                }
+                continue;
             }
             if(widget instanceof net.minecraft.client.gui.components.EditBox edit&&captures==2)
             {
@@ -170,7 +199,7 @@ abstract class Capture {
     }
     @Unique private void recipeFrame(){
         var mc=Minecraft.getInstance();
-        if(Boolean.getBoolean("fx.preview")&&new java.io.File(mc.gameDirectory,"finish.now").exists()){
+        if((Boolean.getBoolean("fx.preview")||Boolean.getBoolean("fx.drag"))&&new java.io.File(mc.gameDirectory,"finish.now").exists()){
             if(mc.level!=null&&mc.player!=null&&captures!=99){
                 captures=99;
                 start=0;

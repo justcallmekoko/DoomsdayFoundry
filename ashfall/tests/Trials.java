@@ -403,6 +403,14 @@ public class Trials implements ModInitializer,CarpetExtension {
         check(run(p,"panel "+console.token+" world")==1&&console.chart.step()>10000,"world overview");
         check(run(p,"panel "+console.token+" home")==1&&run(p,"panel "+console.token+" pick 2 1")==1,"map selection");
         check(run(p,"panel "+console.token+" in")==1&&console.chart.step()==4,"map zoom");
+        String marked=console.targets[0];
+        var prior=console.chart;
+        check(run(p,"panel "+console.token+" pan -3 2")==1&&console.chart.equals(prior.pick(-3,2))
+            &&marked.equals(console.targets[0]),"drag pans independently of target");
+        check(run(p,"panel "+console.token+" mode")==1&&console.pan
+            &&run(p,"panel "+console.token+" pick 1 1")==1&&marked.equals(console.targets[0]),"browse leaves target intact");
+        check(run(p,"panel "+console.token+" out")==1&&console.chart.step()==8
+            &&run(p,"panel "+console.token+" mode")==1&&!console.pan,"zoom out and restore marking");
         check(run(p,"panel "+console.token+" review 1000 100 1000")==1,"preview does not launch");
         String confirm="panel "+console.token+" confirm";
         block(center.east(),Blocks.AIR);

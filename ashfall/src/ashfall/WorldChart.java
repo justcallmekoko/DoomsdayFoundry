@@ -76,7 +76,7 @@ record WorldChart(int x,int z,int step) {
         if(Math.abs(xx-pad.getX())*2<granularity&&Math.abs(zz-pad.getZ())*2<granularity)return 0x36ffff;
         return rgb;
     }
-    Component draw(ServerLevel w,BlockPos pad,Estimate target,String token){
+    Component draw(ServerLevel w,BlockPos pad,Estimate target,String token,boolean pan){
         var source=w.getChunkSource().getGenerator().getBiomeSource().createUncachedResolver(w.getChunkSource().randomState());
         var out=Component.empty();
         for(int j=-RZ;j<=RZ;j++){
@@ -87,7 +87,7 @@ record WorldChart(int x,int z,int step) {
                 int base=inside?color(w,source,xx,zz):0x222933;
                 int rgb=shade(w,source,pad,target,xx,zz,step,base);
                 var style=Style.EMPTY.withColor(rgb).withoutShadow();
-                if(token!=null&&inside)style=style.withClickEvent(new ClickEvent.RunCommand("/df panel "+token+" pick "+i+" "+j))
+                if(token!=null&&inside)style=style.withClickEvent(new ClickEvent.RunCommand("/df panel "+token+(pan?" pan ":" pick ")+i+" "+j))
                     .withHoverEvent(new HoverEvent.ShowText(Component.literal("X "+xx+"   Z "+zz)));
                 var tile=Component.empty().withStyle(s->s.withFont(FONT));
                 int sub=Math.round(step/3f);
@@ -99,6 +99,9 @@ record WorldChart(int x,int z,int step) {
                 }
                 out.append(Component.translatableWithFallback("ashfall.map.tile","█",tile).setStyle(style));
             }
+            // Vanilla remeasures text at the widest rendered line. Leave room for
+            // the last glyph before its one-pixel rewind to avoid a phantom row.
+            out.append("\u00a0");
         }
         return out;
     }

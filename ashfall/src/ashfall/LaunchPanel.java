@@ -24,12 +24,14 @@ public final class LaunchPanel {
         final String summary;
         String token;
         int index;
+        boolean pan;
         WorldChart chart;
         String[] plan;
         Session(ServerLevel w,BlockPos pos,BlockPos computer,String kind){
             this.pos=pos.immutable();
             this.computer=computer.immutable();
             this.kind=kind;
+            pan=kind.isEmpty();
             revision=Launcher.at(w,pos).revision;
             expires=w.getGameTime()+6000;
             targets=new String[kind.equals("mirv")?3:1];
@@ -115,7 +117,7 @@ public final class LaunchPanel {
         return map(p,s);
     }
     static ActionButton control(Session s,String label,String verb){
-        return new ActionButton(new CommonButtonData(Component.literal(label),86),Optional.of(command(s.token,verb)));
+        return new ActionButton(new CommonButtonData(Component.literal(label),76),Optional.of(command(s.token,verb)));
     }
     static void link(MutableComponent row,Session s,String name,String action){
         row.append(Component.literal("["+name+"]").withStyle(style->style.withColor(0xffce6a)
@@ -127,9 +129,8 @@ public final class LaunchPanel {
         var w=p.level();
         var target=s.estimate(w,s.index);
         var body=new ArrayList<DialogBody>();
-        var header=Component.literal((s.kind.isEmpty()?"":s.configuration()+"\n")+"§bPad "+s.pos.toShortString()+"    §f"+s.chart.step()+" blocks/cell    ↑ N\n");
-        link(header,s,"Zoom +","in");
-        link(header,s,"Zoom −","out");
+        var header=Component.literal((s.kind.isEmpty()?"":s.configuration()+"\n")
+            +"§bCenter "+s.chart.x()+", "+s.chart.z()+"    §f"+s.chart.step()+" blocks/cell    ↑ N\n");
         link(header,s,"World","world");
         link(header,s,"Pad","home");
         if(!s.kind.isEmpty()){
@@ -137,13 +138,19 @@ public final class LaunchPanel {
             link(header,s,"Fit zones","fit");
             link(header,s,"Clear","clear");
         }
+        if(s.kind.equals("site"))link(header,s,"Salvage","salvage");
         header.append("\n");
-        body.add(line(header.append(s.chart.draw(w,s.pos,target,s.token))
-            .append("\n"+(target==null?"Click terrain to mark a target. Distant colors estimate biomes.":target.legend()))));
+        header.append(s.chart.draw(w,s.pos,target,s.token,s.pan)).append("\n");
+        if(target!=null)header.append(target.legend()+"\n");
+        String hint=s.pan?"Click to pan":"Click to mark";
+        header.append(Component.translatableWithFallback("ashfallfx.chart.navigation",hint+"   •   Cyan marks the pad   •   Hover for coordinates",hint));
+        body.add(line(header));
         var actions=new ArrayList<ActionButton>();
+        actions.add(control(s,"Zoom in","in"));
+        actions.add(control(s,"Zoom out","out"));
         if(!s.kind.isEmpty()){
+            actions.add(control(s,s.pan?"Mark mode":"Pan mode","mode"));
             actions.add(control(s,"Coordinates","entry"));
-            if(s.kind.equals("site"))actions.add(control(s,"Salvage","salvage"));
         }else actions.add(control(s,"Refresh","refresh"));
         p.openDialog(Holder.direct(new MultiActionDialog(page("§aLinked   §f"+s.title(),body,List.of()),actions,
             Optional.of(button("Close",null)),4)));
@@ -194,15 +201,19 @@ public final class LaunchPanel {
                 if(selected!=null)s.chart=new WorldChart(selected.x(),selected.z(),s.chart.step());
             }
             case "fit" -> {var zone=s.estimate(w,s.index);if(zone!=null)s.chart=zone.fit();}
-            case "pick" -> {
+            case "mode" -> {if(!s.kind.isEmpty())s.pan=!s.pan;}
+            case "pan","pick" -> {
                 if(a.length!=5)return 0;
                 try{
                     var next=s.chart.pick(Integer.parseInt(a[3]),Integer.parseInt(a[4]));
-                    if(!w.getWorldBorder().isWithinBounds(new BlockPos(next.x(),64,next.z())))return 0;
-                    String previous=s.targets[s.index];
-                    String y=previous.isBlank()?"low":previous.split(" ")[1];
-                    s.targets[s.index]=next.x()+" "+y+" "+next.z();
-                    s.chart=next;
+                    if(w.getWorldBorder().isWithinBounds(new BlockPos(next.x(),64,next.z()))){
+                        if(!s.pan&&a[2].equals("pick")){
+                            String previous=s.targets[s.index];
+                            String y=previous.isBlank()?"low":previous.split(" ")[1];
+                            s.targets[s.index]=next.x()+" "+y+" "+next.z();
+                        }
+                        s.chart=next;
+                    }
                 }catch(IllegalArgumentException bad){return 0;}
             }
             case "entry","edit" -> {return entry(p,s);}
@@ -235,7 +246,7 @@ public final class LaunchPanel {
                     +"   §cBlast "+preview.wave()+"   §6Ash east → "+preview.ash()+" blocks"
                     +(preview.approximate()?" §7(est. Y 64)":"")+"\n");
             }
-            lines.add(line(summary.append(zone.fit().draw(w,s.pos,zone,null))));
+            lines.add(line(summary.append(zone.fit().draw(w,s.pos,zone,null,false))));
         }
         s.rotate();
         s.plan=plan;

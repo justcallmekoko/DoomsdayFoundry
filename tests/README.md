@@ -206,7 +206,7 @@ Run the capture command with `ASH_SCENE=spin` and `ASH_FULL=6`. The capture clie
 
 ### Launch pad
 
-Use `ASH_SCENE=panel` and `ASH_FULL=6` for the launch dialog test. It installs a controller and computer, shift-clicks an ICBM into the loader, clicks the terrain map, checks the target field, edits it and confirms the launch. The server checks that the pad empties and the flight carries the expected payloads. Use `ASH_SCENE=panel_mirv` for three different payloads in target order. The suite runs with and without the resource pack. Server tests cover the dust limit, repeater direction, interrupted connections, changes to the mounted missile and restart persistence.
+Use `ASH_SCENE=panel` and `ASH_FULL=6` for the launch dialog test. It installs a controller and computer, shift-clicks an ICBM into the loader, zooms in and out, pans, marks a cell, checks the target field, edits it and confirms the launch. The server checks that the pad empties and the flight carries the expected payloads. Use `ASH_SCENE=panel_mirv` for three different payloads in target order. Set `ASH_DRAG=1` to test FX mouse dragging before marking. The suite runs with and without the resource pack. Server tests cover the dust limit, repeater direction, interrupted connections, changes to the mounted missile and restart persistence.
 
 ## Creative search
 

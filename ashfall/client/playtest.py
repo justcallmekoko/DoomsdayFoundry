@@ -26,6 +26,8 @@ if preview:flags.append('-Dfx.preview=true')
 spin=scene=='spin'
 panel=scene in ('panel','panel_mirv')
 recipes=scene=='recipes' or book or spin or panel
+drag=panel and os.getenv('ASH_DRAG')=='1'
+if drag:flags.append('-Dfx.drag=true')
 if panel:flags.append('-Dfx.panel=true')
 if spin:flags.append('-Dfx.spin=true')
 if book:flags.append('-Dfx.book=true')
@@ -142,7 +144,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
     subprocess.run([jdk/'javac','-proc:none','--release','25','-cp',cp+os.pathsep+str(out/'ashfallfx.jar'),'-d',classes,*(here/'tests').glob('*.java')],check=True)
     with zipfile.ZipFile(out/'ashfallfx.jar') as source,zipfile.ZipFile(client/'mods/test.jar','w') as z:
         for f in source.namelist():
-            if gallery and not preview and f not in ('fabric.mod.json','ashfallfx.mixins.json'):continue
+            if gallery and not (preview or drag) and f not in ('fabric.mod.json','ashfallfx.mixins.json'):continue
             data=source.read(f)
             if ridge and f.endswith('/thermal.fsh'):
                 # Encode the centre ray distance and source in one corner pixel of the test jar.
@@ -160,12 +162,12 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 call=b'float sunPass=flashShadow(pos+normal*.19,dir);'
                 assert data.count(call)==1
                 data=data.replace(call,b'float sunPass=1.;')
-            if recipes and not preview and f=='fabric.mod.json':
+            if recipes and not (preview or drag) and f=='fabric.mod.json':
                 data=json.dumps(dict(schemaVersion=1,id='gridcapture',name='Grid capture',version='1.0.0',
                     environment='client',mixins=['ashfallfx.mixins.json'])).encode()
             if f=='ashfallfx.mixins.json':
                 cfg=json.loads(data)
-                if gallery:cfg['client']=(cfg['client'] if preview else [])+['Capture','Hidden']
+                if gallery:cfg['client']=(cfg['client'] if preview or drag else [])+['Capture','Hidden']
                 else:cfg['client']+=['Capture','Hidden','AshTiming']
                 data=json.dumps(cfg).encode()
             z.writestr(f,data)
@@ -229,7 +231,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
                 time.sleep(4)
                 if scene=='panel_mirv':(lab/'mirv.now').touch()
                 (lab/'panel.now').touch()
-                waitfor('PANEL DONE',35)
+                waitfor('PANEL DONE',52)
                 time.sleep(.5)
                 (client/'finish.now').touch()
                 assert game.wait(timeout=25)==0
@@ -444,7 +446,7 @@ with tempfile.TemporaryDirectory(dir=root/'.tools',prefix='fx-') as tmp:
             assert all((report/'frames'/f'preview-{key}.png').exists() for key in ('guidance','frame','engine'))
             sys.exit(0)
         if panel:
-            assert all((report/'frames'/f'panel-{stage}.png').exists() for stage in ('ring','built','loader','loaded','mounted','map','targets','review'))
+            assert all((report/'frames'/f'panel-{stage}.png').exists() for stage in ('ring','built','loader','loaded','mounted','zoom','pan','map','targets','review'))
             print('Launch pad',report)
             sys.exit(0)
         if spin:
