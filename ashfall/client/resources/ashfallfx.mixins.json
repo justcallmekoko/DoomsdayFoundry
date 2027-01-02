@@ -1,1 +1,1 @@
-{"required":true,"package":"ashfallfx.mixin","compatibilityLevel":"JAVA_25","client":["MapDrag","RecipeCounts","CreativeSearch","SicknessHud","Distortion","Signal","AshColor","Composite","Assets","Passes","Uniforms","HorizonCapture","HorizonInput"],"injectors":{"defaultRequire":1}}
+{"required":true,"package":"ashfallfx.mixin","compatibilityLevel":"JAVA_25","client":["MapDrag","MapRefresh","RecipeCounts","CreativeSearch","SicknessHud","Distortion","Signal","AshColor","Composite","Assets","Passes","Uniforms","HorizonCapture","HorizonInput"],"injectors":{"defaultRequire":1}}

@@ -411,6 +411,11 @@ public class Trials implements ModInitializer,CarpetExtension {
             &&run(p,"panel "+console.token+" pick 1 1")==1&&marked.equals(console.targets[0]),"browse leaves target intact");
         check(run(p,"panel "+console.token+" out")==1&&console.chart.step()==8
             &&run(p,"panel "+console.token+" mode")==1&&!console.pan,"zoom out and restore marking");
+        check(run(p,"panel "+console.token+" view 123 -45 2")==1
+            &&console.chart.equals(new WorldChart(123,-45,2))&&marked.equals(console.targets[0]),"viewport preserves target");
+        check(run(p,"panel "+console.token+" view 123 -45 0")==1&&console.chart.step()==2,"reject zero zoom");
+        check(run(p,"panel "+console.token+" mark 124 -46 2")==1
+            &&console.targets[0].equals("124 low -46"),"mark at pointer");
         check(run(p,"panel "+console.token+" review 1000 100 1000")==1,"preview does not launch");
         String confirm="panel "+console.token+" confirm";
         block(center.east(),Blocks.AIR);

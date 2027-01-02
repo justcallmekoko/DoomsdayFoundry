@@ -1,48 +1,52 @@
 package ashfallfx.mixin;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.ActiveTextCollector;
-import net.minecraft.client.gui.components.*;
+import ashfallfx.Atlas;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.dialog.DialogScreen;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.network.chat.*;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.dialog.Dialog;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(AbstractStringWidget.class)
-abstract class MapDrag extends AbstractWidget {
-    private MapDrag(){super(0,0,0,0,Component.empty());}
-    @Shadow protected abstract boolean handleStyleClick(Style style);
-    @Shadow public abstract void visitLines(ActiveTextCollector collector);
-    @Unique private Style foundryCell;
-    @Unique private double foundryX,foundryY;
+@Mixin(DialogScreen.class)
+abstract class MapDrag extends Screen implements Atlas.Host {
+    protected MapDrag(Component title){super(title);}
+    @Shadow @Final private Dialog dialog;
+    @Shadow private Button warningButton;
+    @Unique private Atlas foundryAtlas;
 
-    @Inject(method="onClick",at=@At("HEAD"),cancellable=true)
-    private void startPan(MouseButtonEvent event,boolean twice,CallbackInfo ci){
-        foundryCell=null;
-        var mc=Minecraft.getInstance();
-        if(!event.isLeftMouse()||!(mc.gui.screen() instanceof DialogScreen<?>))return;
-        var finder=new ActiveTextCollector.ClickableStyleFinder(mc.font,(int)event.x(),(int)event.y());
-        visitLines(finder);
-        var style=finder.result();
-        if(style==null||!(style.getClickEvent() instanceof ClickEvent.RunCommand click)
-            ||!click.command().matches("/df panel [0-9a-f-]{36} (pick|pan) -?[0-9]{1,2} -?[0-9]"))return;
-        foundryCell=style;
-        foundryX=event.x();
-        foundryY=event.y();
-        ci.cancel();
+    @Inject(method="init",at=@At("TAIL"))
+    private void attachAtlas(CallbackInfo ci){
+        if(foundryAtlas==null)foundryAtlas=Atlas.read(dialog);
+        if(foundryAtlas==null)return;
+        installAtlas();
     }
 
-    @Override public void onRelease(MouseButtonEvent event){
-        var cell=foundryCell;
-        foundryCell=null;
-        if(cell==null){super.onRelease(event);return;}
-        // One server update on release. Moving the paper right exposes the west.
-        int dx=(int)Math.clamp(Math.round((foundryX-event.x())/9),-15,15);
-        int dz=(int)Math.clamp(Math.round((foundryY-event.y())/9),-4,4);
-        if(dx==0&&dz==0){handleStyleClick(cell);return;}
-        String token=((ClickEvent.RunCommand)cell.getClickEvent()).command().split(" ")[2];
-        handleStyleClick(cell.withClickEvent(new ClickEvent.RunCommand("/df panel "+token+" pan "+dx+" "+dz)));
+    @Override public boolean refreshAtlas(Dialog next){
+        if(foundryAtlas==null||!foundryAtlas.waiting())return false;
+        Atlas replacement=Atlas.read(next);
+        if(replacement==null)return false;
+        if(foundryAtlas.extend(replacement))return true;
+        foundryAtlas=replacement;
+        installAtlas();
+        return true;
+    }
+
+    @Unique private void installAtlas(){
+        clearWidgets();
+        addRenderableWidget(foundryAtlas);
+        foundryAtlas.layout(width,height);
+        warningButton.setPosition(width-22,2);
+        addRenderableWidget(warningButton);
+    }
+
+    @Inject(method="repositionElements",at=@At("TAIL"))
+    private void resizeAtlas(CallbackInfo ci){
+        if(foundryAtlas!=null){
+            foundryAtlas.layout(width,height);
+            warningButton.setPosition(width-22,2);
+        }
     }
 }

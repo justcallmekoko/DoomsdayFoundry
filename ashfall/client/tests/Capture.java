@@ -88,6 +88,65 @@ abstract class Capture {
     }
     @Unique private int buildPhase;
     @Unique private String lastChart;
+    @Unique private double dragOrigin,mouseOrigin;
+    @Unique private double chartField(Object chart,String key){
+        try{
+            var f=chart.getClass().getDeclaredField(key);
+            f.setAccessible(true);
+            return ((Number)f.get(chart)).doubleValue();
+        }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+    }
+    @Unique private void atlasFrame(Minecraft mc,Object chart){
+        var screen=mc.gui.screen();
+        int w=screen.width,h=screen.height;
+        var left=new net.minecraft.client.input.MouseButtonInfo(1,0);
+        var press=new net.minecraft.client.input.MouseButtonEvent(w/2+50,h/2,left);
+        var drag=new net.minecraft.client.input.MouseButtonEvent(w/2+91,h/2-18,left);
+        int top=chartField(chart,"slot")==0&&screen.getTitle().getString().contains("MIRV")?41:30;
+        int step=(int)chartField(chart,"step");
+        double x=chartField(chart,"x");
+        if(step!=((buildPhase==6||buildPhase==8)?4:8))throw new AssertionError("Scale "+step);
+        String shot=switch(buildPhase){
+            case 5->"before";case 6->"zoom";case 10->"pan";case 12->"map";default->null;
+        };
+        if(shot!=null)Screenshot.grab(mc.gameDirectory,"panel-"+shot+".png",mc.gameRenderer.mainRenderTarget(),1,c->{});
+        switch(buildPhase){
+            case 5,6 -> {
+                if(buildPhase==5){
+                    dragOrigin=x;
+                    mc.mouseHandler.onMove(mc.getWindow().handle(),72,140,0,0);
+                    mouseOrigin=mc.mouseHandler.getScaledXPos(mc.getWindow());
+                }else if(x<=dragOrigin)throw new AssertionError("Zoom ignored pointer");
+                if(!screen.mouseScrolled(press.x(),press.y(),0,buildPhase==5?1:-1))throw new AssertionError("Wheel ignored");
+            }
+            case 7,8 -> {
+                if(Math.abs(x-dragOrigin)>1)throw new AssertionError("Zoom drift");
+                var click=new net.minecraft.client.input.MouseButtonEvent(18,top+(buildPhase==7?12:31),left);
+                screen.mouseClicked(click,false);screen.mouseReleased(click);
+            }
+            case 9 -> {
+                if(Math.abs(mc.mouseHandler.getScaledXPos(mc.getWindow())-mouseOrigin)>2)throw new AssertionError("Pointer reset");
+                dragOrigin=x;
+                screen.mouseClicked(press,false);screen.mouseDragged(drag,41,-18);
+            }
+            case 10 -> {
+                if(x>=dragOrigin||chartField(chart,"cx")>=dragOrigin)throw new AssertionError("No live drag refresh");
+                screen.mouseReleased(drag);
+            }
+            case 11 -> {
+                var gridClick=new net.minecraft.client.input.MouseButtonEvent(w-25,top+12,left);
+                screen.mouseClicked(gridClick,false);screen.mouseReleased(gridClick);
+                if(x>=dragOrigin)throw new AssertionError("Pan lost");
+                screen.mouseClicked(press,false);screen.mouseReleased(press);
+            }
+            case 12 -> {
+                var click=new net.minecraft.client.input.MouseButtonEvent(w-80,h-15,left);
+                screen.mouseClicked(click,false);screen.mouseReleased(click);captures=2;
+            }
+        }
+        buildPhase++;
+        start=mc.level.getGameTime()+14;
+    }
     @Unique private void panelFrame(Minecraft mc){
         if(mc.player==null||mc.level.getGameTime()<start||captures>=6)return;
         if(mc.gui.screen()==null){
@@ -125,6 +184,9 @@ abstract class Capture {
             var widget=queue.remove();
             if(widget instanceof net.minecraft.client.gui.components.events.ContainerEventHandler group)
                 queue.addAll(group.children());
+            if(widget.getClass().getName().equals("ashfallfx.Atlas")){
+                atlasFrame(mc,widget);return;
+            }
             if(buildPhase>=5&&buildPhase<=11){
                 if(widget instanceof net.minecraft.client.gui.components.FocusableTextWidget map&&map.getHeight()>75){
                     String info=map.getMessage().getString().split("blocks/cell")[0];

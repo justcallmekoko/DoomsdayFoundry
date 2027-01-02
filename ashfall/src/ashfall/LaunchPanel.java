@@ -144,6 +144,13 @@ public final class LaunchPanel {
         if(target!=null)header.append(target.legend()+"\n");
         String hint=s.pan?"Click to pan":"Click to mark";
         header.append(Component.translatableWithFallback("ashfallfx.chart.navigation",hint+"   •   Cyan marks the pad   •   Hover for coordinates",hint));
+        // Empty fallback keeps the extra map layer invisible to vanilla clients.
+        var c=s.chart;
+        String layer=String.join(" ",s.token,""+c.x(),""+c.z(),""+c.step(),""+WorldChart.world(w).step(),
+            ""+s.pos.getX(),""+s.pos.getZ(),s.kind.isEmpty()?"empty":s.kind,""+s.index,
+            target==null?"-":""+target.x(),target==null?"-":""+target.z(),
+            target==null?"0":""+target.wave(),target==null?"0":""+target.ash(),c.raster(w));
+        header.append(Component.translatableWithFallback("ashfallfx.atlas.v1","",layer));
         body.add(line(header));
         var actions=new ArrayList<ActionButton>();
         actions.add(control(s,"Zoom in","in"));
@@ -190,6 +197,18 @@ public final class LaunchPanel {
         sessions.put(p,s);
         if(s.kind.isEmpty()&&Set.of("review","salvage","entry","edit").contains(a[2]))return 0;
         switch(a[2]){
+            case "view","mark" -> {
+                if(a.length!=6)return 0;
+                try{
+                    int x=Integer.parseInt(a[3]),z=Integer.parseInt(a[4]),step=Integer.parseInt(a[5]);
+                    if(step<1||step>WorldChart.world(w).step()||!w.getWorldBorder().isWithinBounds(new BlockPos(x,64,z)))break;
+                    if(a[2].equals("mark")&&!s.kind.isEmpty()){
+                        String old=s.targets[s.index];
+                        s.targets[s.index]=x+" "+(old.isBlank()?"low":old.split(" ")[1])+" "+z;
+                    }
+                    s.chart=new WorldChart(x,z,step);
+                }catch(NumberFormatException bad){return 0;}
+            }
             case "in" -> s.chart=s.chart.zoom(true,w);
             case "out" -> s.chart=s.chart.zoom(false,w);
             case "world" -> s.chart=WorldChart.world(w);

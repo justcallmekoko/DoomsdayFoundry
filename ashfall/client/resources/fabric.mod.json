@@ -1,1 +1,1 @@
-{"schemaVersion":1,"id":"ashfallfx","version":"0.4.39","name":"DoomsdayFoundry • Thermal FX","icon":"assets/ashfallfx/icon.png","environment":"client","mixins":["ashfallfx.mixins.json"],"depends":{"java":">=25","minecraft":"26.4.1","fabricloader":">=0.20.1"}}
+{"schemaVersion":1,"id":"ashfallfx","version":"0.4.40","name":"DoomsdayFoundry • Thermal FX","icon":"assets/ashfallfx/icon.png","environment":"client","mixins":["ashfallfx.mixins.json"],"depends":{"java":">=25","minecraft":"26.4.1","fabricloader":">=0.20.1"}}

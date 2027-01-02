@@ -1,6 +1,8 @@
 package ashfall;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.material.MapColor;
+import static net.minecraft.world.level.material.MapColor.Brightness.*;
 import net.minecraft.network.chat.*;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -104,6 +106,62 @@ record WorldChart(int x,int z,int step) {
             out.append("\u00a0");
         }
         return out;
+    }
+    // Two vanilla map textures with overscan for local dragging. Limit remote
+    // biome lookups to one per 4x4 tile and never request a chunk.
+    String raster(ServerLevel w){
+        var source=w.getChunkSource().getGenerator().getBiomeSource().createUncachedResolver(w.getChunkSource().randomState());
+        byte[] pixels=new byte[224*96],remote=new byte[56];
+        int[] heights=new int[224];
+        for(int j=0;j<96;j++){
+            if(j%4==0)java.util.Arrays.fill(remote,(byte)0);
+            int zz=z+(int)Math.round((j-48)*step/6.0);
+            for(int i=0;i<224;i++){
+                int xx=x+(int)Math.round((i-112)*step/6.0);
+                var at=new BlockPos(xx,64,zz);
+                if(!w.getWorldBorder().isWithinBounds(at))continue;
+                var chunk=w.getChunkSource().getChunkNow(xx>>4,zz>>4);
+                byte pixel;
+                if(chunk==null){
+                    if(remote[i/4]==0){
+                        int rgb=color(w,source,xx,zz);
+                        remote[i/4]=switch(rgb){
+                            case 0x263e89 -> MapColor.WATER.getPackedId(LOWEST);
+                            case 0x385fb1 -> MapColor.WATER.getPackedId(LOW);
+                            case 0x527cc8 -> MapColor.WATER.getPackedId(NORMAL);
+                            case 0xdce8ee -> MapColor.SNOW.getPackedId(NORMAL);
+                            case 0xe3d390 -> MapColor.SAND.getPackedId(NORMAL);
+                            case 0xb97751 -> MapColor.COLOR_ORANGE.getPackedId(LOW);
+                            case 0x386a39 -> MapColor.PLANT.getPackedId(LOW);
+                            case 0x596b40 -> MapColor.COLOR_GREEN.getPackedId(LOW);
+                            case 0xb9b35c -> MapColor.GRASS.getPackedId(LOW);
+                            case 0x90908a -> MapColor.STONE.getPackedId(NORMAL);
+                            default -> MapColor.GRASS.getPackedId(NORMAL);
+                        };
+                    }
+                    pixel=remote[i/4];
+                    heights[i]=0;
+                }else{
+                    int y=chunk.getHeight(Heightmap.Types.WORLD_SURFACE,xx,zz);
+                    var pos=new BlockPos(xx,y,zz);
+                    var c=chunk.getBlockState(pos).getMapColor(w,pos);
+                    for(int k=0;k<6&&c==MapColor.NONE&&pos.getY()>w.getMinY();k++){
+                        pos=pos.below();
+                        c=chunk.getBlockState(pos).getMapColor(w,pos);
+                    }
+                    int delta=heights[i]==0?0:pos.getY()-heights[i];
+                    heights[i]=pos.getY();
+                    var light=delta>0?HIGH:delta<0?LOW:NORMAL;
+                    if(c==MapColor.WATER){
+                        int depth=y-chunk.getHeight(Heightmap.Types.OCEAN_FLOOR,xx,zz);
+                        light=depth>7?LOW:depth<3?HIGH:NORMAL;
+                    }
+                    pixel=c.getPackedId(light);
+                }
+                pixels[j*224+i]=pixel;
+            }
+        }
+        return java.util.Base64.getEncoder().encodeToString(pixels);
     }
     static int mix(int base,int color){return ((base&0xfcfcfc)>>2)+3*((color&0xfcfcfc)>>2);}
 }
